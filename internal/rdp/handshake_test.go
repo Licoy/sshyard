@@ -156,6 +156,9 @@ func serveHandshake(conn net.Conn, cert tls.Certificate, cfg Config, password []
 	if err := secure.Handshake(); err != nil {
 		return err
 	}
+	if v := secure.ConnectionState().Version; v > tls.VersionTLS12 {
+		return fmt.Errorf("client negotiated %s, which Windows CredSSP rejects", tls.VersionName(v))
+	}
 	if protocol != protocolTLS {
 		if err := serveTestCredSSP(secure, cert.Leaf, cfg, password, version, protocol, corruptBinding); err != nil || corruptBinding {
 			return err
@@ -250,6 +253,49 @@ func TestNTLM(t *testing.T) {
 	} {
 		if !bytes.Equal(vector.got, handshakeHex(t, vector.want)) {
 			t.Errorf("MS-NLMP 4.2.4 %s = %x", name, vector.got)
+		}
+	}
+}
+
+// Windows rejects CredSSP unless SPNEGO signs the mechanism list at sequence 0
+// and restarts RC4 before sealing the public-key binding (MS-SPNG 3.3.5.1).
+func TestSPNEGOMechListMIC(t *testing.T) {
+	key := bytes.Repeat([]byte{7}, 16)
+	client := newNTLMSealState(key, ntlmClientFlags, "client-to-server")
+	server := newNTLMSealState(key, ntlmClientFlags, "client-to-server")
+	if mic := client.mechListMIC(); !bytes.Equal(mic, server.mechListMIC()) || binary.LittleEndian.Uint32(mic[12:]) != 0 {
+		t.Fatalf("mechListMIC %x does not use sequence 0", mic)
+	}
+	restarted := newNTLMSealState(key, ntlmClientFlags, "client-to-server")
+	restarted.seq = 1
+	sealed := client.seal([]byte("binding"))
+	if !bytes.Equal(sealed, restarted.seal([]byte("binding"))) {
+		t.Fatal("first sealed message after the mechListMIC did not restart RC4 at sequence 1")
+	}
+	if p, err := server.unseal(sealed); err != nil || string(p) != "binding" {
+		t.Fatalf("server unseal = %q, %v", p, err)
+	}
+
+	final := func(mic []byte) []tsNegoToken {
+		p := []byte{0xa0, 3, 0x0a, 1, 0}
+		if mic != nil {
+			p = append(p, spnegoDER(0xa3, spnegoDER(4, mic))...)
+		}
+		return []tsNegoToken{{spnegoDER(0xa1, spnegoDER(0x30, p))}}
+	}
+	peer := newNTLMSealState(key, ntlmClientFlags, "server-to-client")
+	in := newNTLMSealState(key, ntlmClientFlags, "server-to-client")
+	if err := verifyFinalSPNEGO(final(peer.mechListMIC()), &in, true); err != nil {
+		t.Fatalf("valid server mechListMIC: %v", err)
+	}
+	for name, tokens := range map[string][]tsNegoToken{
+		"no token":  nil,
+		"no MIC":    final(nil),
+		"wrong MIC": final(make([]byte, 16)),
+	} {
+		in := newNTLMSealState(key, ntlmClientFlags, "server-to-client")
+		if err := verifyFinalSPNEGO(tokens, &in, true); err == nil {
+			t.Errorf("%s: accepted the final SPNEGO token", name)
 		}
 	}
 }

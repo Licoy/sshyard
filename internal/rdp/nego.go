@@ -84,6 +84,9 @@ func secureRDP(ctx context.Context, raw net.Conn, cfg Config, minVersion uint16)
 	conn := tls.Client(raw, &tls.Config{
 		ServerName: rdpHostname(cfg.Addr),
 		MinVersion: minVersion,
+		// Windows completes a TLS 1.3 handshake, then its CredSSP answers the
+		// first TSRequest with an internal_error alert. Like mstsc, stay on 1.2.
+		MaxVersion: tls.VersionTLS12,
 		// The mandatory callback implements the caller's trust policy, including pins.
 		InsecureSkipVerify: true,
 		VerifyConnection: func(state tls.ConnectionState) error {

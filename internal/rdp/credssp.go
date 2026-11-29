@@ -49,13 +49,13 @@ func credSSP(conn *tls.Conn, cfg Config, password []uint16) error {
 	in := newNTLMSealState(key, flags, "server-to-client")
 	defer in.clear()
 	version := min(request.Version, credSSPVersion)
-	if err := credSSPVerifyServer(conn, version, pub, auth, &challenge, key, flags, &out, &in); err != nil {
+	if err := credSSPVerifyServer(conn, version, pub, auth, challenge.raw, &out, &in); err != nil {
 		return err
 	}
 	return sendCredSSPPassword(conn, cfg, password, &out)
 }
 
-func credSSPVerifyServer(conn io.ReadWriter, version int, pub, auth []byte, challenge *spnegoResponse, key []byte, flags uint32, out, in *ntlmSealState) error {
+func credSSPVerifyServer(conn io.ReadWriter, version int, pub, auth []byte, rawNTLM bool, out, in *ntlmSealState) error {
 	var nonce []byte
 	if version >= 5 {
 		nonce = make([]byte, 32)
@@ -64,12 +64,8 @@ func credSSPVerifyServer(conn io.ReadWriter, version int, pub, auth []byte, chal
 		}
 	}
 	ownBinding, peerBinding := credSSPBindings(pub, nonce)
-	if !challenge.raw {
-		var mic []byte
-		if challenge.state == 3 {
-			mic = spnegoNTLMMIC(key, flags, "client-to-server")
-		}
-		auth = spnegoAuth(auth, mic)
+	if !rawNTLM {
+		auth = spnegoAuth(auth, out.mechListMIC())
 	}
 	req := tsRequest{Version: credSSPVersion, Tokens: []tsNegoToken{{auth}}, PubKeyAuth: out.seal(ownBinding), ClientNonce: nonce}
 	if err := sendTSRequest(conn, req); err != nil {
@@ -82,7 +78,7 @@ func credSSPVerifyServer(conn io.ReadWriter, version int, pub, auth []byte, chal
 	if min(response.Version, credSSPVersion) != version || response.AuthInfo != nil || response.ClientNonce != nil || response.PubKeyAuth == nil {
 		return protocolError("invalid CredSSP public-key response")
 	}
-	if err := verifyFinalSPNEGO(response.Tokens, key, flags, challenge.state == 3); err != nil {
+	if err := verifyFinalSPNEGO(response.Tokens, in, !rawNTLM); err != nil {
 		return err
 	}
 	peer, err := in.unseal(response.PubKeyAuth)

@@ -10,22 +10,34 @@ import (
 // NTLM Extended Session Security maintains independent keys, RC4 state and
 // sequence numbers for each direction (MS-NLMP 3.4).
 type ntlmSealState struct {
-	signingKey [16]byte
-	cipher     *rc4.Cipher
-	keyExch    bool
-	seq        uint32
+	signingKey, sealingKey [16]byte
+	cipher                 *rc4.Cipher
+	keyExch                bool
+	seq                    uint32
 }
 
 func newNTLMSealState(key []byte, flags uint32, direction string) ntlmSealState {
-	signing := md5.Sum(append(append([]byte(nil), key...), "session key to "+direction+" signing key magic constant\x00"...))
-	sealing := md5.Sum(append(append([]byte(nil), key...), "session key to "+direction+" sealing key magic constant\x00"...))
-	cipher, _ := rc4.NewCipher(sealing[:]) // Exactly 16 bytes, which is always valid.
-	clear(sealing[:])
-	return ntlmSealState{signingKey: signing, cipher: cipher, keyExch: flags&ntlmKeyExchange != 0}
+	s := ntlmSealState{
+		signingKey: md5.Sum(append(append([]byte(nil), key...), "session key to "+direction+" signing key magic constant\x00"...)),
+		sealingKey: md5.Sum(append(append([]byte(nil), key...), "session key to "+direction+" sealing key magic constant\x00"...)),
+		keyExch:    flags&ntlmKeyExchange != 0,
+	}
+	s.resetCipher()
+	return s
+}
+
+// resetCipher restarts RC4 and keeps the sequence number, as SPNEGO does
+// after NTLM signs the mechListMIC (MS-SPNG 3.3.5.1).
+func (s *ntlmSealState) resetCipher() {
+	if s.cipher != nil {
+		s.cipher.Reset()
+	}
+	s.cipher, _ = rc4.NewCipher(s.sealingKey[:]) // Exactly 16 bytes, which is always valid.
 }
 
 func (s *ntlmSealState) clear() {
 	clear(s.signingKey[:])
+	clear(s.sealingKey[:])
 	s.cipher.Reset()
 }
 

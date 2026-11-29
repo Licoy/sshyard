@@ -91,15 +91,16 @@ func parseSPNEGO(p []byte) (spnegoResponse, error) {
 	return s, nil
 }
 
-func spnegoNTLMMIC(key []byte, flags uint32, direction string) []byte {
-	// SPNEGO's NTLM signing is independent of CredSSP's sealing state.
-	state := newNTLMSealState(key, flags, direction)
-	defer state.clear()
-	sig := state.signature(spnegoNTLMList)
+// mechListMIC signs the mechanism list with s's first sequence number, then
+// restarts RC4 for the first sealed message (MS-SPNG 3.3.5.1). Windows
+// requires it once the NTLM Authenticate message carries a MIC.
+func (s *ntlmSealState) mechListMIC() []byte {
+	sig := s.signature(spnegoNTLMList)
+	s.resetCipher()
 	return sig[:]
 }
 
-func verifyFinalSPNEGO(tokens []tsNegoToken, key []byte, flags uint32, wantMIC bool) error {
+func verifyFinalSPNEGO(tokens []tsNegoToken, in *ntlmSealState, wantMIC bool) error {
 	if len(tokens) == 0 && !wantMIC {
 		return nil
 	}
@@ -113,7 +114,7 @@ func verifyFinalSPNEGO(tokens []tsNegoToken, key []byte, flags uint32, wantMIC b
 	if (response.state != 0 && response.state != -1) || len(response.token) != 0 {
 		return protocolError("CredSSP SPNEGO authentication did not complete")
 	}
-	if (wantMIC || response.mic != nil) && !hmac.Equal(response.mic, spnegoNTLMMIC(key, flags, "server-to-client")) {
+	if (wantMIC || response.mic != nil) && !hmac.Equal(response.mic, in.mechListMIC()) {
 		return securityError(0, "invalid SPNEGO server mechanism MIC")
 	}
 	return nil

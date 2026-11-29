@@ -40,7 +40,7 @@ func serveTestCredSSP(conn *tls.Conn, cert *x509.Certificate, cfg Config, passwo
 	if err != nil {
 		return err
 	}
-	return serveTestCredSSPBinding(conn, cert, cfg, password, version, protocol, req, key, corruptBinding)
+	return serveTestCredSSPBinding(conn, cert, cfg, password, version, protocol, req, auth, key, corruptBinding)
 }
 
 func handshakeTestChallenge() []byte {
@@ -99,13 +99,24 @@ func verifyTestNTLMAuth(cert *x509.Certificate, cfg Config, password []uint16, n
 	return nil, errors.New("NTLM auth omitted channel binding")
 }
 
-func serveTestCredSSPBinding(conn *tls.Conn, cert *x509.Certificate, cfg Config, password []uint16, version int, protocol uint32, req tsRequest, key []byte, corrupt bool) error {
+// serveTestCredSSPBinding answers like Windows: over SPNEGO it checks the
+// client's mechListMIC and signs its own, each at sequence 0 before RC4
+// restarts, so both public-key bindings use sequence 1 (MS-SPNG 3.3.5.1).
+func serveTestCredSSPBinding(conn *tls.Conn, cert *x509.Certificate, cfg Config, password []uint16, version int, protocol uint32, req tsRequest, auth spnegoResponse, key []byte, corrupt bool) error {
 	pub, err := credSSPPublicKey(cert)
 	if err != nil {
 		return err
 	}
 	in := newNTLMSealState(key, ntlmClientFlags, "client-to-server")
 	out := newNTLMSealState(key, ntlmClientFlags, "server-to-client")
+	var final []tsNegoToken
+	if !auth.raw {
+		if !hmac.Equal(auth.mic, in.mechListMIC()) {
+			return errors.New("client SPNEGO mechListMIC mismatch")
+		}
+		token := append([]byte{0xa0, 3, 0x0a, 1, 0}, spnegoDER(0xa3, spnegoDER(4, out.mechListMIC()))...)
+		final = []tsNegoToken{{spnegoDER(0xa1, spnegoDER(0x30, token))}}
+	}
 	expected, response := credSSPBindings(pub, req.ClientNonce)
 	binding, err := in.unseal(req.PubKeyAuth)
 	if err != nil || !bytes.Equal(binding, expected) {
@@ -114,7 +125,7 @@ func serveTestCredSSPBinding(conn *tls.Conn, cert *x509.Certificate, cfg Config,
 	if corrupt {
 		response[0] ^= 1
 	}
-	if err := sendTSRequest(conn, tsRequest{Version: version, PubKeyAuth: out.seal(response)}); err != nil {
+	if err := sendTSRequest(conn, tsRequest{Version: version, Tokens: final, PubKeyAuth: out.seal(response)}); err != nil {
 		return err
 	}
 	req, err = readTSRequest(conn)
