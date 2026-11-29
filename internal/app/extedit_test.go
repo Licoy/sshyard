@@ -271,6 +271,58 @@ func TestExternalEditOpenRoute(t *testing.T) {
 	}
 }
 
+// A file an editor's patterns name opens in it whatever it holds; an
+// editor with no patterns takes text in any encoding and asks about binary.
+func TestExternalEditorNamedAndEncodedFiles(t *testing.T) {
+	a, cn, pump := externalTestSetup(t)
+	a.settings.FileEditor = settings.FileEditorExternal
+	started := make(chan string, 8)
+	old := startEditor
+	startEditor = func(_ string, args []string) error { started <- args[len(args)-1]; return nil }
+	t.Cleanup(func() { startEditor = old })
+	dir := t.TempDir()
+	cn.fs.remote.dir, cn.fs.local.dir = dir, dir
+	gbk := "-- \xd6\xd0\xce\xc4\n" // "-- 中文" in GBK: not UTF-8
+	write(t, filepath.Join(dir, "init.lua"), gbk)
+	write(t, filepath.Join(dir, "blob.data"), "x\x00")
+	write(t, filepath.Join(dir, "pack.zip"), "PK\x03\x04\x00")
+	opens := func(remote bool, name string) bool {
+		t.Helper()
+		cn.fs.with, cn.fs.withOpen = nil, false
+		a.openEntry(cn, remote, sftpsvc.Entry{Name: name, Size: 8})
+		for !cn.fs.withOpen {
+			select {
+			case p := <-started:
+				if filepath.Base(p) != name {
+					t.Fatalf("%s: started for %s", name, p)
+				}
+				return true
+			case fn := <-pump.work:
+				fn()
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s neither opened nor asked", name)
+			}
+		}
+		return false
+	}
+
+	a.settings.ExternalEditors = []settings.ExternalEditor{{Name: "all", Program: "/usr/bin/true"}}
+	if !opens(true, "init.lua") || !opens(false, "init.lua") {
+		t.Fatal("non-UTF-8 text did not open in the editor for every file")
+	}
+	if opens(true, "blob.data") || opens(false, "blob.data") || opens(true, "pack.zip") {
+		t.Fatal("the editor for every file opened a binary without asking")
+	}
+
+	a.settings.ExternalEditors = []settings.ExternalEditor{{Name: "named", Program: "/usr/bin/true", Patterns: "*.data; *.zip"}}
+	if !opens(true, "blob.data") || !opens(false, "blob.data") || !opens(true, "pack.zip") || !opens(false, "pack.zip") {
+		t.Fatal("a file the patterns name did not open in their editor")
+	}
+	if opens(true, "init.lua") {
+		t.Fatal("a non-UTF-8 file no editor takes opened without asking")
+	}
+}
+
 func TestExternalEditRetryOnlyAfterChangedContent(t *testing.T) {
 	a, cn, pump := externalTestSetup(t)
 	a.settings.ExternalUpload = settings.ExternalUploadAsk

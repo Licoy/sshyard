@@ -21731,11 +21731,11 @@ func (msgs Messages) UploadFileModeInvalid() string {
 	return Catalog.Format(msgs.locale, "uploadFileModeInvalid", nil)
 }
 
-// ExternalEditorsSheetNote says "A file opens in the first editor whose files match its name; an editor with no files listed takes every file."
+// ExternalEditorsSheetNote says "A file opens in the first editor whose files match its name, even one the app takes for binary; an editor with no fil…"
 // in the language the app shows.
 func ExternalEditorsSheetNote() string { return In(i18n.Locale()).ExternalEditorsSheetNote() }
 
-// ExternalEditorsSheetNote says "A file opens in the first editor whose files match its name; an editor with no files listed takes every file."
+// ExternalEditorsSheetNote says "A file opens in the first editor whose files match its name, even one the app takes for binary; an editor with no fil…"
 // in the language of msgs.
 func (msgs Messages) ExternalEditorsSheetNote() string {
 	return Catalog.Format(msgs.locale, "externalEditorsSheetNote", nil)
@@ -21937,11 +21937,11 @@ func (msgs Messages) ExternalEditorPatterns() string {
 	return Catalog.Format(msgs.locale, "externalEditorPatterns", nil)
 }
 
-// ExternalEditorPatternsHint says "e.g. *.conf; *.yml — empty for every file"
+// ExternalEditorPatternsHint says "e.g. *.conf; *.yml — empty for every text file"
 // in the language the app shows.
 func ExternalEditorPatternsHint() string { return In(i18n.Locale()).ExternalEditorPatternsHint() }
 
-// ExternalEditorPatternsHint says "e.g. *.conf; *.yml — empty for every file"
+// ExternalEditorPatternsHint says "e.g. *.conf; *.yml — empty for every text file"
 // in the language of msgs.
 func (msgs Messages) ExternalEditorPatternsHint() string {
 	return Catalog.Format(msgs.locale, "externalEditorPatternsHint", nil)

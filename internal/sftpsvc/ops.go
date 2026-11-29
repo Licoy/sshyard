@@ -976,6 +976,14 @@ func (c *Client) writeInPlace(p string, data []byte) error {
 	return err
 }
 
+// LooksText says whether data looks like text in any encoding (GBK,
+// Latin-1 and the like included): no NULs in its first 8 KB. It decides
+// whether another app opens a file without asking; the built-in editor
+// needs IsText.
+func LooksText(data []byte) bool {
+	return bytes.IndexByte(data[:min(len(data), 8<<10)], 0) < 0
+}
+
 // IsText says whether data looks like text to edit: UTF-8 without NULs
 // in its first 8 KB.
 func IsText(data []byte) bool {

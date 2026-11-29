@@ -54,7 +54,9 @@ func sideBase(remote bool, p string) string {
 
 // openEntry opens an entry of a side, as a double click or Enter does: a
 // folder lists, an image shows, a file made for another app asks how to
-// open it, and another file opens in a tab of the editor window of its host.
+// open it, and another file opens in a tab of the editor window of its host
+// (or where the settings say). A file an external editor's patterns name
+// opens in that editor, whatever it holds.
 func (a *App) openEntry(cn *conn, remote bool, e sftpsvc.Entry) {
 	sd := cn.fs.side(remote)
 	p := sidePath(remote, sd.dir, e.Name)
@@ -63,13 +65,16 @@ func (a *App) openEntry(cn *conn, remote bool, e sftpsvc.Entry) {
 		a.goTo(cn, remote, p)
 	case isImage(e):
 		a.openPreview(cn, remote, e.Name)
-	case appFile(e.Name):
-		a.askOpenWith(cn, &withAsk{remote: remote, path: p, size: e.Size})
 	default:
-		w := &withAsk{remote: remote, path: p, size: e.Size, how: a.textEditor(e.Name)}
-		if remote && w.how != nil {
-			w.probe = true
-			a.openExternal(cn, w, *w.how)
+		how, named := a.textEditor(e.Name)
+		if appFile(e.Name) && !named {
+			a.askOpenWith(cn, &withAsk{remote: remote, path: p, size: e.Size})
+			return
+		}
+		w := &withAsk{remote: remote, path: p, size: e.Size, how: how}
+		if named || remote && how != nil {
+			w.probe = !named
+			a.openExternal(cn, w, *how)
 		} else {
 			a.editIn(cn, w, false)
 		}
@@ -150,10 +155,11 @@ func (a *App) readForEditor(cn *conn, w *withAsk, sizeConfirmed, asText bool) {
 			switch {
 			case err != nil:
 				a.openFailed(cn, sideBase(remote, p), err)
+			case w.how != nil && sftpsvc.LooksText(data):
+				// Another app reads encodings the editor does not.
+				a.openExternal(cn, &withAsk{remote: remote, path: p, size: ver.Size, data: data, ver: ver}, *w.how)
 			case !asText && !sftpsvc.IsText(data):
 				a.askOpenWith(cn, &withAsk{remote: remote, path: p, size: ver.Size, data: data, ver: ver})
-			case w.how != nil:
-				a.openExternal(cn, &withAsk{remote: remote, path: p, size: ver.Size, data: data, ver: ver}, *w.how)
 			default:
 				a.openFileEditor(cn, remote, p, data, ver)
 			}

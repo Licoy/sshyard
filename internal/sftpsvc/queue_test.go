@@ -870,4 +870,8 @@ func TestUniqueNameModeAndText(t *testing.T) {
 	if !IsText([]byte("server {\n  listen 80;\n}\n")) || !IsText([]byte("中文")) || IsText([]byte{0x7f, 'E', 'L', 'F', 0, 1}) || IsText([]byte{0xff, 0xfe, 0x41}) {
 		t.Error("IsText")
 	}
+	gbk := []byte{'-', '-', ' ', 0xd6, 0xd0, 0xce, 0xc4, '\n'} // "-- 中文" in GBK
+	if IsText(gbk) || !LooksText(gbk) || LooksText([]byte{0x7f, 'E', 'L', 'F', 0, 1}) {
+		t.Error("LooksText")
+	}
 }
