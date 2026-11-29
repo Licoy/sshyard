@@ -146,12 +146,14 @@ func sessionInfo(data []byte) (*arcCookie, error) {
 	return cookie, nil
 }
 
+// validateLogonInfo checks a logon notification's fields. Windows 11 pads
+// the PDU past them, so trailing bytes are ignored.
 func validateLogonInfo(infoType uint32, p []byte) error {
 	le := binary.LittleEndian
 	valid := true
 	switch infoType {
 	case 0: // TS_LOGON_INFO, with an optional session ID.
-		valid = (len(p) == 572 || len(p) == 576) &&
+		valid = len(p) >= 572 &&
 			terminatedLogonString(p[4:56], le.Uint32(p)) && terminatedLogonString(p[60:572], le.Uint32(p[56:]))
 	case 1: // TS_LOGON_INFO_VERSION_2, with two strings after its fixed part.
 		const fixed = 576
@@ -159,11 +161,11 @@ func validateLogonInfo(infoType uint32, p []byte) error {
 		valid = len(p) >= fixed && le.Uint16(p) == 1 && (le.Uint32(p[2:]) == 18 || le.Uint32(p[2:]) == fixed)
 		if valid {
 			domain, user := le.Uint32(p[10:]), le.Uint32(p[14:])
-			valid = uint64(domain)+uint64(user) == uint64(len(p)-fixed) &&
+			valid = uint64(domain)+uint64(user) <= uint64(len(p)-fixed) &&
 				terminatedLogonString(p[fixed:fixed+int(domain)], domain) && terminatedLogonString(p[fixed+int(domain):], user)
 		}
 	case 2: // TS_PLAIN_NOTIFY
-		valid = len(p) == 576
+		valid = len(p) >= 576
 	}
 	if !valid {
 		return protocolError("invalid RDP logon information")

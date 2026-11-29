@@ -95,6 +95,56 @@ func TestRDPClientInfoXrdpLogonFlags(t *testing.T) {
 	}
 }
 
+// Windows 11 pads Save Session Info logon PDUs past their fields.
+func TestRDPSessionInfoLogonPadding(t *testing.T) {
+	le := binary.LittleEndian
+	domain, user := append(ntlmUTF16("DOMAIN"), 0, 0), append(ntlmUTF16("sample"), 0, 0)
+	logon := func(padding int) []byte { // INFOTYPE_LOGON
+		p := le.AppendUint32(nil, 0)
+		p = le.AppendUint32(p, uint32(len(domain)))
+		p = append(append(p, domain...), make([]byte, 52-len(domain))...)
+		p = le.AppendUint32(p, uint32(len(user)))
+		p = append(append(p, user...), make([]byte, 512-len(user))...)
+		p = le.AppendUint32(p, 2)
+		return append(p, make([]byte, padding)...)
+	}
+	long := func(user []byte, cbUser, padding int) []byte { // INFOTYPE_LOGON_LONG
+		p := le.AppendUint32(nil, 1)
+		p = le.AppendUint16(p, 1)
+		p = le.AppendUint32(p, 576)
+		p = le.AppendUint32(p, 2)
+		p = le.AppendUint32(p, uint32(len(domain)))
+		p = le.AppendUint32(p, uint32(cbUser))
+		p = append(p, make([]byte, 558)...)
+		p = append(append(p, domain...), user...)
+		return append(p, make([]byte, padding)...)
+	}
+	plain := func(n int) []byte { return append(le.AppendUint32(nil, 2), make([]byte, n)...) } // INFOTYPE_LOGON_PLAINNOTIFY
+	for name, data := range map[string][]byte{
+		"logon":        logon(0),
+		"logon padded": logon(562),
+		"long":         long(user, len(user), 0),
+		"long padded":  long(user, len(user), 562),
+		"plain":        plain(576),
+		"plain padded": plain(576 + 562),
+	} {
+		if cookie, err := sessionInfo(data); err != nil || cookie != nil {
+			t.Errorf("%s: sessionInfo = %v, %v", name, cookie, err)
+		}
+	}
+	unterminated := ntlmUTF16("sample")
+	for name, data := range map[string][]byte{
+		"long beyond PDU":   long(user, len(user)+2, 0),
+		"long unterminated": long(unterminated, len(unterminated), 562),
+		"plain short":       plain(575),
+	} {
+		var e *Error
+		if _, err := sessionInfo(data); !errors.As(err, &e) || e.Reason != ReasonProtocol {
+			t.Errorf("%s: sessionInfo error = %v", name, err)
+		}
+	}
+}
+
 func TestHandshakeFastPath(t *testing.T) {
 	for _, pkt := range [][]byte{{0, 4, 3, 9}, {0, 0x80, 5, 3, 9}} {
 		p, fast, err := readRDPFrame(bytes.NewReader(pkt), true)
