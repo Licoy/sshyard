@@ -73,7 +73,7 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
   - One-click Skill setup for Claude Code and Codex; agent access is off by default
 
 - **Hosts and credentials**
-  - Import from SSH config, migrate from ten clients such as Xshell, MobaXterm and PuTTY, or paste a list of hosts as text; or connect quickly with `user@host:port`
+  - Import from SSH config, migrate from eleven clients such as Xshell, MobaXterm and PuTTY, or paste a list of hosts as text; or connect quickly with `user@host:port`
   - Passwords, OpenSSH / PEM / PuTTY keys, OpenSSH certificates, SSH agent and password-less login support
   - Nested groups you can rearrange by dragging, with multi-select and latency tests
   - Provider, renewal schedule and notes for each host, with a reminder before renewal

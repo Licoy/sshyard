@@ -11,6 +11,7 @@ type Source string
 
 const (
 	Xshell    Source = "Xshell"
+	SecureCRT Source = "SecureCRT"
 	MobaXterm Source = "MobaXterm"
 	PuTTY     Source = "PuTTY"
 	WindTerm  Source = "WindTerm"
@@ -29,7 +30,7 @@ const (
 )
 
 func Sources() []Source {
-	return []Source{Xshell, MobaXterm, PuTTY, WindTerm, Electerm, Tabby, Netcatty, Remmina, MRemoteNG, WinSCP}
+	return []Source{Xshell, SecureCRT, MobaXterm, PuTTY, WindTerm, Electerm, Tabby, Netcatty, Remmina, MRemoteNG, WinSCP}
 }
 
 type Result struct {

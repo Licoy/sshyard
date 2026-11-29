@@ -147,7 +147,7 @@ func visitFiles(source Source, path string, consume func(string, string) error) 
 // system's ANSI code page, decoded as Options say.
 func iniStyle(s Source) bool {
 	switch s {
-	case Xshell, MobaXterm, PuTTY, Remmina, MRemoteNG, WinSCP:
+	case Xshell, SecureCRT, MobaXterm, PuTTY, Remmina, MRemoteNG, WinSCP:
 		return true
 	}
 	return false
@@ -157,6 +157,8 @@ func acceptFile(s Source, name string) bool {
 	switch s {
 	case Xshell:
 		return ext == ".xsh"
+	case SecureCRT:
+		return ext == ".ini"
 	case MobaXterm:
 		return ext == ".mxtsessions" || ext == ".ini"
 	case PuTTY:
@@ -187,6 +189,8 @@ func parseData(s Source, data []byte, name string) (Result, error) {
 	switch s {
 	case Xshell:
 		return parseXshell(data, name)
+	case SecureCRT:
+		return parseSecureCRT(data, name)
 	case MobaXterm:
 		return parseMobaXterm(data, name)
 	case PuTTY:

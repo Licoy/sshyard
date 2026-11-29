@@ -15,7 +15,7 @@ names, addresses and users are trimmed, a control character makes the entry
 invalid and a U+FFFD is a warning. An invalid entry starts unselected in the
 preview so it does not hold back the others.
 
-Exports of Xshell, MobaXterm, PuTTY, Remmina, mRemoteNG and WinSCP that are
+Exports of Xshell, SecureCRT, MobaXterm, PuTTY, Remmina, mRemoteNG and WinSCP that are
 neither UTF-8 nor UTF-16 with a byte order mark are in a legacy code page: the
 one chosen in the preview, else the first that decodes them cleanly among the
 Windows ANSI code page, the interface language's (GB18030, Big5, Shift_JIS,
@@ -51,6 +51,32 @@ or tabs when the header has no comma; quoting follows CSV, a stray quote stays
 literal, and cells other than `password` are trimmed. Rows without a value and
 `#` comments are skipped; a header without a `host` or `ip` column fails as an
 unsupported format. The preview is the text import's.
+
+## SecureCRT session files
+
+`SecureCRT` reads the `.ini` session files of SecureCRT's `Config/Sessions`
+folder (`%APPDATA%\VanDyke\Config` on Windows, `~/Library/Application
+Support/VanDyke/SecureCRT/Config` on macOS, `~/.vandyke/SecureCRT/Config` on
+Linux), selected one by one or as the folder, whose subfolders are the groups.
+A file is named after its session and holds a `T:"name"=value` line per
+setting: `S:` text, `D:` a hexadecimal number, and the lines below a `B:` or
+`Z:` setting, which start with a space, are its value and are skipped. A file
+without such a line fails as an unsupported format.
+`D:"Is Session"=00000000`, `__FolderData__.ini`, a `Default.ini` without a
+host and a file with neither `Is Session`, `Hostname` nor `Protocol Name`
+(the settings in `Config`) import nothing. A `Protocol Name` other than
+`SSH2` is diagnosed as unsupported, and an absent one is SSH2. `Hostname`,
+`Username` and the hexadecimal `[SSH2] Port` are read. Unless `Use Global
+Public Key` is set, the key is `Identity Filename V2`, else `Identity
+Filename`, without the options after `::` (such as `::rawkey`) or a `.pub`
+suffix; a key in the Windows certificate store (`capi`) or a path with a
+`${...}` variable is diagnosed instead. `Password V2` and `Password` are
+encrypted: diagnosed, never decrypted. A `Firewall Name` other than `None`
+(a proxy or a session used as a jump host) and a non-empty `Port Forward
+Table V2` or `Reverse Forward Table V2` are diagnosed. Telnet, serial and the
+other protocols, and the XML file SecureCRT's Export Settings writes, are not
+read. VanDyke publishes no specification of these files: the rules follow
+public session files and the client's own documentation.
 
 ## Independently verified source formats
 

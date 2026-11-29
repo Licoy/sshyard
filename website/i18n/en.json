@@ -394,7 +394,7 @@
       ],
       [
         "Migration",
-        "SSH config, ten popular clients or a pasted list"
+        "SSH config, eleven popular clients or a pasted list"
       ],
       [
         "AI providers",
@@ -480,7 +480,7 @@
         "title": "Migrate from other clients",
         "text": "Bring along the sessions you saved in another SSH client.",
         "points": [
-          "Ten clients, including Xshell, MobaXterm and PuTTY",
+          "Eleven clients, including Xshell, MobaXterm and PuTTY",
           "Paste a list of hosts as text",
           "Preview and edit every entry in a table first"
         ]
@@ -824,7 +824,7 @@
       },
       {
         "q": "Can I move over from another SSH client?",
-        "a": "Yes. SSHYard imports hosts from your SSH config file, reads the exports of ten clients including Xshell, MobaXterm and PuTTY, and turns a pasted list into hosts. You can preview and edit every entry in a table before importing, and credentials go only into the local encrypted store. You can also connect straight away by typing user@host:port."
+        "a": "Yes. SSHYard imports hosts from your SSH config file, reads the exports of eleven clients including Xshell, MobaXterm and PuTTY, and turns a pasted list into hosts. You can preview and edit every entry in a table before importing, and credentials go only into the local encrypted store. You can also connect straight away by typing user@host:port."
       },
       {
         "q": "Which languages does SSHYard support?",

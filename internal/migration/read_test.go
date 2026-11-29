@@ -84,7 +84,7 @@ func TestMigrationValidation(t *testing.T) {
 			s = append(s, string(v))
 		}
 		return s
-	}(), ",") != "Xshell,MobaXterm,PuTTY,WindTerm,Electerm,Tabby,Netcatty,Remmina,mRemoteNG,WinSCP" {
+	}(), ",") != "Xshell,SecureCRT,MobaXterm,PuTTY,WindTerm,Electerm,Tabby,Netcatty,Remmina,mRemoteNG,WinSCP" {
 		t.Fatal("source ordering changed")
 	}
 }

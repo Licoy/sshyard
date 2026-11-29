@@ -40,8 +40,8 @@ func (a *App) migrationSection(c *ui.Context, m locales.Messages, tok theme.Toke
 	groups := []struct {
 		title      string
 		start, end int
-	}{{m.MigrationCommon(), 0, 3}, {m.MigrationCrossPlatform(), 3, 7}, {m.MigrationOther(), 7, 10}}
-	formats := []string{".xsh", ".mxtsessions / .ini", ".reg / ~/.putty/sessions/", "user.sessions / .json", ".json", ".yaml / .yml", ".json / .csv", ".remmina", ".xml / .csv", ".ini"}
+	}{{m.MigrationCommon(), 0, 4}, {m.MigrationCrossPlatform(), 4, 8}, {m.MigrationOther(), 8, 11}}
+	formats := []string{".xsh", ".ini / VanDyke/Config/Sessions/", ".mxtsessions / .ini", ".reg / ~/.putty/sessions/", "user.sessions / .json", ".json", ".yaml / .yml", ".json / .csv", ".remmina", ".xml / .csv", ".ini"}
 	for _, group := range groups {
 		a.settingsSection(c, tok, icons.Import, group.title, func(g *settingsGroup) {
 			for i := group.start; i < group.end; i++ {
@@ -50,7 +50,7 @@ func (a *App) migrationSection(c *ui.Context, m locales.Messages, tok theme.Toke
 					if a.p.PickFiles != nil && (IconButton{Icon: icons.OpenFile, Label: m.MigrationChooseSourceFiles(string(source))}).Clicked(c, "migration:files:"+string(source)) {
 						a.readMigration(m, source, false)
 					}
-					if (source == migration.Xshell || source == migration.PuTTY || source == migration.Remmina) && a.p.PickFolder != nil && (IconButton{Icon: icons.Folder, Label: m.MigrationChooseSourceFolder(string(source))}).Clicked(c, "migration:folder:"+string(source)) {
+					if (source == migration.Xshell || source == migration.SecureCRT || source == migration.PuTTY || source == migration.Remmina) && a.p.PickFolder != nil && (IconButton{Icon: icons.Folder, Label: m.MigrationChooseSourceFolder(string(source))}).Clicked(c, "migration:folder:"+string(source)) {
 						a.readMigration(m, source, true)
 					}
 				})
