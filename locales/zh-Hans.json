@@ -1999,6 +1999,7 @@
   "rdpAdminEnded": "管理员或其他用户结束了会话。",
   "rdpServerDenied": "服务器拒绝了连接。",
   "rdpProtocolError": "服务器发送了无法解析的数据。",
+  "rdpDisplayFailed": "远程计算机未能为会话启动显示组件，请重启远程计算机后再试。",
   "rdpSecurityFailed": "服务器与应用没有共同支持的安全协议，请尝试其他安全设置。",
   "rdpLicenseFailed": "服务器无法授予远程桌面许可证。",
   "rdpServerEnded": "服务器结束了会话。",

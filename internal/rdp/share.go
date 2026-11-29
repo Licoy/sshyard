@@ -114,6 +114,8 @@ func errorInfo(p []byte) error {
 		kind, reason = KindAuth, ReasonLogonFailure
 	case 0x0c:
 		reason = ReasonLoggedOff
+	case 0x0f, 0x10, 0x11, 0x12: // display driver not ready, DWM crash, driver failure, driver interface failure
+		reason = ReasonDisplayFailed
 	}
 	if code >= 0x0100 && code <= 0x010a {
 		kind = KindLicense

@@ -1999,6 +1999,7 @@
   "rdpAdminEnded": "管理員或其他使用者結束了工作階段。",
   "rdpServerDenied": "伺服器拒絕了連線。",
   "rdpProtocolError": "伺服器傳送了無法解析的資料。",
+  "rdpDisplayFailed": "遠端電腦未能為工作階段啟動顯示元件，請重新啟動遠端電腦後再試。",
   "rdpSecurityFailed": "伺服器與應用程式沒有共同支援的安全性通訊協定，請嘗試其他安全性設定。",
   "rdpLicenseFailed": "伺服器無法授予遠端桌面授權。",
   "rdpServerEnded": "伺服器結束了工作階段。",

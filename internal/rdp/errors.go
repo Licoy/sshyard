@@ -41,6 +41,9 @@ const (
 	ReasonAdminEnded
 	ReasonServerDenied
 	ReasonProtocol
+	// ReasonDisplayFailed: the remote session's display (its driver or the
+	// window manager) failed to start, which only the server can fix.
+	ReasonDisplayFailed
 )
 
 // Error describes an RDP connection failure.

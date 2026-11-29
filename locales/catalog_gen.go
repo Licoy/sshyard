@@ -18291,6 +18291,16 @@ func (msgs Messages) RdpProtocolError() string {
 	return Catalog.Format(msgs.locale, "rdpProtocolError", nil)
 }
 
+// RdpDisplayFailed says "The remote computer could not start the session's display. Restart the remote computer and try again."
+// in the language the app shows.
+func RdpDisplayFailed() string { return In(i18n.Locale()).RdpDisplayFailed() }
+
+// RdpDisplayFailed says "The remote computer could not start the session's display. Restart the remote computer and try again."
+// in the language of msgs.
+func (msgs Messages) RdpDisplayFailed() string {
+	return Catalog.Format(msgs.locale, "rdpDisplayFailed", nil)
+}
+
 // RdpSecurityFailed says "The server and the app have no security protocol in common. Try another security setting."
 // in the language the app shows.
 func RdpSecurityFailed() string { return In(i18n.Locale()).RdpSecurityFailed() }

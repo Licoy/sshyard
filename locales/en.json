@@ -2722,6 +2722,7 @@
   "rdpAdminEnded": "An administrator or another user ended the session.",
   "rdpServerDenied": "The server refused the connection.",
   "rdpProtocolError": "The server sent data the app could not read.",
+  "rdpDisplayFailed": "The remote computer could not start the session's display. Restart the remote computer and try again.",
   "rdpSecurityFailed": "The server and the app have no security protocol in common. Try another security setting.",
   "rdpLicenseFailed": "The server could not grant a remote desktop license.",
   "rdpServerEnded": "The server ended the session.",

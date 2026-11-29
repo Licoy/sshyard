@@ -372,6 +372,8 @@ func (a *App) desktopErrText(m locales.Messages, h assets.Host, err error) strin
 		return m.RdpServerDenied()
 	case rdp.ReasonProtocol:
 		return m.RdpProtocolError()
+	case rdp.ReasonDisplayFailed:
+		return m.RdpDisplayFailed()
 	}
 	switch kind {
 	case rdp.KindAuth:
