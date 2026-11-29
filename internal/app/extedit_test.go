@@ -304,3 +304,36 @@ func TestExternalEditRetryOnlyAfterChangedContent(t *testing.T) {
 		t.Fatal("the failure blocked a new save after the content changed")
 	}
 }
+
+func TestExternalEditStopWhileListing(t *testing.T) {
+	a := &App{}
+	cn := &conn{fs: newFilesState(nil)}
+	t.Cleanup(cn.fs.close)
+	for i := range 5 {
+		ctx, cancel := context.WithCancel(context.Background())
+		dir := t.TempDir()
+		ed := &extEdit{name: "f", remote: filepath.Join(dir, "remote"), local: filepath.Join(dir, "copy", "f"), ctx: ctx, cancel: cancel}
+		if i == 0 {
+			ed.remote = "first"
+		}
+		cn.fs.edits = append(cn.fs.edits, ed)
+	}
+	var seen int
+	for _, ed := range cn.fs.edits {
+		if ed == nil {
+			t.Fatal("stopping an edit while listing left a nil row")
+		}
+		if seen == 0 {
+			a.extStop(cn, ed)
+		}
+		seen++
+	}
+	if seen != 5 || len(cn.fs.edits) != 4 || cn.fs.externalEdit("first") != nil {
+		t.Fatalf("stopped edit not removed: seen %d, left %d", seen, len(cn.fs.edits))
+	}
+	for _, ed := range cn.fs.edits {
+		if ed == nil || ed.ctx.Err() != nil {
+			t.Fatal("stopping one edit touched another")
+		}
+	}
+}

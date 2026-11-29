@@ -270,7 +270,9 @@ func (a *App) extStop(cn *conn, ed *extEdit) {
 		return
 	}
 	ed.cancel()
-	fs.edits = slices.Delete(fs.edits, i, i+1)
+	// A new slice: the list stops an edit while ranging over the old one,
+	// which an in-place delete would shift and pad with nil.
+	fs.edits = slices.Delete(slices.Clone(fs.edits), i, i+1)
 	if len(fs.edits) == 0 {
 		fs.stopExternalEdits()
 	}
