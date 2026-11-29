@@ -81,14 +81,21 @@ func (v *virtualChannels) channelControl(flags uint32, body []byte) error {
 }
 
 // sendChannel wraps payload in CHANNEL_PDU_HEADER (MS-RDPBCGR 2.2.6.1.1).
+// Only the clipboard shows the header to its endpoint: Windows hands a shown
+// header to drdynvc as part of the data, so it could parse none of our
+// dynamic channel messages, Display Control layouts included.
 func (v *virtualChannels) sendChannel(channel uint16, payload []byte) error {
 	if channel == 0 || v.suspended {
 		return protocolError("RDP virtual channel is unavailable")
 	}
 	le := binary.LittleEndian
+	show := uint32(0)
+	if channel == v.clip {
+		show = vcShowProtocol
+	}
 	for offset := 0; ; {
 		end := min(len(payload), offset+v.chunkSize)
-		flags := uint32(vcShowProtocol)
+		flags := show
 		if offset == 0 {
 			flags |= vcFirst
 		}

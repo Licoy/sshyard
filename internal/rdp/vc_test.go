@@ -29,6 +29,33 @@ func rdpTestVCPacket(flags, total uint32, body []byte) []byte {
 
 func (p rdpVCTestPacket) body() []byte { return p.wire[8:] }
 
+// Windows reads a shown channel header on drdynvc as dynamic channel data,
+// so only the clipboard may set CHANNEL_FLAG_SHOW_PROTOCOL.
+func TestRDPChannelHeaderVisibility(t *testing.T) {
+	v, sent := testRDPVirtualChannels(nil)
+	v.setChunkSize(minimumChannelChunk)
+	payload := bytes.Repeat([]byte{0x30}, minimumChannelChunk+1)
+	if err := v.sendChannel(v.dvc, payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.sendChannel(v.clip, []byte{1, 0, 0, 0, 0, 0, 0, 0}); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		channel uint16
+		flags   uint32
+	}{{v.dvc, 0x01}, {v.dvc, 0x02}, {v.clip, 0x13}}
+	if len(*sent) != len(want) {
+		t.Fatalf("sent %d packets; want %d", len(*sent), len(want))
+	}
+	for i, w := range want {
+		p := (*sent)[i]
+		if flags := binary.LittleEndian.Uint32(p.wire[4:]); p.channel != w.channel || flags != w.flags {
+			t.Fatalf("packet %d on %d has flags %#x; want %#x on %d", i, p.channel, flags, w.flags, w.channel)
+		}
+	}
+}
+
 func TestRDPStaticChannelFragmentation(t *testing.T) {
 	v, sent := testRDPVirtualChannels(nil)
 	v.setChunkSize(2000)

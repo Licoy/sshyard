@@ -253,7 +253,11 @@ func testSendChannelPayload(t *rdpTransport, channel uint16, data []byte) error 
 
 func testExpectChannelPayload(t *rdpTransport, channel uint16, want []byte) error {
 	gotChannel, got, err := testClientData(t)
-	expected := rdpTestVCPacket(0x13, uint32(len(want)), want)
+	flags := uint32(0x13) // The clipboard shows its channel header.
+	if channel == 1004 {  // drdynvc
+		flags = 0x03
+	}
+	expected := rdpTestVCPacket(flags, uint32(len(want)), want)
 	if err != nil || gotChannel != channel || !bytes.Equal(got, expected) {
 		return fmt.Errorf("channel %d PDU = %x (%v), want channel %d PDU %x", gotChannel, got, err, channel, expected)
 	}
