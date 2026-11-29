@@ -49,8 +49,9 @@ type desktop struct {
 	ptr   rdp.Pointer
 	ptrBm *ui.Bitmap
 
-	// view is where the desktop is drawn in the pane's body (DIPs), and
-	// scale the window's pixels a DIP, as the body last drew.
+	// view is where the desktop is drawn in the pane's body (DIPs from
+	// the body's corner, as its input events are), and scale the window's
+	// pixels a DIP, as the body last drew.
 	view  ui.Rect
 	scale float32
 	// asked is the size last asked of the server: width, height, scale.

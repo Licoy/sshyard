@@ -326,17 +326,20 @@ func (d *desktop) paint(p *ui.Painter, r ui.Rect, tok theme.Tokens, live bool) {
 	dw, dh := float32(w)/scale, float32(h)/scale
 	k := min(float32(1), r.W/dw, r.H/dh)
 	vw, vh := dw*k, dh*k
-	d.view = ui.Rect{X: r.X + (r.W-vw)/2, Y: r.Y + (r.H-vh)/2, W: vw, H: vh}
-	p.Image(d.bm, d.view, ui.FillBox)
+	// The view is kept in the body's own coordinates, as its input events
+	// are; r is in the window's.
+	d.view = ui.Rect{X: (r.W - vw) / 2, Y: (r.H - vh) / 2, W: vw, H: vh}
+	view := ui.Rect{X: r.X + d.view.X, Y: r.Y + d.view.Y, W: vw, H: vh}
+	p.Image(d.bm, view, ui.FillBox)
 	if !live {
-		p.Fill(d.view, ui.RGBA(0, 0, 0, 0.35), 0)
+		p.Fill(view, ui.RGBA(0, 0, 0, 0.35), 0)
 		return
 	}
 	if d.over && d.ptrBm != nil && d.inView() {
 		pw, ph := d.ptrBm.Size()
 		per := vw / float32(w) // DIPs a desktop pixel
-		x := d.view.X + float32(d.at.X-d.ptr.HotX)*per
-		y := d.view.Y + float32(d.at.Y-d.ptr.HotY)*per
+		x := view.X + float32(d.at.X-d.ptr.HotX)*per
+		y := view.Y + float32(d.at.Y-d.ptr.HotY)*per
 		p.Image(d.ptrBm, ui.Rect{X: x, Y: y, W: float32(pw) * per, H: float32(ph) * per}, ui.FillBox)
 	}
 }
