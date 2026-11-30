@@ -1083,6 +1083,7 @@
   "barSwap": "Swap",
   "barDisk": "Disk",
   "barLoad": "Load",
+  "barLoadPoints": "{value} pts",
   "barGPU": "GPU",
   "metricsMore": "More metrics",
   "materialSection": "Translucency",

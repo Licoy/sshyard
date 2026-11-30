@@ -1083,6 +1083,7 @@
   "barSwap": "스왑",
   "barDisk": "디스크",
   "barLoad": "부하",
+  "barLoadPoints": "{value}점",
   "barGPU": "GPU",
   "metricsMore": "더 많은 지표",
   "materialSection": "반투명 효과",

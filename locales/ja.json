@@ -1083,6 +1083,7 @@
   "barSwap": "スワップ",
   "barDisk": "ディスク",
   "barLoad": "負荷",
+  "barLoadPoints": "{value}ポイント",
   "barGPU": "GPU",
   "metricsMore": "その他のメトリクス",
   "materialSection": "半透明効果",

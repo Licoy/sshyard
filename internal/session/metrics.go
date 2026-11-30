@@ -85,6 +85,7 @@ type Sample struct {
 	OSName, Kernel       string // the release ("Ubuntu 22.04.4 LTS") and kernel, "" when unknown
 	CPU                  CPU
 	CPUOK                bool
+	CPUCount             int // logical CPUs, 0 when unknown
 	CPUPct               float64
 	CPUPctOK             bool // set by a cpupct line, which is already a percent
 	Cores                []CPU
@@ -132,6 +133,7 @@ type Reading struct {
 	OSName, Kernel          string
 	CPU                     float64
 	CPUOK                   bool
+	CPUCount                int // logical CPUs, 0 when unknown
 	Cores                   []Core
 	MemUsedKB, MemTotalKB   uint64
 	MemPct                  float64
@@ -271,6 +273,10 @@ func ParseFrame(body string) (Sample, error) {
 			s.GPUs = append(s.GPUs, g)
 		// The lines below only describe the host. One that does not
 		// read is dropped on its own: it costs the frame nothing else.
+		case "cpus":
+			if n, ok := parseCount(rest); ok && n > 0 {
+				s.CPUCount = n
+			}
 		case "osname":
 			if v := cleanText(rest, 64); v != "" {
 				s.OSName = v
@@ -654,6 +660,7 @@ func loopback(name string) bool { return name == "lo" || name == "lo0" }
 func Delta(prev, cur Sample, dt time.Duration) Reading {
 	r := Reading{
 		OS: cur.OS, OSName: cur.OSName, Kernel: cur.Kernel, GPUs: cur.GPUs,
+		CPUCount: max(cur.CPUCount, len(cur.Cores)),
 		GPUProcs: cur.GPUProcs, GPUProcCount: cur.GPUProcCount, GPUProcsOK: cur.GPUProcsOK,
 		Logins: cur.Logins, LoginCount: cur.LoginCount, LoginsOK: cur.LoginsOK,
 	}
@@ -1137,10 +1144,10 @@ read_stat() {
       add "cpu ${2:-0} ${3:-0} ${4:-0} ${5:-0} ${6:-0} ${7:-0} ${8:-0} ${9:-0}"
       ;;
     cpu[0-9]*)
-      if [ "$cores" -ge 64 ]; then
+      cores=$((cores + 1))
+      if [ "$cores" -gt 64 ]; then
         continue
       fi
-      cores=$((cores + 1))
       add "core ${2:-0} ${3:-0} ${4:-0} ${5:-0} ${6:-0} ${7:-0} ${8:-0} ${9:-0}"
       ;;
     *)
@@ -1148,6 +1155,8 @@ read_stat() {
       ;;
     esac
   done < /proc/stat
+  [ "$cores" -gt 0 ] || return 0
+  add "cpus $cores"
 }
 
 read_mem() {
@@ -1257,6 +1266,8 @@ read_cpu_bsd() {
   add "cpu $1 $2 $3 $4 0 0 0 0"
   ct=$(sysctl -n kern.cp_times 2>/dev/null) || return 0
   set -- $ct
+  [ "$#" -ge 5 ] || return 0
+  add "cpus $(($# / 5))"
   cores=0
   while [ "$#" -ge 5 ]; do
     if [ "$cores" -ge 64 ]; then
@@ -1276,6 +1287,7 @@ read_cpu_darwin() {
   ncpu=$(sysctl -n hw.logicalcpu 2>/dev/null) || return 0
   num_ok "$ncpu" || return 0
   [ "$ncpu" -gt 0 ] || return 0
+  add "cpus $ncpu"
   data=$(LC_ALL=C ps -A -o %cpu= 2>/dev/null) || return 0
   sum=0
   n=0

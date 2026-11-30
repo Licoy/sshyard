@@ -10953,6 +10953,16 @@ func (msgs Messages) BarLoad() string {
 	return Catalog.Format(msgs.locale, "barLoad", nil)
 }
 
+// BarLoadPoints says "{value} pts"
+// in the language the app shows.
+func BarLoadPoints(value string) string { return In(i18n.Locale()).BarLoadPoints(value) }
+
+// BarLoadPoints says "{value} pts"
+// in the language of msgs.
+func (msgs Messages) BarLoadPoints(value string) string {
+	return Catalog.Format(msgs.locale, "barLoadPoints", map[string]any{"value": value})
+}
+
 // BarGPU says "GPU"
 // in the language the app shows.
 func BarGPU() string { return In(i18n.Locale()).BarGPU() }

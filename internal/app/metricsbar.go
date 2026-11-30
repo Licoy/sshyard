@@ -297,13 +297,12 @@ func latencyColor(tok theme.Tokens, d time.Duration, ok bool) ui.Color {
 	return tok.Success
 }
 
-// loadPct is the load over the last minute as a share of the CPUs, the
-// percent a usage is colored by, when the cores are known.
+// loadPct is the one-minute load average as a percentage of the CPU count.
 func loadPct(rd session.Reading) (float64, bool) {
-	if !rd.LoadOK || len(rd.Cores) == 0 {
+	if !rd.LoadOK || rd.CPUCount <= 0 {
 		return 0, false
 	}
-	return rd.Load1 / float64(len(rd.Cores)) * 100, true
+	return rd.Load1 / float64(rd.CPUCount) * 100, true
 }
 
 func fmtKB(kb uint64) string {
@@ -654,20 +653,16 @@ func (a *App) metricsBar(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 			parts: []metricPart{{icons.Sent, "", up, netCol}, {icons.Received, "", down, netCol}},
 			pop:   func() { a.netPop(c, m, fam, rd) }})
 
-		// The load as a share of the CPUs; its three averages in the
-		// popover, and as the figure itself where the CPUs are unknown.
-		load := loadText(m, rd)
-		lp, lok := loadPct(rd)
-		loads := dash
-		loadCol := meterColor(tok, lp, lok)
-		switch {
-		case lok:
-			loads = fmtPct(lp)
-		case rd.LoadOK:
-			loads, loadCol = fmtLoad(rd.Load1), tok.Text
+		loadValue, loadCol := dash, tok.TextMuted
+		if rd.LoadOK {
+			loadValue, loadCol = m.BarLoadPoints(fmtLoad(rd.Load1)), tok.Text
 		}
-		items = append(items, metric{key: "mload", label: load, tip: load, open: &cn.metLoad,
-			parts: []metricPart{{icons.Load, m.BarLoad(), loads, loadCol}},
+		if pct, ok := loadPct(rd); ok {
+			loadCol = meterColor(tok, pct, true)
+		}
+		loadWord := m.BarLoad()
+		items = append(items, metric{key: "mload", label: loadWord + " " + loadValue, tip: loadText(m, rd), open: &cn.metLoad,
+			parts: []metricPart{{nil, loadWord, loadValue, loadCol}},
 			pop:   func() { a.loadPop(c, m, fam, rd) }})
 
 		if len(rd.GPUs) > 0 {
@@ -777,8 +772,8 @@ func (a *App) loadPop(c *ui.Context, m locales.Messages, fam string, rd session.
 		line := m.MetricsLoadLine(l.min, fmtLoad(l.v))
 		ui.Text(c, line).Font(fam).FontSize(theme.Caption).Label(line)
 	}
-	if n := len(rd.Cores); n > 0 {
-		line := m.MetricsLoadCPUs(n)
+	if rd.CPUCount > 0 {
+		line := m.MetricsLoadCPUs(rd.CPUCount)
 		ui.Text(c, line).Font(fam).FontSize(theme.Caption).TextColor(currentTokens(c).TextMuted).Label(line)
 	}
 }

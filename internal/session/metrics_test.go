@@ -155,6 +155,31 @@ func TestParseCPUPct(t *testing.T) {
 	}
 }
 
+func TestParseCPUCount(t *testing.T) {
+	const core = "core 1 0 0 1 0 0 0 0\n"
+	for _, tt := range []struct {
+		name, lines     string
+		sample, reading int
+	}{
+		{"reported", "cpus 96\n" + core, 96, 96},
+		{"old frame", core + core, 0, 2},
+		{"more core rows", "cpus 1\n" + core + core, 1, 2},
+		{"invalid", "cpus -1\ncpus 0\ncpus 1 2\ncpus x\n", 0, 0},
+		{"bounded", "cpus 65537\n", 1 << 16, 1 << 16},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := ParseFrame("os linux\nload 1 2 3\n" + tt.lines)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := Delta(Sample{}, s, 0)
+			if s.CPUCount != tt.sample || r.CPUCount != tt.reading || !r.LoadOK {
+				t.Fatalf("CPU counts sample %d, reading %d, load %v", s.CPUCount, r.CPUCount, r.LoadOK)
+			}
+		})
+	}
+}
+
 func TestParseOSOnlyFrame(t *testing.T) {
 	s, err := ParseFrame("os linux\r\n")
 	if err != nil {
@@ -820,6 +845,50 @@ func TestMetricsDefaultIntervalReady(t *testing.T) {
 	}
 }
 
+func TestMetricsScriptCPUCountBeyondCoreRows(t *testing.T) {
+	sh := skipNoSh(t)
+	at := strings.LastIndex(metricsScript, "\nprobe_os\nwhile :; do")
+	if at < 0 {
+		t.Fatal("script entry point not found")
+	}
+	const cpus = 96
+	stat := filepath.Join(t.TempDir(), "stat")
+	var statLines strings.Builder
+	statLines.WriteString("cpu 960 0 0 960 0 0 0 0\n")
+	for i := range cpus {
+		statLines.WriteString("cpu" + strconv.Itoa(i) + " 10 0 0 10 0 0 0 0\n")
+	}
+	if err := os.WriteFile(stat, []byte(statLines.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ name, script string }{
+		{"linux", strings.ReplaceAll(metricsScript[:at], "/proc/stat", shellQuote(stat)) + "\nread_stat\n"},
+		{"bsd", metricsScript[:at] + `
+sysctl() {
+  case $2 in
+    kern.cp_time) printf '960 0 0 960 0\n' ;;
+    kern.cp_times) printf '%s\n' '` + strings.Repeat("10 0 0 0 10 ", cpus) + `' ;;
+  esac
+}
+read_cpu_bsd
+`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := exec.Command(sh, "-c", tt.script+"printf '%s' \"$body\"\n", "_", "10", "").Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := ParseFrame(string(out))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.CPUCount != cpus || len(s.Cores) != 64 {
+				t.Fatalf("logical CPUs %d, per-core rows %d", s.CPUCount, len(s.Cores))
+			}
+		})
+	}
+}
+
 func TestMetricsScriptDarwinCPU(t *testing.T) {
 	sh := skipNoSh(t)
 	dir := t.TempDir()
@@ -895,6 +964,9 @@ func TestMetricsScriptDarwinCPU(t *testing.T) {
 	r := Delta(Sample{}, s, 0)
 	if !r.CPUOK || r.CPU != 11 {
 		t.Fatalf("reading %+v", r.CPU)
+	}
+	if s.CPUCount != 4 || r.CPUCount != 4 {
+		t.Fatalf("CPU counts sample %d, reading %d", s.CPUCount, r.CPUCount)
 	}
 	if !s.MemOK || s.MemTotal != 8388608 || s.MemAvail != 8348608 || s.SwapTotal != 2097152 || s.SwapFree != 1572864 {
 		t.Fatalf("mem total %d avail %d swap %d free %d", s.MemTotal, s.MemAvail, s.SwapTotal, s.SwapFree)
@@ -1089,8 +1161,8 @@ func TestMetricsScriptLiveSample(t *testing.T) {
 		}
 	}
 	if runtime.GOOS == "darwin" {
-		if last.OS != "darwin" || !r.CPUOK || !last.MemOK || !last.LoadOK || !root {
-			t.Fatalf("darwin os %s cpu %v mem %v load %v disk %v", last.OS, r.CPUOK, last.MemOK, last.LoadOK, root)
+		if last.OS != "darwin" || !r.CPUOK || r.CPUCount == 0 || !last.MemOK || !last.LoadOK || !root {
+			t.Fatalf("darwin os %s cpu %v logical CPUs %d mem %v load %v disk %v", last.OS, r.CPUOK, r.CPUCount, last.MemOK, last.LoadOK, root)
 		}
 		return
 	}

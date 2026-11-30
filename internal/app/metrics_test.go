@@ -131,7 +131,7 @@ func waitSample(t *testing.T, tt *ui.Tester) {
 		return tt.HasText("CPU 50%") &&
 			tt.HasText("Memory 4.0G/8.0G, swap 1.0G/2.0G") &&
 			tt.HasText("Disk 40%") &&
-			tt.HasText("Load 0.15 0.10 0.05") &&
+			tt.HasText("Load 0.15 pts") &&
 			tt.HasText("Network up") &&
 			hasLatency(tt)
 	})
@@ -148,8 +148,26 @@ func terminalsUp(a *App) int {
 }
 
 func TestMetricsFormat(t *testing.T) {
-	if p, ok := loadPct(session.Reading{LoadOK: true, Load1: 1, Cores: make([]session.Core, 4)}); !ok || p != 25 {
-		t.Errorf("load of 1 on 4 cores: %v %v", p, ok)
+	for _, tc := range []struct {
+		name string
+		rd   session.Reading
+		want string
+	}{
+		{"quarter capacity", session.Reading{LoadOK: true, Load1: 1, CPUCount: 4}, "25%"},
+		{"over capacity", session.Reading{LoadOK: true, Load1: 3.60, CPUCount: 2}, "180%"},
+		{"idle", session.Reading{LoadOK: true, CPUCount: 4}, "0%"},
+		{"unknown CPU count", session.Reading{LoadOK: true, Load1: 3.60}, ""},
+		{"unknown load", session.Reading{CPUCount: 4}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ""
+			if p, ok := loadPct(tc.rd); ok {
+				got = fmtPct(p)
+			}
+			if got != tc.want {
+				t.Errorf("load percentage = %q, want %q", got, tc.want)
+			}
+		})
 	}
 	if fmtKB(4194304) != "4.0G" || fmtKB(8388608) != "8.0G" || fmtKB(1048576) != "1.0G" || fmtKB(2097152) != "2.0G" {
 		t.Fatalf("sizes %s %s %s %s", fmtKB(4194304), fmtKB(8388608), fmtKB(1048576), fmtKB(2097152))

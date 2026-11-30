@@ -1083,6 +1083,7 @@
   "barSwap": "交换",
   "barDisk": "磁盘",
   "barLoad": "负载",
+  "barLoadPoints": "{value} 点",
   "barGPU": "GPU",
   "metricsMore": "更多指标",
   "materialSection": "半透明效果",
