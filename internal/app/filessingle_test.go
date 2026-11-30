@@ -99,26 +99,41 @@ func TestFilesUploadAndDownloadTo(t *testing.T) {
 	}
 }
 
-// A table shows more about its entries as it widens.
+// A table shows more about its entries as it widens: each column as soon
+// as the names keep their least width beside it, at the files zoom, with
+// the narrower widths the user dragged; a column shown goes only past a
+// slack, so a width at the edge does not flicker.
 func TestTableColumns(t *testing.T) {
 	perm := " perm"
 	if runtime.GOOS == "windows" {
 		perm = ""
 	}
+	all := []string{colName, colSize, colModified, colPerm}
 	for _, tc := range []struct {
+		name   string
 		w      float32
+		zoom   float32
+		widths map[string]float32
+		shown  []string
 		remote bool
 		want   string
 	}{
-		{0, true, "name size"},
-		{200, true, "name"},
-		{300, true, "name size"},
-		{500, true, "name size modified"},
-		{700, true, "name size modified perm"},
-		{700, false, "name size modified" + perm},
+		{"not shown yet", 0, 1, nil, nil, true, "name size"},
+		{"names only", 190, 1, nil, nil, true, "name"},
+		{"size fits", 200, 1, nil, nil, true, "name size"},
+		{"modified just short", 329, 1, nil, nil, true, "name size"},
+		{"modified fits", 330, 1, nil, nil, true, "name size modified"},
+		{"perm fits", 460, 1, nil, nil, true, "name size modified perm"},
+		{"local perm", 460, 1, nil, nil, false, "name size modified" + perm},
+		{"shown keeps slack", 454, 1, nil, all, true, "name size modified perm"},
+		{"shown past slack", 451, 1, nil, all, true, "name size modified"},
+		{"zoomed in", 480, 1.5, nil, nil, true, "name size"},
+		{"zoomed out", 400, 0.8, nil, nil, true, "name size modified perm"},
+		{"dragged narrower", 400, 1, map[string]float32{colPerm: 70}, nil, true, "name size modified perm"},
+		{"dragged wider", 460, 1, map[string]float32{colPerm: 400}, nil, true, "name size modified perm"},
 	} {
-		if got := strings.Join(tableColumns(tc.w, tc.remote), " "); got != tc.want {
-			t.Errorf("%v (remote %v): %q, want %q", tc.w, tc.remote, got, tc.want)
+		if got := strings.Join(tableColumns(tc.w, tc.zoom, tc.widths, tc.shown, tc.remote), " "); got != tc.want {
+			t.Errorf("%s: %v at %v: %q, want %q", tc.name, tc.w, tc.zoom, got, tc.want)
 		}
 	}
 }
