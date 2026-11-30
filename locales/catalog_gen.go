@@ -21691,11 +21691,11 @@ func (msgs Messages) ShowHiddenFiles() string {
 	return Catalog.Format(msgs.locale, "showHiddenFiles", nil)
 }
 
-// ShowHiddenFilesNote says "Show files and folders whose names start with a dot. A files pane can also switch it from its menu."
+// ShowHiddenFilesNote says "Show files and folders whose names start with a dot. A files pane can also switch it from its toolbar, its menu or a …"
 // in the language the app shows.
 func ShowHiddenFilesNote() string { return In(i18n.Locale()).ShowHiddenFilesNote() }
 
-// ShowHiddenFilesNote says "Show files and folders whose names start with a dot. A files pane can also switch it from its menu."
+// ShowHiddenFilesNote says "Show files and folders whose names start with a dot. A files pane can also switch it from its toolbar, its menu or a …"
 // in the language of msgs.
 func (msgs Messages) ShowHiddenFilesNote() string {
 	return Catalog.Format(msgs.locale, "showHiddenFilesNote", nil)

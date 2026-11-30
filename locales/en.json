@@ -3059,7 +3059,7 @@
   "externalNotify": "Notify after uploading",
   "externalNotifyNote": "Show a notice each time the changes to a remote file's copy are uploaded.",
   "showHiddenFiles": "Show hidden files",
-  "showHiddenFilesNote": "Show files and folders whose names start with a dot. A files pane can also switch it from its menu.",
+  "showHiddenFilesNote": "Show files and folders whose names start with a dot. A files pane can also switch it from its toolbar, its menu or a shortcut, for every pane.",
   "uploadFileMode": "Uploaded file permissions",
   "uploadFileModeNote": "An octal mode such as 644 for the files uploaded; empty keeps each file's own.",
   "uploadFileModeKeep": "Keep",

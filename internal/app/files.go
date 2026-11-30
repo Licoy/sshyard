@@ -1457,6 +1457,7 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 							Do: func() { a.listLocal(l, l.dir) }},
 						{Key: "lsearch", Button: IconButton{Icon: icons.Search, Label: m.SearchLocalFiles(), Active: l.search != nil, Toggle: true, Size: Tiny},
 							Do: l.toggleSearch},
+						a.hiddenAction("lhidden", m),
 						{Key: "lmkdir", Button: IconButton{Icon: icons.NewFolder, Label: m.LocalNewFolder(), Size: Tiny},
 							Do: func() { fs.ask, fs.askOpen = &nameAsk{kind: askMkdir}, true }},
 						{Key: "upload", Button: IconButton{Icon: icons.Upload, Label: m.UploadSelected(), Disabled: s.client == nil || len(picked) == 0, Size: Tiny},
@@ -1506,6 +1507,7 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 					Do: func() { a.listRemote(s, s.dir) }},
 				barAction{Key: "rsearch", Button: IconButton{Icon: icons.Search, Label: m.SearchRemoteFiles(), Active: s.search != nil, Toggle: true, Disabled: off, Size: Tiny},
 					Do: s.toggleSearch},
+				a.hiddenAction("rhidden", m),
 				barAction{Key: "rmkdir", Button: IconButton{Icon: icons.NewFolder, Label: m.RemoteNewFolder(), Disabled: off, Size: Tiny},
 					Do: func() { fs.ask, fs.askOpen = &nameAsk{kind: askMkdir, remote: true}, true }})
 			if !dual {
@@ -1662,9 +1664,18 @@ func (a *App) toggleDual() {
 	a.ApplySettings(st)
 }
 
-func (a *App) toggleHidden(cn *conn) {
-	sd := cn.fs.side(!a.settings.FilesDual || !cn.fs.localActive)
-	sd.setShowHidden(!sd.showHidden)
+// toggleHidden shows the dotfiles in every files pane and the next ones,
+// or no longer (settings.HideHiddenFiles).
+func (a *App) toggleHidden() {
+	st := a.settings
+	st.HideHiddenFiles = !st.HideHiddenFiles
+	a.ApplySettings(st)
+}
+
+// hiddenAction is a files pane's button for its dotfiles (toggleHidden).
+func (a *App) hiddenAction(key string, m locales.Messages) barAction {
+	return barAction{Key: key, Button: IconButton{Icon: icons.ShowHidden, Label: m.ShowHiddenFiles(), Active: !a.settings.HideHiddenFiles, Toggle: true, Size: Tiny},
+		Do: a.toggleHidden}
 }
 
 // pickUpload asks for files, or a folder, to upload into the remote

@@ -170,7 +170,7 @@ func (a *App) folderEntries(cn *conn, remote bool, m locales.Messages) []menuEnt
 			}
 		}},
 		{Icon: icons.Refresh, Label: m.Refresh(), Disabled: off, Do: func() { a.listAgain(cn, remote) }},
-		hiddenEntry(sd, m),
+		a.hiddenEntry(m),
 	}
 }
 

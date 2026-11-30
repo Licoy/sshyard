@@ -44,6 +44,7 @@ const (
 	actTab          = "selectTab"
 	actCompletePath = "completePath"
 	actLock         = "lockApp"
+	actToggleHidden = "toggleHiddenFiles"
 )
 
 // tabJumps is how many tabs have a shortcut of their own: the first
@@ -140,6 +141,8 @@ var actions = append([]action{
 	{actHistory, locales.Messages.CommandHistory, icons.History, keymap.Combo{Mods: aiMods, Key: ui.KeyH}, false},
 	{actCompletePath, locales.Messages.CompletePath, icons.PathList, keymap.Combo{Mods: appMods, Key: ui.KeyJ}, false},
 	{actLock, locales.Messages.AppLockAction, icons.Lock, keymap.Combo{Mods: appMods, Key: ui.KeyY}, false},
+	// Beside the ⌘⇧. of Finder, which stops every AI turn here.
+	{actToggleHidden, locales.Messages.ShowHiddenFiles, icons.ShowHidden, keymap.Combo{Mods: aiMods, Key: ui.KeyComma}, false},
 }, tabActions()...)
 
 // actionOf is the action with id.
@@ -407,6 +410,8 @@ func (a *App) runAction(id string) {
 		a.ToggleTool(layout.History)
 	case actCompletePath:
 		a.askPathList()
+	case actToggleHidden:
+		a.toggleHidden()
 	default:
 		if n := tabNumber(id); n > 0 {
 			a.selectTabNumber(n)

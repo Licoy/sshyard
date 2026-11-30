@@ -2336,7 +2336,7 @@
   "externalNotify": "上傳後提示",
   "externalNotifyNote": "每次上傳遠端檔案副本的變更後顯示通知。",
   "showHiddenFiles": "顯示隱藏檔案",
-  "showHiddenFilesNote": "顯示名稱以點開頭的檔案和檔案夾。也可以在檔案面板的右鍵選單中切換。",
+  "showHiddenFilesNote": "顯示名稱以點開頭的檔案和檔案夾。也可以在檔案面板的工具列、右鍵選單或用快速鍵切換，對所有面板生效。",
   "uploadFileMode": "上傳檔案權限",
   "uploadFileModeNote": "上傳檔案使用的八進位權限，例如 644；留空則保留本機檔案的權限。",
   "uploadFileModeKeep": "保留本機",
