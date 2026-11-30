@@ -43,14 +43,19 @@ func linuxFrames(gpu bool) []string {
 	return []string{wrapFrame(a), wrapFrame(b)}
 }
 
-// frameExec writes frames, then a heartbeat until the channel closes.
+// frameExec answers the metrics command (session.MetricsCommand) with
+// frames, then a heartbeat until the channel closes; any other command
+// (a read of a shell's folder, see probeCwd) is not found.
 type frameExec struct {
 	frames  []string
 	starts  atomic.Int32
 	running atomic.Int32
 }
 
-func (f *frameExec) run(ch ssh.Channel, _ string) int {
+func (f *frameExec) run(ch ssh.Channel, cmd string) int {
+	if !strings.HasPrefix(cmd, "sh -s -- ") {
+		return 127
+	}
 	f.starts.Add(1)
 	f.running.Add(1)
 	defer f.running.Add(-1)
