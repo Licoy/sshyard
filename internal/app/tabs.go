@@ -278,9 +278,11 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 	foot := max(bandHeight(c)-tabHeight, 0)
 	chip := ui.Row(c.Key("tab:"+strconv.Itoa(t.ID))).Height(tabHeight).Gap(8).Padding(0, 6, foot, 10).Width(tabWidth).Shrink(1).MinWidth(tabMinWidth).
 		AlignItems(ui.Center).Radius(tabRadius, tabRadius, 0, 0).Cursor(ui.CursorPointer)
+	press := ui.Local(chip, "tabPress", func() tabPress { return tabPress{} })
 	if cn != nil {
-		chip.Drag(dragSession{ID: cn.id, Tab: t.ID})
-		a.tearTab(c, chip, t)
+		s := dragSession{ID: cn.id, Tab: t.ID, press: press}
+		chip.Drag(s)
+		a.tearTab(c, chip, s)
 	}
 	over := a.tabDrops(c, chip, t, tok, foot)
 	hovered[j] = chip.Hovered() && !over
@@ -349,8 +351,16 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 			a.closeTab(t)
 		}
 	})
-	a.contextMenuOr(chip, func() []menuEntry { return a.tabEntries(m, i) }, a.middleClose(t, chip.Bounds()))
-	if chip.Clicked() {
+	b := chip.Bounds()
+	middle := a.middleClose(t, b)
+	a.contextMenuOr(chip, func() []menuEntry { return a.tabEntries(m, i) }, func(ev ui.InputEvent) bool {
+		if ev.Button == 0 {
+			press.input(ev, b)
+		}
+		return middle(ev)
+	})
+	if chip.Clicked() || press.clicked {
+		press.clicked = false
 		a.ws.Active = i
 		a.page = pageWorkspace
 		a.focusReq = t.Focused().ID
@@ -378,7 +388,9 @@ func (a *App) tabDrops(c *ui.Context, chip ui.Element, t *layout.Tab, tok theme.
 			p.Fill(ui.Rect{X: r.X, Y: r.Y + 6, W: 2, H: r.H - foot - 12}, tok.Accent, 1)
 		})
 	}
-	if s, ok := ui.Drop[dragSession](chip); ok && a.tabTakes(s, t) {
+	if s, ok := ui.Drop[dragSession](chip); ok && s.Tab == t.ID {
+		s.press.finishClick()
+	} else if ok && a.tabTakes(s, t) {
 		if s.Tab == 0 {
 			// After the frame, which is walking the tabs.
 			a.post(func() { a.paneToTab(s.ID, t.ID, after) })

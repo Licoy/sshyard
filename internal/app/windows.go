@@ -508,17 +508,18 @@ func (a *App) tornOut(c *ui.Context, p ui.Point) (x, y int, placed, out bool) {
 	return px + int(p.X) - 60, py + int(p.Y) - 16, true, true
 }
 
-// tearTab tears the tab t, whose chip el is, out into a window of its
-// own once it is let go outside the window: not the last tab of a window
-// but the main one, which would only move.
-func (a *App) tearTab(c *ui.Context, el ui.Element, t *layout.Tab) {
+// tearTab tears a tab released outside the window into a window of its
+// own. A short drag released in the gutter still selects its tab.
+func (a *App) tearTab(c *ui.Context, el ui.Element, s dragSession) {
 	p, ok := el.DragMissed()
-	if !ok || a.winState != a.main && len(a.ws.Tabs) < 2 {
+	if !ok {
 		return
 	}
-	if x, y, placed, out := a.tornOut(c, p); out {
-		id := t.ID
-		a.post(func() { a.moveTabToNewWindow(id, x, y, placed) })
+	x, y, placed, out := a.tornOut(c, p)
+	if !out {
+		s.press.finishClick()
+	} else if a.winState == a.main || len(a.ws.Tabs) > 1 {
+		a.post(func() { a.moveTabToNewWindow(s.Tab, x, y, placed) })
 	}
 }
 

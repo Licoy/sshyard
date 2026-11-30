@@ -19,7 +19,10 @@ import (
 // dragSession is a pane, terminal or files, dragged by its tab or its
 // header; Tab is the tab's ID when it is dragged by its tab, which moves
 // the tab when it is dropped on another, 0 by its header.
-type dragSession struct{ ID, Tab int }
+type dragSession struct {
+	ID, Tab int
+	press   *tabPress
+}
 
 // paneDrop is what a pane takes dropped: a dragSession or a dragHost.
 type paneDrop interface{ paneDrop() }
@@ -580,7 +583,7 @@ func (a *App) paneDrops(n *layout.Node, cn *conn, pane ui.Element, tok theme.Tok
 		b := pane.Bounds()
 		edge = edgeFor(x, y, b.W, b.H)
 	}
-	if s, ok := v.(dragSession); ok && (s.ID == cn.id || !a.fits(s.ID, n, edge)) {
+	if s, ok := v.(dragSession); ok && (s.press.isClick() || s.ID == cn.id || !a.fits(s.ID, n, edge)) {
 		// Onto itself, where it is; or a second files or AI pane into a
 		// tab, which has one at most.
 		over = false
@@ -594,6 +597,9 @@ func (a *App) paneDrops(n *layout.Node, cn *conn, pane ui.Element, tok theme.Tok
 	if v, ok := ui.Drop[paneDrop](pane); ok {
 		switch v := v.(type) {
 		case dragSession:
+			if v.press.finishClick() {
+				return
+			}
 			if v.ID != cn.id && a.fits(v.ID, n, edge) {
 				a.ws.Move(v.ID, n.ID, edge)
 				a.focusReq = v.ID
