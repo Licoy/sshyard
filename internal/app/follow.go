@@ -32,6 +32,11 @@ const noReportAfter = 3 * time.Second
 // it is read from the server, while a Files pane follows it.
 const probeEvery = 2 * time.Second
 
+// probeQuiet is how often it is read, once found, while no Files pane
+// follows it: kept only for the cd back after a reconnect
+// (returnDirWanted). An Enter typed into the shell reads it sooner.
+const probeQuiet = 10 * time.Second
+
 // probeAfterEnter is how soon after an Enter typed into a shell that does
 // not report its directory it is read again: the time a cd takes, not
 // the wait for the next probeEvery.
@@ -97,6 +102,11 @@ func (a *App) followCwd(c *ui.Context) {
 				tc.cwd, tc.cwdSeq = d, a.cwdSeq
 				tc.noteCwd(d, tc.s.Status().Connects)
 			}
+			if a.settings.ReturnToFolder && tc.keepsDir() {
+				if wait := a.probeCwd(tc, now, false); wait > 0 {
+					c.After(wait)
+				}
+			}
 		}
 		for _, it := range items {
 			fc := a.conns[it.ID]
@@ -107,7 +117,7 @@ func (a *App) followCwd(c *ui.Context) {
 			if lead == nil {
 				continue
 			}
-			if wait := a.probeCwd(lead, now); wait > 0 {
+			if wait := a.probeCwd(lead, now, true); wait > 0 {
 				c.After(wait)
 			}
 			if lead.cwd == "" {
@@ -132,11 +142,12 @@ func (a *App) followCwd(c *ui.Context) {
 // probeCwd reads the directory of tc's shell from its server, for a shell
 // that does not report it (OSC 7): the server finds the shell by the tag
 // of its environment, or as the connection's one terminal when it took
-// no tag (session.ProbeCwd). It runs every probeEvery, and probeAfterEnter
-// after an Enter typed into the shell, which may have changed it; not
-// again on a connection where probeTries reads in a row failed. It
-// returns how soon it wants a frame again, 0 for never.
-func (a *App) probeCwd(tc *conn, now time.Time) time.Duration {
+// no tag (session.ProbeCwd). It runs every probeEvery while a Files pane
+// follows the shell (follow), else every probeQuiet once found, and
+// probeAfterEnter after an Enter typed into the shell, which may have
+// changed it; not again on a connection where probeTries reads in a row
+// failed. It returns how soon it wants a frame again, 0 for never.
+func (a *App) probeCwd(tc *conn, now time.Time, follow bool) time.Duration {
 	if tc.up.IsZero() || tc.s.Term.Cwd() != "" {
 		return 0
 	}
@@ -154,7 +165,11 @@ func (a *App) probeCwd(tc *conn, now time.Time) time.Duration {
 	if tc.probe != probeIdle {
 		return probeEvery
 	}
-	wait := probeEvery - now.Sub(tc.probeAt)
+	every := probeEvery
+	if !follow && tc.probeOK > 0 {
+		every = probeQuiet
+	}
+	wait := every - now.Sub(tc.probeAt)
 	if tc.enterSeen != tc.probeEnters {
 		wait = min(wait, probeAfterEnter-now.Sub(tc.enterAt))
 	}

@@ -120,6 +120,20 @@ func returnDirOn(ctx context.Context, client *ssh.Client, dir, termDir string) s
 	return returnDirCmd(dir, startDirOf(termDir, home), shell)
 }
 
+// keepsDir says whether c is a terminal whose folder is kept for the cd
+// back after a reconnect, read from the server when its shell does not
+// report it (probeCwd): an SSH shell with no tmux session to attach and
+// not opened for a command (returnDirWanted).
+func (c *conn) keepsDir() bool {
+	st := c.start
+	if st == nil || c.container {
+		return false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.mark == nil && st.host == "" && !st.ran && st.once == ""
+}
+
 // noteCwd keeps dir, the folder c's terminal reported at its connect
 // number connects, for its shell's next start (shellStart.backDir).
 func (c *conn) noteCwd(dir string, connects int) {
