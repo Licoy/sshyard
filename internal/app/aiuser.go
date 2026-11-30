@@ -216,6 +216,21 @@ func (a *App) termUserBanner(c *ui.Context, cn *conn, tok theme.Tokens, m locale
 	}, func() { cn.ai.user.seen = user })
 }
 
+// aiBastionBanner says that pane cn's SSH host is an interactive bastion
+// that refused the assistant's own channels, with a button to type into
+// the terminal instead.
+func (a *App) aiBastionBanner(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
+	if !cn.ai.bastion || cn.ai.inTerm || !hasSSH(cn.host) {
+		return
+	}
+	id := cn.id
+	aiBannerWith(c.Key("bastionbar"), tok.Warning, icons.Warning, m.AiBastionBar(), func() {
+		if (IconButton{Icon: icons.Terminal, Label: m.AiRunInTerminal(), Size: Tiny, Disabled: cn.ai.running}).Clicked(c, "interm") {
+			a.SetAITerminal(id, true)
+		}
+	}, func() { cn.ai.bastion = false })
+}
+
 // SetAITerminal has the assistant of SSH host pane id type into its
 // linked terminal (on), as whoever runs it, or run on channels of its own
 // as the login user; the conversation goes on with the new tools from

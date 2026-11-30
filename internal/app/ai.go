@@ -104,6 +104,10 @@ type aiState struct {
 	// inTerm has an SSH host's assistant type into the linked terminal
 	// (agent.TargetSSHTerminal), not run on channels of its own.
 	inTerm bool
+	// bastion is set once a tool of the pane's SSH host was refused by an
+	// interactive bastion, until the banner offering the terminal is
+	// dismissed.
+	bastion bool
 	// user is who runs the linked terminal, as last read from its server
 	// (aiuser.go).
 	user termUser

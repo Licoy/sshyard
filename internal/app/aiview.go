@@ -564,6 +564,7 @@ func (a *App) aiComposer(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 			aiBanner(c.Key("fullbar"), tok.Danger, icons.Warning, m.AiFullBar(), func() { cn.ai.fullSeen = true })
 		}
 		a.termUserBanner(c, cn, tok, m)
+		a.aiBastionBanner(c, cn, tok, m)
 		a.aiApproval(c, cn, tok, m)
 		box := ui.Column(c.Key("aicompose")).FillWidth().Padding(theme.Space(1)).Gap(theme.Space(1)).
 			Radius(theme.RadiusCard).Background(tok.Fill)
@@ -947,6 +948,10 @@ func toolOutput(m locales.Messages, s string) string {
 	}
 	if text, ok := auditText(m, s); ok {
 		return text
+	}
+	// The bastion note is for the model; the pane's banner tells the user.
+	if i := strings.Index(s, bastionNote); i >= 0 {
+		s = strings.TrimRight(s[:i], "\n")
 	}
 	first, rest, multiline := strings.Cut(s, "\n")
 	if first == "ai.command_output_limit" {
