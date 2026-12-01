@@ -20,7 +20,7 @@ const (
 var Kinds = []Kind{Password, PrivateKey, Passphrase}
 
 // The keys of the entries SSHYard keeps; there are no others:
-// host/<id>/<kind>, host/<id>/startup, cred/<id>/<kind>, proxy/<id>/password, forward/<id>/password,
+// host/<id>/<kind>, host/<id>/startup, host/<id>/preconnect, cred/<id>/<kind>, proxy/<id>/password, forward/<id>/password,
 // snippet/<id>/content, ai/<profileID>/apikey, ai/<agentID>/env/<NAME>,
 // backup/<id>/secret, backup/<id>/key, localkey/<keyID>/passphrase,
 // mcp/token, applock/config and applock/totp.
@@ -34,6 +34,11 @@ func Cred(id string, kind Kind) string { return "cred/" + id + "/" + string(kind
 // HostStartup is the entry of the commands a host's terminals type as
 // their shell starts: host/<id>/startup.
 func HostStartup(id string) string { return "host/" + id + "/startup" }
+
+// HostPreConnect is the entry of the command this computer runs before a
+// host is dialed: host/<id>/preconnect. It starts a program here, so no
+// backup holds it.
+func HostPreConnect(id string) string { return "host/" + id + "/preconnect" }
 
 // ProxyPassword is the entry of a proxy's password: proxy/<id>/password.
 func ProxyPassword(id string) string { return "proxy/" + id + "/password" }

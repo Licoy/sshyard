@@ -100,6 +100,8 @@ type Status struct {
 	// Hop is the host being dialed while connecting through jump
 	// hosts: a jump host's name, or the host's own at the last hop.
 	Hop string
+	// PreConnect is set while the host's pre-connect command runs.
+	PreConnect bool
 }
 
 // Session is a shell on a host. Its terminal stays the same across
@@ -483,6 +485,13 @@ func (s *Session) dial(ctx context.Context) (*ssh.Client, func(), error) {
 			if s.cfg.Progress != nil {
 				s.cfg.Progress(hop)
 			}
+		}
+	}
+	if run := cfg.PreConnect; run != nil {
+		cfg.PreConnect = func(ctx context.Context) error {
+			s.setStatus(func(st *Status) { st.PreConnect = true })
+			defer s.setStatus(func(st *Status) { st.PreConnect = false })
+			return run(ctx)
 		}
 	}
 	defer s.setStatus(func(st *Status) { st.Hop = "" })

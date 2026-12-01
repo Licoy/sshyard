@@ -63,6 +63,11 @@ type hostForm struct {
 	startup, startupOrig string
 	startupGen           int
 	startupPick          string
+	// preConnect is the command this computer runs before the host is
+	// dialed (Host.PreConnect), preConnectOrig the one it had;
+	// preConnectTimeout its time in seconds as typed, "" the default
+	preConnect, preConnectOrig string
+	preConnectTimeout          string
 	// encoding is the output encoding of the host's new terminals
 	// (Host.Encoding)
 	encoding vt.OutputEncoding
@@ -148,7 +153,7 @@ func (a *App) authLabel(m locales.Messages, h assets.Host) string {
 }
 
 func (a *App) openEditor(h *assets.Host) {
-	if h != nil && (h.Auth == assets.AuthKey || h.SSH() && h.Startup) && !a.unlocked() {
+	if h != nil && (h.Auth == assets.AuthKey || h.SSH() && (h.Startup || h.PreConnect)) && !a.unlocked() {
 		a.withSecrets(func() { a.openEditor(h) })
 		return
 	}
@@ -180,6 +185,19 @@ func (a *App) openEditor(h *assets.Host) {
 				f.err = secretStoreErrorText(locales.In(a.settings.Language), err)
 			}
 			f.startupOrig = f.startup
+		}
+		if h.SSH() && h.PreConnect {
+			if data, err := a.kc.Get(keychain.HostPreConnect(h.ID)); err == nil {
+				f.preConnect = string(data)
+				clear(data)
+			} else if !errors.Is(err, keychain.ErrNotFound) {
+				f.err = secretStoreErrorText(locales.In(a.settings.Language), err)
+			}
+			f.preConnectOrig = f.preConnect
+			if h.PreConnectTimeout > 0 {
+				f.preConnectTimeout = strconv.Itoa(h.PreConnectTimeout)
+			}
+			f.netOpen = true
 		}
 		f.sessionLog = h.SessionLog
 		f.sftpSudo = h.SFTPSudo
@@ -226,7 +244,7 @@ func (a *App) openEditor(h *assets.Host) {
 // openClone opens the editor on a new host with h's settings and saved
 // secrets, as a start for a similar one.
 func (a *App) openClone(h assets.Host) {
-	if (h.Auth == assets.AuthPassword || h.Auth == assets.AuthKey || h.SSH() && h.Startup) && !a.unlocked() {
+	if (h.Auth == assets.AuthPassword || h.Auth == assets.AuthKey || h.SSH() && (h.Startup || h.PreConnect)) && !a.unlocked() {
 		a.withSecrets(func() { a.openClone(h) })
 		return
 	}
@@ -287,6 +305,8 @@ func fieldError(m locales.Messages, err error) string {
 		return m.TermTypeInvalid()
 	case fe.Field == "startup":
 		return m.StartupInvalid()
+	case fe.Field == "preConnect":
+		return m.PreConnectInvalid()
 	case fe.Field == "jump" && fe.Reason == "not ssh":
 		return m.JumpNotSSH()
 	case fe.Field == "host" && fe.Reason == "not ssh":
@@ -363,6 +383,21 @@ func (a *App) SaveForm(m locales.Messages) bool {
 		}
 	}
 	h.Startup = startupText(f) != ""
+	if h.SSH() {
+		if err := assets.ValidatePreConnect(f.preConnect); err != nil {
+			f.err, f.netOpen = fieldError(m, err), true
+			return false
+		}
+	}
+	h.PreConnect, h.PreConnectTimeout = h.SSH() && preConnectText(f) != "", 0
+	if t := strings.TrimSpace(f.preConnectTimeout); h.PreConnect && t != "" {
+		n, err := strconv.Atoi(t)
+		if err != nil || n < 1 || n > assets.PreConnectMaxTimeout {
+			f.err, f.netOpen = m.PreConnectTimeoutInvalid(strconv.Itoa(assets.PreConnectMaxTimeout)), true
+			return false
+		}
+		h.PreConnectTimeout = n
+	}
 	h.OSC52 = osc52CodeFrom(m, f)
 	mode := ""
 	if f.aiIdx >= 0 && f.aiIdx < 4 {
@@ -721,7 +756,24 @@ func (a *App) networkFields(c *ui.Context, m locales.Messages, tok theme.Tokens,
 				f.jumpPick = m.AddJumpHost()
 			}
 		}
+		if f.protocol() == assets.ProtoSSH {
+			a.preConnectFields(c, m, tok, f)
+		}
 	})
+}
+
+// preConnectFields are the command this computer runs before the host
+// is dialed, and how long it may run.
+func (a *App) preConnectFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
+	ui.Text(c, m.PreConnectCommand()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+	formTextArea(c.Key("f:preconnect"), &f.preConnect).Label(m.PreConnectCommand()).
+		Placeholder(m.PreConnectPlaceholder()).Font(a.termFamily()).FillWidth().Height(56)
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, m.PreConnectTimeout()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Width(92)
+		formTextInput(c.Key("f:pctimeout"), &f.preConnectTimeout).Label(m.PreConnectTimeout()).
+			Placeholder(strconv.Itoa(int(session.PreConnectDefaultTimeout / time.Second))).Grow(1)
+	})
+	ui.Text(c, m.PreConnectHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 }
 
 // dirFields are the editor's default folders: where the host's terminal
@@ -804,12 +856,27 @@ func startupText(f *hostForm) string { return strings.Join(assets.StartupLines(f
 // startupChanges are what saving h does to its startup commands: write
 // them when they are new or changed, delete them when they are gone.
 func startupChanges(f *hostForm, h assets.Host) []keychain.Change {
-	key := keychain.HostStartup(h.ID)
-	text := startupText(f)
+	return commandChanges(keychain.HostStartup(h.ID), f.isNew, h.Startup, f.orig.Startup, startupText(f), f.startupOrig)
+}
+
+// preConnectText is the editor's pre-connect command as saved, without
+// the blank lines.
+func preConnectText(f *hostForm) string {
+	return strings.Join(assets.StartupLines(f.preConnect), "\n")
+}
+
+// preConnectChanges are what saving h does to its pre-connect command.
+func preConnectChanges(f *hostForm, h assets.Host) []keychain.Change {
+	return commandChanges(keychain.HostPreConnect(h.ID), f.isNew, h.PreConnect, f.orig.PreConnect, preConnectText(f), f.preConnectOrig)
+}
+
+// commandChanges writes a host's commands, kept under key, when they are
+// new or changed, and deletes them when they are gone.
+func commandChanges(key string, isNew, now, before bool, text, orig string) []keychain.Change {
 	switch {
-	case h.Startup && (f.isNew || !f.orig.Startup || text != strings.Join(assets.StartupLines(f.startupOrig), "\n")):
+	case now && (isNew || !before || text != strings.Join(assets.StartupLines(orig), "\n")):
 		return []keychain.Change{{Key: key, Value: []byte(text)}}
-	case !h.Startup && f.orig.Startup && !f.isNew:
+	case !now && before && !isNew:
 		return []keychain.Change{{Key: key, Delete: true}}
 	}
 	return nil

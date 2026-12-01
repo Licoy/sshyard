@@ -16,7 +16,13 @@ const (
 // ValidateStartup accepts at most 4 KiB of UTF-8 text in at most 32
 // command lines, with CR and LF the only C0 controls: a TAB typed at a
 // prompt completes rather than inserts. Errors never contain the text.
-func ValidateStartup(text string) error {
+func ValidateStartup(text string) error { return validateCommands("startup", text) }
+
+// ValidatePreConnect accepts a pre-connect command (Host.PreConnect) by
+// the same rules.
+func ValidatePreConnect(text string) error { return validateCommands("preConnect", text) }
+
+func validateCommands(field, text string) error {
 	reason := ""
 	switch {
 	case !utf8.ValidString(text):
@@ -29,7 +35,7 @@ func ValidateStartup(text string) error {
 		reason = "tooLong"
 	}
 	if reason != "" {
-		return &FieldError{"startup", reason}
+		return &FieldError{field, reason}
 	}
 	return nil
 }
@@ -45,3 +51,7 @@ func StartupLines(text string) []string {
 	}
 	return out
 }
+
+// PreConnectMaxTimeout is the longest, in seconds, a pre-connect command
+// may be given to run.
+const PreConnectMaxTimeout = 600

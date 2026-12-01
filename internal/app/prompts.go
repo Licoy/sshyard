@@ -22,6 +22,9 @@ import (
 func (a *App) statusText(m locales.Messages, h assets.Host, st session.Status, now time.Time) string {
 	switch st.State {
 	case session.Idle, session.Connecting:
+		if st.PreConnect {
+			return m.StatePreConnect()
+		}
 		if st.Hop != "" {
 			return m.StateConnectingTo(st.Hop)
 		}
@@ -29,6 +32,9 @@ func (a *App) statusText(m locales.Messages, h assets.Host, st session.Status, n
 	case session.Connected:
 		return m.StateConnected()
 	case session.Reconnecting:
+		if st.PreConnect {
+			return m.StatePreConnect()
+		}
 		secs := int(st.Retry.Sub(now).Round(time.Second) / time.Second)
 		if secs < 0 {
 			secs = 0
@@ -186,6 +192,8 @@ func errText(m locales.Messages, h assets.Host, err error) string {
 		return m.ErrChallengeCanceled(name)
 	case session.KindCertificate:
 		return m.ErrCertificate(name)
+	case session.KindPreConnect:
+		return preConnectErrText(m, name, err)
 	case session.KindNoCredentials:
 		if h.Auth == assets.AuthAsk {
 			return m.ErrAskPassword(name)

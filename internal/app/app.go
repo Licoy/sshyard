@@ -188,6 +188,7 @@ type conn struct {
 	restorePending bool
 	restoredQuiet  bool
 	unattended     bool // no one watches it start: a login asking questions fails
+	noPreConnect   bool // dials without the host's pre-connect command; set before it starts
 	id             int
 	kind           layout.Kind
 	host           assets.Host
@@ -493,6 +494,9 @@ type App struct {
 	xferOn atomic.Bool
 	// returnDirOn is settings.ReturnToFolder, read off the UI thread.
 	returnDirOn atomic.Bool
+	// preShell is the local shell pre-connect commands run in, read off
+	// the UI thread.
+	preShell atomic.Pointer[session.Shell]
 	// sbWidth is the sidebar's width; sbSeen and sbAt are its value last
 	// seen and since when, to save it once it rests.
 	sbWidth, sbSeen float32
@@ -811,6 +815,8 @@ func (a *App) syncChoices() {
 	a.lkOn.Store(a.settings.LocalKeys)
 	a.xferOn.Store(a.settings.TerminalTransfers)
 	a.returnDirOn.Store(a.settings.ReturnToFolder)
+	sh := a.shell(localID)
+	a.preShell.Store(&sh)
 	a.awake.SetEnabled(a.settings.KeepAwake)
 	a.lkMCP.Store(a.settings.LocalKeys && a.settings.LocalKeysMCP)
 	a.langChoice = a.settings.Language
@@ -1324,8 +1330,8 @@ func (a *App) connectionNeedsSecrets(h assets.Host) bool {
 	if a.unlocked() || !a.unlock.stored || isLocal(h.ID) {
 		return false
 	}
-	if h.SSH() && h.Startup {
-		return true // its startup commands are typed once the shell starts
+	if h.SSH() && (h.Startup || h.PreConnect) {
+		return true // its startup or pre-connect commands are read first
 	}
 	path, _ := a.store.JumpPath(h.ID)
 	path = append(path, h)
@@ -1367,6 +1373,7 @@ func (a *App) hostConfig(h assets.Host, c *conn, creds func(context.Context) (se
 		Dial:        a.p.Dial,
 		Credentials: creds,
 		Ask:         a.challengeAsker(c),
+		PreConnect:  a.preConnect(h, c),
 	}
 	path, err := a.store.JumpPath(h.ID)
 	if err != nil && !errors.Is(err, assets.ErrNotFound) {

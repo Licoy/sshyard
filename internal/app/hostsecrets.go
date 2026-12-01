@@ -53,7 +53,7 @@ func (a *App) hostSecretFields(c *ui.Context, m locales.Messages, tok theme.Toke
 }
 
 func hostFormNeedsSecrets(f *hostForm, h assets.Host) bool {
-	return startupChanges(f, h) != nil || hostAuthNeedsSecrets(f, h)
+	return startupChanges(f, h) != nil || preConnectChanges(f, h) != nil || hostAuthNeedsSecrets(f, h)
 }
 
 // hostAuthNeedsSecrets reports whether saving h changes or copies the
@@ -205,7 +205,8 @@ func (a *App) saveHostForm(m locales.Messages, f *hostForm, h assets.Host) (asse
 	if err != nil {
 		return assets.Host{}, err
 	}
-	return a.saveHostSecrets(h, f.isNew, append(changes, startupChanges(f, h)...))
+	changes = append(changes, startupChanges(f, h)...)
+	return a.saveHostSecrets(h, f.isNew, append(changes, preConnectChanges(f, h)...))
 }
 
 // saveHostSecrets compensates secret changes if metadata cannot be saved.
@@ -233,7 +234,7 @@ func (a *App) saveHostSecrets(h assets.Host, fresh bool, changes []keychain.Chan
 }
 
 func (a *App) deleteHostSecrets(id string) error {
-	if h, ok := a.store.Get(id); !ok || (h.Auth != assets.AuthPassword && h.Auth != assets.AuthKey && !h.Startup) {
+	if h, ok := a.store.Get(id); !ok || (h.Auth != assets.AuthPassword && h.Auth != assets.AuthKey && !h.Startup && !h.PreConnect) {
 		return a.store.Delete(id)
 	}
 	tx := &secretTx{kc: a.kc}
@@ -312,7 +313,8 @@ func hostSecretDeletes(id string) []keychain.Change {
 	for _, kind := range keychain.Kinds {
 		changes = append(changes, keychain.Change{Key: keychain.Host(id, kind), Delete: true})
 	}
-	return append(changes, keychain.Change{Key: keychain.HostStartup(id), Delete: true})
+	return append(changes, keychain.Change{Key: keychain.HostStartup(id), Delete: true},
+		keychain.Change{Key: keychain.HostPreConnect(id), Delete: true})
 }
 
 func (a *App) forgetHostSecrets(id string) {

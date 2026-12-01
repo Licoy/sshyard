@@ -218,4 +218,8 @@ func TestHostStartupNeedsUnlock(t *testing.T) {
 	if !a.connectionNeedsSecrets(h) {
 		t.Fatal("startup commands connected locked")
 	}
+	h.Startup, h.PreConnect = false, true
+	if !a.connectionNeedsSecrets(h) {
+		t.Fatal("a pre-connect command connected locked")
+	}
 }

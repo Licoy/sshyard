@@ -376,6 +376,10 @@ func (a *App) hostEntries(m locales.Messages, h assets.Host) []menuEntry {
 		// A way in should the host's tmux session not start.
 		connect = append(connect, menuEntry{Icon: icons.Terminal, Label: m.ConnectWithoutTmux(), Do: func() { a.ConnectWithoutTmux(h.ID) }})
 	}
+	if h.SSH() && h.PreConnect {
+		// A way in when what the pre-connect command sets up is there, or it fails.
+		connect = append(connect, menuEntry{Icon: icons.Terminal, Label: m.ConnectWithoutPreConnect(), Do: func() { a.ConnectWithoutPreConnect(h.ID) }})
+	}
 	if h.SSH() && h.Startup {
 		// A way in should the host's startup commands keep its shell from starting.
 		connect = append(connect, menuEntry{Icon: icons.Terminal, Label: m.ConnectWithoutStartup(), Do: func() { a.ConnectWithoutStartup(h.ID) }})

@@ -119,6 +119,14 @@ type Host struct {
 	// the tmux attach; the commands are a host-owned secret
 	// (keychain.HostStartup).
 	Startup bool `json:"startup,omitempty"`
+	// PreConnect is set when this computer runs a command each time an
+	// SSH host is dialed, before the first hop, and connects only once
+	// it exits with 0; the command is a host-owned secret
+	// (keychain.HostPreConnect). It never leaves in a backup.
+	PreConnect bool `json:"preConnect,omitempty"`
+	// PreConnectTimeout is how many seconds the command may run, up to
+	// PreConnectMaxTimeout; 0 is session.PreConnectDefaultTimeout.
+	PreConnectTimeout int `json:"preConnectTimeout,omitempty"`
 	// OSC52 overrides the global OSC 52 write policy (allow, ask or
 	// deny). Empty follows the global setting.
 	OSC52 string `json:"osc52,omitempty"`
@@ -252,6 +260,10 @@ func (h *Host) Normalize() {
 		h.TerminalDir, h.RemoteDir, h.LocalDir = cleanDir(h.TerminalDir), cleanDir(h.RemoteDir), cleanDir(h.LocalDir)
 		if h.FileProtocol == FileSCP {
 			h.SFTPSudo = false
+		}
+		h.PreConnectTimeout = min(max(h.PreConnectTimeout, 0), PreConnectMaxTimeout)
+		if !h.PreConnect {
+			h.PreConnectTimeout = 0
 		}
 	}
 	if h.Auth == "" {

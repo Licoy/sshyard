@@ -114,6 +114,9 @@ type Config struct {
 	Proxy *netproxy.Dialer
 	// Progress, when set, hears the name of each hop as it is dialed.
 	Progress func(hop string)
+	// PreConnect, when set, runs before the first hop is dialed, each
+	// time the host is: its error fails the dial (a PreConnectError).
+	PreConnect func(ctx context.Context) error
 	// Ask, when set, asks the user the keyboard-interactive questions of
 	// any hop the saved password does not answer (a one-time password,
 	// a verification code); nil fails such a login with
@@ -245,6 +248,11 @@ func (e *HopError) Unwrap() error { return e.Err }
 // key and logs in with its own credentials. Closing the client returned
 // closes the hops under it; losing one loses it.
 func Dial(ctx context.Context, cfg Config) (*ssh.Client, error) {
+	if cfg.PreConnect != nil {
+		if err := cfg.PreConnect(ctx); err != nil {
+			return nil, err
+		}
+	}
 	hops := append(slices.Clone(cfg.Jumps), Hop{Name: cfg.Name, Addr: cfg.Addr, User: cfg.User, Credentials: cfg.Credentials, HostKey: cfg.HostKey, ID: cfg.ID})
 	var under []*ssh.Client
 	closeUnder := func() {
@@ -496,6 +504,9 @@ const (
 	// were not answered: canceled, or no one to ask
 	// (ErrChallengeCanceled, ErrChallengeUnattended).
 	KindChallenge
+	// KindPreConnect: the host's pre-connect command failed, or could
+	// not be read (PreConnectError, ErrPreConnectRead).
+	KindPreConnect
 	KindOther
 )
 
@@ -513,6 +524,8 @@ func Classify(err error) Kind {
 		return KindHostChanged
 	case errors.Is(err, ErrChallengeCanceled), errors.Is(err, ErrChallengeUnattended):
 		return KindChallenge
+	case errors.As(err, new(*PreConnectError)), errors.Is(err, ErrPreConnectRead):
+		return KindPreConnect
 	case errors.Is(err, netproxy.ErrAuth):
 		return KindProxyAuth
 	case errors.As(err, new(*netproxy.Error)), errors.As(err, new(*netproxy.RefusedError)):
@@ -548,5 +561,5 @@ func Classify(err error) Kind {
 // Retryable reports whether reconnecting automatically may help: not when
 // the user has to do something first.
 func (k Kind) Retryable() bool {
-	return k == KindNetwork || k == KindTimeout || k == KindNoBanner || k == KindNoShell || k == KindProxy || k == KindOther
+	return k == KindNetwork || k == KindTimeout || k == KindNoBanner || k == KindNoShell || k == KindProxy || k == KindPreConnect || k == KindOther
 }

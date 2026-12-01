@@ -144,7 +144,7 @@ func (h *Host) normalizeStream() {
 	h.AskPassphrase, h.Certificate = false, ""
 	h.CwdFollow = false
 	h.TerminalDir, h.RemoteDir, h.LocalDir, h.Tmux = "", "", "", ""
-	h.Startup = false
+	h.Startup, h.PreConnect, h.PreConnectTimeout = false, false, 0
 	h.SFTPSudo, h.FileProtocol = false, FileAuto
 	h.Metrics = MetricsFollow
 	h.AIPolicy = AIPolicy{}

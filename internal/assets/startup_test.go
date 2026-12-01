@@ -54,3 +54,27 @@ func TestStartupOnlyOnSSH(t *testing.T) {
 		t.Fatal("an SSH host lost its startup commands")
 	}
 }
+
+// TestPreConnectNormalize: only an SSH host keeps a pre-connect command,
+// its timeout bounded, and none without the command.
+func TestPreConnectNormalize(t *testing.T) {
+	h := Host{Name: "sw", Protocol: ProtoTelnet, Address: "10.0.0.1", PreConnect: true, PreConnectTimeout: 9}
+	h.Normalize()
+	if h.PreConnect || h.PreConnectTimeout != 0 {
+		t.Fatal("a Telnet host kept a pre-connect command")
+	}
+	h = Host{Name: "web", Address: "10.0.0.1", User: "root", PreConnect: true, PreConnectTimeout: 9999}
+	h.Normalize()
+	if !h.PreConnect || h.PreConnectTimeout != PreConnectMaxTimeout {
+		t.Fatalf("%v %d", h.PreConnect, h.PreConnectTimeout)
+	}
+	h = Host{Name: "web", Address: "10.0.0.1", User: "root", PreConnectTimeout: 9}
+	h.Normalize()
+	if h.PreConnectTimeout != 0 {
+		t.Fatal("a timeout without a command")
+	}
+	var fe *FieldError
+	if err := ValidatePreConnect("a\tb"); !errors.As(err, &fe) || fe.Field != "preConnect" {
+		t.Fatalf("%v", err)
+	}
+}

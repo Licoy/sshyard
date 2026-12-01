@@ -10873,6 +10873,142 @@ func (msgs Messages) ConnectWithoutStartup() string {
 	return Catalog.Format(msgs.locale, "connectWithoutStartup", nil)
 }
 
+// PreConnectCommand says "Pre-connect command"
+// in the language the app shows.
+func PreConnectCommand() string { return In(i18n.Locale()).PreConnectCommand() }
+
+// PreConnectCommand says "Pre-connect command"
+// in the language of msgs.
+func (msgs Messages) PreConnectCommand() string {
+	return Catalog.Format(msgs.locale, "preConnectCommand", nil)
+}
+
+// PreConnectPlaceholder says "A command, such as one that starts a VPN"
+// in the language the app shows.
+func PreConnectPlaceholder() string { return In(i18n.Locale()).PreConnectPlaceholder() }
+
+// PreConnectPlaceholder says "A command, such as one that starts a VPN"
+// in the language of msgs.
+func (msgs Messages) PreConnectPlaceholder() string {
+	return Catalog.Format(msgs.locale, "preConnectPlaceholder", nil)
+}
+
+// PreConnectTimeout says "Timeout (s)"
+// in the language the app shows.
+func PreConnectTimeout() string { return In(i18n.Locale()).PreConnectTimeout() }
+
+// PreConnectTimeout says "Timeout (s)"
+// in the language of msgs.
+func (msgs Messages) PreConnectTimeout() string {
+	return Catalog.Format(msgs.locale, "preConnectTimeout", nil)
+}
+
+// PreConnectHint says "Runs on this computer, in the default local shell, each time the host is dialed, reconnects included; the connection …"
+// in the language the app shows.
+func PreConnectHint() string { return In(i18n.Locale()).PreConnectHint() }
+
+// PreConnectHint says "Runs on this computer, in the default local shell, each time the host is dialed, reconnects included; the connection …"
+// in the language of msgs.
+func (msgs Messages) PreConnectHint() string {
+	return Catalog.Format(msgs.locale, "preConnectHint", nil)
+}
+
+// PreConnectInvalid says "The pre-connect command can have at most 32 lines and 4 KB, and no tabs or other control characters."
+// in the language the app shows.
+func PreConnectInvalid() string { return In(i18n.Locale()).PreConnectInvalid() }
+
+// PreConnectInvalid says "The pre-connect command can have at most 32 lines and 4 KB, and no tabs or other control characters."
+// in the language of msgs.
+func (msgs Messages) PreConnectInvalid() string {
+	return Catalog.Format(msgs.locale, "preConnectInvalid", nil)
+}
+
+// PreConnectTimeoutInvalid says "The pre-connect timeout must be between 1 and {max} seconds."
+// in the language the app shows.
+func PreConnectTimeoutInvalid(max string) string {
+	return In(i18n.Locale()).PreConnectTimeoutInvalid(max)
+}
+
+// PreConnectTimeoutInvalid says "The pre-connect timeout must be between 1 and {max} seconds."
+// in the language of msgs.
+func (msgs Messages) PreConnectTimeoutInvalid(max string) string {
+	return Catalog.Format(msgs.locale, "preConnectTimeoutInvalid", map[string]any{"max": max})
+}
+
+// StatePreConnect says "Running the pre-connect command…"
+// in the language the app shows.
+func StatePreConnect() string { return In(i18n.Locale()).StatePreConnect() }
+
+// StatePreConnect says "Running the pre-connect command…"
+// in the language of msgs.
+func (msgs Messages) StatePreConnect() string {
+	return Catalog.Format(msgs.locale, "statePreConnect", nil)
+}
+
+// ErrPreConnectExit says "The pre-connect command of {host} exited with code {code}."
+// in the language the app shows.
+func ErrPreConnectExit(host string, code string) string {
+	return In(i18n.Locale()).ErrPreConnectExit(host, code)
+}
+
+// ErrPreConnectExit says "The pre-connect command of {host} exited with code {code}."
+// in the language of msgs.
+func (msgs Messages) ErrPreConnectExit(host string, code string) string {
+	return Catalog.Format(msgs.locale, "errPreConnectExit", map[string]any{"host": host, "code": code})
+}
+
+// ErrPreConnectExitOutput says "The pre-connect command of {host} exited with code {code}: {output}"
+// in the language the app shows.
+func ErrPreConnectExitOutput(host string, code string, output string) string {
+	return In(i18n.Locale()).ErrPreConnectExitOutput(host, code, output)
+}
+
+// ErrPreConnectExitOutput says "The pre-connect command of {host} exited with code {code}: {output}"
+// in the language of msgs.
+func (msgs Messages) ErrPreConnectExitOutput(host string, code string, output string) string {
+	return Catalog.Format(msgs.locale, "errPreConnectExitOutput", map[string]any{"host": host, "code": code, "output": output})
+}
+
+// ErrPreConnectTimeout says "The pre-connect command of {host} timed out."
+// in the language the app shows.
+func ErrPreConnectTimeout(host string) string { return In(i18n.Locale()).ErrPreConnectTimeout(host) }
+
+// ErrPreConnectTimeout says "The pre-connect command of {host} timed out."
+// in the language of msgs.
+func (msgs Messages) ErrPreConnectTimeout(host string) string {
+	return Catalog.Format(msgs.locale, "errPreConnectTimeout", map[string]any{"host": host})
+}
+
+// ErrPreConnectStart says "The pre-connect command of {host} could not run in the local shell."
+// in the language the app shows.
+func ErrPreConnectStart(host string) string { return In(i18n.Locale()).ErrPreConnectStart(host) }
+
+// ErrPreConnectStart says "The pre-connect command of {host} could not run in the local shell."
+// in the language of msgs.
+func (msgs Messages) ErrPreConnectStart(host string) string {
+	return Catalog.Format(msgs.locale, "errPreConnectStart", map[string]any{"host": host})
+}
+
+// ErrPreConnectRead says "Couldn't read the pre-connect command of {host}."
+// in the language the app shows.
+func ErrPreConnectRead(host string) string { return In(i18n.Locale()).ErrPreConnectRead(host) }
+
+// ErrPreConnectRead says "Couldn't read the pre-connect command of {host}."
+// in the language of msgs.
+func (msgs Messages) ErrPreConnectRead(host string) string {
+	return Catalog.Format(msgs.locale, "errPreConnectRead", map[string]any{"host": host})
+}
+
+// ConnectWithoutPreConnect says "Connect Without Pre-connect Command"
+// in the language the app shows.
+func ConnectWithoutPreConnect() string { return In(i18n.Locale()).ConnectWithoutPreConnect() }
+
+// ConnectWithoutPreConnect says "Connect Without Pre-connect Command"
+// in the language of msgs.
+func (msgs Messages) ConnectWithoutPreConnect() string {
+	return Catalog.Format(msgs.locale, "connectWithoutPreConnect", nil)
+}
+
 // TmuxStartMissing says "tmux is not installed on {host}, so its terminals start without a tmux session."
 // in the language the app shows.
 func TmuxStartMissing(host string) string { return In(i18n.Locale()).TmuxStartMissing(host) }

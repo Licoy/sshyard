@@ -187,6 +187,11 @@ func (a *App) collectBackup(secrets bool) (backupPayload, error) {
 	// What starts a program on this computer is not taken by a restore,
 	// so it is not put in a backup either.
 	p.Settings.AIACPAgents, p.Settings.AIACP, p.Settings.AIDefaultAgent = nil, nil, ""
+	// Nor is a host's pre-connect command, whose secret backupSecretKeys
+	// never names.
+	for i := range p.Assets.Hosts {
+		p.Assets.Hosts[i].PreConnect, p.Assets.Hosts[i].PreConnectTimeout = false, 0
+	}
 	if b, err := a.known.Contents(); err == nil {
 		p.KnownHosts = string(b)
 	}
@@ -245,6 +250,19 @@ func (a *App) restoreBackup(m locales.Messages, p backupPayload) error {
 	}
 	tx := &secretTx{kc: a.kc}
 	var changes []keychain.Change
+	// Nor does a restore add or change a pre-connect command, a program
+	// this computer starts: each host keeps the one it has here, and one
+	// the backup has is dropped. A host that is no longer SSH loses it.
+	for i, h := range snap.Hosts {
+		cur, exists := a.store.Get(h.ID)
+		keep := exists && cur.PreConnect && h.Protocol == cur.Protocol && cur.SSH()
+		snap.Hosts[i].PreConnect, snap.Hosts[i].PreConnectTimeout = keep, 0
+		if keep {
+			snap.Hosts[i].PreConnectTimeout = cur.PreConnectTimeout
+		} else if exists && cur.PreConnect {
+			changes = append(changes, keychain.Change{Key: keychain.HostPreConnect(h.ID), Delete: true})
+		}
+	}
 	for _, key := range backupSecretKeys(snap, p.Settings.AIProviders) {
 		if v := p.Secrets[key]; len(v) > 0 {
 			changes = append(changes, keychain.Change{Key: key, Value: v})
