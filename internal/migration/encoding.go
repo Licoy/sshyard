@@ -55,6 +55,8 @@ type Options struct {
 	Encoding Encoding
 	// Prefer is tried first when detecting, after the system's code page.
 	Prefer Encoding
+	// Password opens an encrypted ServerBox backup; it stays in memory.
+	Password string `json:"-" yaml:"-"`
 }
 
 func (e Encoding) decoder() *encoding.Decoder {
