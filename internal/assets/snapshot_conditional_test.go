@@ -167,6 +167,144 @@ func TestRestoreIfHostsUnchangedWaitsForWriter(t *testing.T) {
 	}
 }
 
+func TestRestoreIfUnchanged(t *testing.T) {
+	t.Run("commit", func(t *testing.T) {
+		s, h := conditionalStore(t)
+		for _, name := range []string{"Zulu", "Alpha"} {
+			if _, err := s.AddCredential(Credential{ID: NewID(), Name: name, Kind: CredPassword}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		baseline := s.Credentials()
+		imported := Credential{ID: NewID(), Name: "Imported", Kind: CredKey}
+		h.Auth, h.CredentialID = AuthCredential, imported.ID
+		in := Snapshot{Hosts: []Host{h}, Credentials: []Credential{imported}}
+		if err := s.RestoreIfUnchanged(in, s.List(), baseline); err != nil {
+			t.Fatal(err)
+		}
+		reopened, err := Open(s.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := reopened.Get(h.ID); !ok || got.Auth != AuthCredential || got.CredentialID != imported.ID {
+			t.Fatalf("host did not persist its credential reference: %+v", got)
+		}
+		if got, ok := reopened.Credential(imported.ID); !ok || got.Name != imported.Name || got.Kind != CredKey {
+			t.Fatalf("imported credential did not persist: %+v", got)
+		}
+		for _, old := range baseline {
+			if got, ok := s.Credential(old.ID); !ok || got != old {
+				t.Fatalf("existing credential changed: %+v", got)
+			}
+		}
+	})
+	for _, kind := range []string{"host edit", "credential edit", "credential added", "credential removed", "existing ID", "duplicate ID", "missing credential", "write failure"} {
+		t.Run(kind, func(t *testing.T) { testRestoreIfUnchangedRejected(t, kind) })
+	}
+	t.Run("concurrent credential commits", testRestoreIfUnchangedConcurrent)
+}
+
+func testRestoreIfUnchangedRejected(t *testing.T, kind string) {
+	t.Helper()
+	s, h := conditionalStore(t)
+	existing, err := s.AddCredential(Credential{ID: NewID(), Name: "existing", Kind: CredKey, User: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts, creds := s.List(), s.Credentials()
+	imported := Credential{ID: NewID(), Name: "imported", Kind: CredKey}
+	h.Name, h.Auth, h.CredentialID = "imported", AuthCredential, imported.ID
+	in := Snapshot{Hosts: []Host{h}, Credentials: []Credential{imported}}
+	path := s.path
+	var want error
+	switch kind {
+	case "host edit":
+		changed := hosts[0]
+		changed.Name = "concurrent"
+		_, err = s.Update(changed)
+		want = ErrSnapshotChanged
+	case "credential edit":
+		existing.User = "bob"
+		_, err = s.SaveCredential(existing)
+		want = ErrSnapshotChanged
+	case "credential added":
+		_, err = s.AddCredential(Credential{ID: NewID(), Name: "concurrent", Kind: CredPassword})
+		want = ErrSnapshotChanged
+	case "credential removed":
+		err = s.DeleteCredential(existing.ID)
+		want = ErrSnapshotChanged
+	case "existing ID":
+		in.Credentials[0].ID = existing.ID
+		in.Hosts[0].CredentialID = existing.ID
+		want = ErrExists
+	case "duplicate ID":
+		in.Credentials = append(in.Credentials, Credential{ID: imported.ID, Name: "duplicate", Kind: CredPassword})
+		want = ErrExists
+	case "missing credential":
+		in.Hosts[0].CredentialID = "missing"
+	case "write failure":
+		// The existing hosts file acts as a non-directory parent for the failed write.
+		s.path = filepath.Join(path, "blocked")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	memory := s.Snapshot()
+	err = s.RestoreIfUnchanged(in, hosts, creds)
+	switch kind {
+	case "missing credential":
+		var field *FieldError
+		if !errors.As(err, &field) || field.Field != "credential" || field.Reason != "unknown" {
+			t.Fatalf("missing credential returned %v", err)
+		}
+	case "write failure":
+		var pathErr *os.PathError
+		if !errors.As(err, &pathErr) {
+			t.Fatalf("blocked write returned %v", err)
+		}
+	default:
+		if !errors.Is(err, want) {
+			t.Fatalf("restore returned %v, want %v", err, want)
+		}
+	}
+	if !reflect.DeepEqual(memory, s.Snapshot()) {
+		t.Fatal("failed conditional restore changed store")
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("failed conditional restore changed disk: %v", err)
+	}
+}
+
+func testRestoreIfUnchangedConcurrent(t *testing.T) {
+	s, _ := conditionalStore(t)
+	hosts, creds := s.List(), s.Credentials()
+	start, results := make(chan struct{}), make(chan error, 2)
+	for _, name := range []string{"first", "second"} {
+		go func() {
+			<-start
+			in := Snapshot{Credentials: []Credential{{ID: name, Name: name, Kind: CredKey}}}
+			results <- s.RestoreIfUnchanged(in, hosts, creds)
+		}()
+	}
+	close(start)
+	committed := 0
+	for range 2 {
+		err := <-results
+		if err == nil {
+			committed++
+		} else if !errors.Is(err, ErrSnapshotChanged) {
+			t.Fatalf("unexpected restore error: %v", err)
+		}
+	}
+	if got := len(s.Credentials()); committed != 1 || got != 1 {
+		t.Fatalf("shared baseline committed %d times and stored %d credentials", committed, got)
+	}
+}
+
 func assertConditionalReopen(t *testing.T, s *Store) {
 	t.Helper()
 	reopened, err := Open(s.path)

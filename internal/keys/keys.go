@@ -25,7 +25,7 @@ var (
 	ErrNotAKey = errors.New("keys: not a private key")
 	// ErrPublicKey is a public key given where a private one is wanted.
 	ErrPublicKey = errors.New("keys: this is a public key; a private key is needed")
-	// ErrCorrupt is a PuTTY key whose checksum does not match.
+	// ErrCorrupt is a key whose integrity or public half does not match.
 	ErrCorrupt = errors.New("keys: the key file is damaged")
 	// ErrCostly is a PuTTY key whose passphrase derivation costs more
 	// than usual, though within the limits: Import declines it, deriving
@@ -109,7 +109,7 @@ func IsPPK(data []byte) bool {
 // passphrase derivation costs more than usual is a *CostError
 // (ErrCostly), with nothing derived, which ImportCostly opens.
 func Import(data, passphrase []byte) (Key, error) {
-	return importKey(data, passphrase, false)
+	return importKey(data, passphrase, importOptions{})
 }
 
 // ImportCostly is Import, which also opens a PuTTY key whose passphrase
@@ -117,49 +117,58 @@ func Import(data, passphrase []byte) (Key, error) {
 // one past the limits (ErrTooCostly). The derivation can take seconds and
 // can not be interrupted: call it off the UI thread.
 func ImportCostly(data, passphrase []byte) (Key, error) {
-	return importKey(data, passphrase, true)
+	return importKey(data, passphrase, importOptions{costly: true})
 }
 
-func importKey(data, passphrase []byte, costly bool) (Key, error) {
+// ImportVerified imports a key and verifies the public key against the
+// private material before it can be used to match a separate credential.
+// As with Import, a key still requiring a passphrase is unverified.
+func ImportVerified(data, passphrase []byte, costly bool) (Key, error) {
+	return importKey(data, passphrase, importOptions{costly: costly, verify: true})
+}
+
+type importOptions struct {
+	costly, verify bool
+}
+
+func importKey(data, passphrase []byte, opts importOptions) (Key, error) {
 	data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\ufeff")))
 	if len(data) == 0 {
 		return Key{}, ErrNotAKey
 	}
 	if IsPPK(data) {
-		return importPPK(data, passphrase, costly)
+		return importPPK(data, passphrase, opts.costly)
 	}
 	if _, _, _, _, err := ssh.ParseAuthorizedKey(data); err == nil {
 		return Key{}, ErrPublicKey
 	}
-	if blk, _ := pem.Decode(data); blk == nil || !strings.HasSuffix(blk.Type, "PRIVATE KEY") {
+	blk, _ := pem.Decode(data)
+	if blk == nil || !strings.HasSuffix(blk.Type, "PRIVATE KEY") {
 		return Key{}, ErrNotAKey
 	}
 	pemData := append(bytes.Clone(data), '\n')
 	raw, err := ssh.ParseRawPrivateKey(data)
 	var pm *ssh.PassphraseMissingError
-	switch {
-	case err == nil:
-		pub, err := publicOf(raw)
-		if err != nil {
-			return Key{}, err
-		}
-		return Key{PEM: pemData, Public: pub}, nil
-	case errors.As(err, &pm):
+	encrypted := errors.As(err, &pm)
+	if encrypted {
 		if len(passphrase) == 0 {
 			return Key{PEM: pemData, Public: pm.PublicKey, Encrypted: true}, ErrPassphraseNeeded
 		}
 		raw, err = ssh.ParseRawPrivateKeyWithPassphrase(data, passphrase)
-		if err != nil {
-			return Key{}, classify(err)
-		}
-		pub, err := publicOf(raw)
-		if err != nil {
-			return Key{}, err
-		}
-		return Key{PEM: pemData, Public: pub, Encrypted: true}, nil
-	default:
+	}
+	if err != nil {
 		return Key{}, classify(err)
 	}
+	var pub ssh.PublicKey
+	if opts.verify {
+		pub, err = verifiedPublicOf(raw, blk)
+	} else {
+		pub, err = publicOf(raw)
+	}
+	if err != nil {
+		return Key{}, err
+	}
+	return Key{PEM: pemData, Public: pub, Encrypted: encrypted}, nil
 }
 
 func classify(err error) error {

@@ -141,3 +141,21 @@ These snapshots establish format coverage, not end-to-end acceptance against eve
 historical release or a user's actual encrypted profile; unsupported/versioned
 backup envelopes, third-party extensions and external key-file readability still
 need the user's source exports and explicit credential-saving choice.
+
+## ServerBox credential registration
+
+Credential saving is off by default. Only the final selected rows with
+credential saving enabled participate. A referenced managed key registers
+a shared key credential, even when several hosts use different login names.
+Reuse requires a verified private key, a compatible username, user
+certificate and passphrase policy, and usable local secret material. An
+encrypted key saved without a passphrase can share the same source key within
+that import and prompts for its passphrase when connecting. Encrypted PuTTY
+keys require their passphrase before they can be saved.
+
+A manually selected local key and a password-only export use per-host
+authentication. The selected key takes priority if the source also contains
+a host password. The backup password and saved ServerBox key passphrases are
+never imported. Only a passphrase entered for the selected key and verified
+by opening it can be saved. Importing only host metadata keeps the existing
+login method when overwriting a host.

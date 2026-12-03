@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +19,7 @@ import (
 func (a *App) migrationSnapshot(m locales.Messages, f *migrationForm) (assets.Snapshot, map[*migrationRow]string, error) {
 	var snap assets.Snapshot
 	ids := map[*migrationRow]string{}
+	indices := map[string]int{}
 	targets := map[string]assets.Host{}
 	for _, h := range f.baseline {
 		targets[migrationTarget(h.Address, h.Port, h.User)] = h
@@ -34,53 +37,51 @@ func (a *App) migrationSnapshot(m locales.Messages, f *migrationForm) (assets.Sn
 			}
 			continue
 		}
-		for _, issue := range r.entry.Issues {
-			if issue.Code == "missing-reference" || issue.Code == "duplicate-id" || issue.Code == "invalid-entry" {
-				return snap, nil, errors.New(m.MigrationRowError(r.name, migrationIssue(m, issue)))
-			}
-		}
 		h := assets.Host{ID: assets.NewID(), Auth: assets.AuthAsk, CwdFollow: true, Created: time.Now()}
 		if exists && r.action == migrationOverwrite {
 			h = old
 		}
 		h.Name, h.Address, h.Port, h.User, h.Group = r.name, e.Address, e.Port, e.User, r.group
 		h.Updated = time.Now()
-		if len(e.Jumps) > 0 {
+		if f.source != migration.ServerBox && len(e.Jumps) > 0 {
 			h.JumpChain = nil
 		}
 		h.Normalize()
-		if err := h.Validate(); err != nil {
-			return snap, nil, errors.New(fieldError(m, err))
+		if f.source != migration.ServerBox {
+			if err := validateMigrationHost(m, h, r); err != nil {
+				return snap, nil, err
+			}
 		}
 		ids[r] = h.ID
 		// Internal duplicates have the same conflict choices as stored hosts.
-		replaced := false
-		for i := range snap.Hosts {
-			if snap.Hosts[i].ID == h.ID {
-				snap.Hosts[i] = h
-				replaced = true
-			}
-		}
-		if !replaced {
+		if i, exists := indices[h.ID]; exists {
+			snap.Hosts[i] = h
+		} else {
+			indices[h.ID] = len(snap.Hosts)
 			snap.Hosts = append(snap.Hosts, h)
 		}
 		targets[target] = h
 	}
-	for id, r := range migrationFinalRows(f, ids) {
+	final := migrationFinalRows(f, ids)
+	if f.source == migration.ServerBox {
+		for _, h := range snap.Hosts {
+			if err := validateMigrationHost(m, h, final[h.ID]); err != nil {
+				return snap, nil, err
+			}
+		}
+	}
+	for i := range snap.Hosts {
+		r := final[snap.Hosts[i].ID]
 		if len(r.entry.Jumps) == 0 {
 			continue
 		}
-		for i := range snap.Hosts {
-			if snap.Hosts[i].ID == id {
-				snap.Hosts[i].JumpChain = nil
-				for _, hop := range r.entry.Jumps {
-					resolved, err := migrationResolveHop(hop, f, ids, targets)
-					if err != nil {
-						return snap, nil, errors.New(m.MigrationDependency())
-					}
-					snap.Hosts[i].JumpChain = append(snap.Hosts[i].JumpChain, resolved)
-				}
+		snap.Hosts[i].JumpChain = nil
+		for _, hop := range r.entry.Jumps {
+			resolved, err := migrationResolveHop(hop, f, ids, targets)
+			if err != nil {
+				return snap, nil, errors.New(m.MigrationDependency())
 			}
+			snap.Hosts[i].JumpChain = append(snap.Hosts[i].JumpChain, resolved)
 		}
 	}
 	all := map[string]assets.Host{}
@@ -97,6 +98,20 @@ func (a *App) migrationSnapshot(m locales.Messages, f *migrationForm) (assets.Sn
 	}
 	return snap, ids, nil
 }
+
+func validateMigrationHost(m locales.Messages, h assets.Host, r *migrationRow) error {
+	for _, issue := range r.entry.Issues {
+		switch issue.Code {
+		case "missing-reference", "duplicate-id", "invalid-entry":
+			return errors.New(m.MigrationRowError(r.name, migrationIssue(m, issue)))
+		}
+	}
+	if err := h.Validate(); err != nil {
+		return errors.New(fieldError(m, err))
+	}
+	return nil
+}
+
 func migrationFinalRows(f *migrationForm, ids map[*migrationRow]string) map[string]*migrationRow {
 	rows := map[string]*migrationRow{}
 	conflicts, _ := f.choices()
@@ -230,6 +245,19 @@ func migrationAuth(m locales.Messages, h assets.Host, r *migrationRow, costly bo
 	return h, changes, nil
 }
 func (a *App) saveMigration(m locales.Messages, f *migrationForm) (int, error) {
+	return a.saveMigrationWithCheck(m, f, migrationSaveOptions{})
+}
+
+type migrationSaveOptions struct {
+	// credentials returns the preview's snapshot, in Store.Credentials order.
+	// It is needed only when planning authentication uses global credentials.
+	credentials func() []assets.Credential
+	// beforeCommit checks that the preview and app are still current after
+	// key validation and before writes.
+	beforeCommit func() bool
+}
+
+func (a *App) saveMigrationWithCheck(m locales.Messages, f *migrationForm, opts migrationSaveOptions) (int, error) {
 	if !a.migrationUnchanged(f) {
 		return 0, errors.New(m.MigrationStale())
 	}
@@ -237,8 +265,25 @@ func (a *App) saveMigration(m locales.Messages, f *migrationForm) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	var plan serverBoxSave
 	var changes []keychain.Change
-	if f.saveSecrets {
+	if f.source == migration.ServerBox {
+		plan.credentials = func() ([]assets.Credential, error) {
+			current := a.store.Credentials()
+			if opts.credentials == nil {
+				return current, nil
+			}
+			if expected := opts.credentials(); !reflect.DeepEqual(current, expected) {
+				return nil, assets.ErrSnapshotChanged
+			}
+			return current, nil
+		}
+		defer plan.clearKeys()
+		changes, err = a.planServerBoxSave(m, f, ids, &snap, &plan)
+		if err != nil {
+			return 0, err
+		}
+	} else if f.saveSecrets {
 		for id, r := range migrationFinalRows(f, ids) {
 			if !r.saveSecret {
 				continue
@@ -255,6 +300,13 @@ func (a *App) saveMigration(m locales.Messages, f *migrationForm) (int, error) {
 			}
 		}
 	}
+	if opts.beforeCommit != nil && !opts.beforeCommit() {
+		return 0, context.Canceled
+	}
+	return a.commitMigration(m, snap, f.baseline, &plan, changes)
+}
+
+func (a *App) commitMigration(m locales.Messages, snap assets.Snapshot, hosts []assets.Host, plan *serverBoxSave, changes []keychain.Change) (int, error) {
 	// Keep one final value per secret key, including internal overwrite choices.
 	final := make([]keychain.Change, 0, len(changes))
 	indices := map[string]int{}
@@ -268,23 +320,22 @@ func (a *App) saveMigration(m locales.Messages, f *migrationForm) (int, error) {
 	}
 	tx := &secretTx{kc: a.kc}
 	fail := func(err error) (int, error) {
-		msg := m.MigrationSaveError()
-		if errors.Is(err, assets.ErrSnapshotChanged) {
-			msg = m.MigrationStale()
-		}
-		if errors.Is(err, keychain.ErrLocked) {
-			msg = secretStoreErrorText(m, err)
-		}
+		mapped := migrationWriteError(m, err)
 		if rollback := tx.rollback(); rollback != nil {
-			msg = m.ErrKeychainRestore(msg, secretStoreErrorText(m, rollback))
+			return 0, errors.New(m.ErrKeychainRestore(mapped.Error(), secretStoreErrorText(m, rollback)))
 		}
-		// Error details are mapped by operation; source contents are never shown.
-		return 0, errors.New(msg)
+		return 0, mapped
 	}
 	if err := tx.setBatch(final); err != nil {
 		return fail(err)
 	}
-	if err := a.store.RestoreIfHostsUnchanged(snap, f.baseline); err != nil {
+	var err error
+	if plan.usedCredentials {
+		err = a.store.RestoreIfUnchanged(snap, hosts, plan.baseline)
+	} else {
+		err = a.store.RestoreIfHostsUnchanged(snap, hosts)
+	}
+	if err != nil {
 		return fail(err)
 	}
 	a.mu.Lock()
@@ -294,6 +345,18 @@ func (a *App) saveMigration(m locales.Messages, f *migrationForm) (int, error) {
 	}
 	a.mu.Unlock()
 	return len(snap.Hosts), nil
+}
+
+// Error details are mapped by operation; source contents are never shown.
+func migrationWriteError(m locales.Messages, err error) error {
+	switch {
+	case errors.Is(err, assets.ErrSnapshotChanged):
+		return errors.New(m.MigrationStale())
+	case errors.Is(err, keychain.ErrLocked):
+		return errors.New(secretStoreErrorText(m, err))
+	default:
+		return errors.New(m.MigrationSaveError())
+	}
 }
 
 func migrationIssue(m locales.Messages, issue migration.Issue) string {

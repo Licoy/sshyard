@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/netip"
 	"reflect"
@@ -44,6 +45,7 @@ type migrationForm struct {
 	rows                         []*migrationRow
 	issues                       []migration.Issue
 	baseline                     []assets.Host
+	credentialBaseline           []assets.Credential
 	search, group, err           string
 	saveSecrets, reading, saving bool
 	needsPassword                bool
@@ -90,6 +92,9 @@ func migrationTarget(address string, port int, user string) string {
 }
 func (a *App) newMigration(source migration.Source, result migration.Result) *migrationForm {
 	f := &migrationForm{source: source, issues: result.Issues, baseline: a.store.List(), encoding: result.Encoding}
+	if source == migration.ServerBox {
+		f.credentialBaseline = a.store.Credentials()
+	}
 	// A text import's rows choose their login, which saves its secret.
 	f.saveSecrets = f.editable()
 	saved := f.saved()
@@ -454,7 +459,12 @@ func (a *App) startMigrationSave(m locales.Messages) {
 	if f.editable() && a.checkMigration(m, f).blocking > 0 {
 		return
 	}
-	if f.needsSecrets() && !a.unlocked() {
+	needsSecrets, err := a.migrationSaveNeedsSecrets(m, f)
+	if err != nil {
+		f.err = err.Error()
+		return
+	}
+	if needsSecrets && !a.unlocked() {
 		a.withSecrets(func() {
 			if a.migration == f {
 				a.startMigrationSave(m)
@@ -470,7 +480,16 @@ func (a *App) startMigrationSave(m locales.Messages) {
 	outcome := f.outcome()
 	// Freeze editor input while the batch runs off the UI thread.
 	go func() {
-		count, err := a.saveMigration(m, f)
+		var count int
+		var err error
+		if f.source == migration.ServerBox {
+			count, err = a.saveMigrationWithCheck(m, f, migrationSaveOptions{
+				credentials:  func() []assets.Credential { return f.credentialBaseline },
+				beforeCommit: func() bool { return a.migrationCanCommit(f) },
+			})
+		} else {
+			count, err = a.saveMigration(m, f)
+		}
 		a.post(func() {
 			if a.migration != f {
 				return
@@ -479,6 +498,8 @@ func (a *App) startMigrationSave(m locales.Messages) {
 			var rowErr *migrationRowError
 			var ce *keys.CostError
 			switch {
+			case errors.Is(err, context.Canceled):
+				return
 			case errors.As(err, &ce):
 				// Nothing was saved or derived: asked, the batch runs again
 				// with its costly keys allowed.
@@ -507,6 +528,20 @@ func (a *App) startMigrationSave(m locales.Messages) {
 			})
 		})
 	}()
+}
+
+// migrationCanCommit checks UI-owned state from the save worker.
+func (a *App) migrationCanCommit(f *migrationForm) bool {
+	current := make(chan bool, 1)
+	a.post(func() {
+		current <- a.migration == f && !a.lock.resetting && !a.quitting.Load()
+	})
+	select {
+	case valid := <-current:
+		return valid && a.cloudCtx.Err() == nil
+	case <-a.cloudCtx.Done():
+		return false
+	}
 }
 
 // outcome counts the rows the selection adds, the saved hosts it

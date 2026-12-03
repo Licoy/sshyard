@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// ErrSnapshotChanged means hosts no longer match the preview baseline.
-var ErrSnapshotChanged = errors.New("assets: snapshot hosts changed")
+// ErrSnapshotChanged means stored metadata no longer matches the preview baseline.
+var ErrSnapshotChanged = errors.New("assets: snapshot changed")
 
 // Snapshot is everything the store holds, for a backup. Like the store,
 // it holds no secret.
@@ -89,6 +89,28 @@ func (s *Store) RestoreIfHostsUnchanged(in Snapshot, expected []Host) error {
 	defer s.mu.Unlock()
 	if !reflect.DeepEqual(sorted(s.hosts), expected) {
 		return ErrSnapshotChanged
+	}
+	return s.restoreLocked(in)
+}
+
+// RestoreIfUnchanged merges against baselines from List and Credentials.
+// Credentials in the incoming snapshot must all have new, distinct IDs.
+func (s *Store) RestoreIfUnchanged(in Snapshot, expectedHosts []Host, expectedCreds []Credential) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !reflect.DeepEqual(sorted(s.hosts), expectedHosts) ||
+		!slices.Equal(byName(s.creds, func(c Credential) string { return c.Name }), expectedCreds) {
+		return ErrSnapshotChanged
+	}
+	ids := make(map[string]bool, len(s.creds)+len(in.Credentials))
+	for _, c := range s.creds {
+		ids[c.ID] = true
+	}
+	for _, c := range in.Credentials {
+		if ids[c.ID] {
+			return ErrExists
+		}
+		ids[c.ID] = true
 	}
 	return s.restoreLocked(in)
 }
