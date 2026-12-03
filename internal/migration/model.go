@@ -18,6 +18,7 @@ const (
 	Electerm  Source = "Electerm"
 	Tabby     Source = "Tabby"
 	Netcatty  Source = "Netcatty"
+	ServerBox Source = "ServerBox"
 	Remmina   Source = "Remmina"
 	MRemoteNG Source = "mRemoteNG"
 	WinSCP    Source = "WinSCP"
@@ -30,7 +31,7 @@ const (
 )
 
 func Sources() []Source {
-	return []Source{Xshell, SecureCRT, MobaXterm, PuTTY, WindTerm, Electerm, Tabby, Netcatty, Remmina, MRemoteNG, WinSCP}
+	return []Source{Xshell, SecureCRT, MobaXterm, PuTTY, WindTerm, Electerm, Tabby, Netcatty, ServerBox, Remmina, MRemoteNG, WinSCP}
 }
 
 type Result struct {
@@ -49,6 +50,12 @@ type Entry struct {
 	KeyPath                          string
 	Jumps                            []Hop
 	Issues                           []Issue
+
+	// ManagedKeyID is scoped to the backup being imported.
+	ManagedKeyID string
+	KeyName      string
+	// KeyPathHint names a path on the export machine for the user to locate.
+	KeyPathHint string
 }
 type Hop struct {
 	Ref, Name, Address, User string
@@ -56,6 +63,8 @@ type Hop struct {
 }
 
 // Issue is a diagnostic; Line is the source line it is about, 0 when none.
+// For ServerBox, missing-credential marks a key reference the user can replace
+// or omit when saving the host.
 type Issue struct {
 	Code, Name, Field string
 	Line              int

@@ -2,8 +2,10 @@ package migration
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,8 +86,138 @@ func TestMigrationValidation(t *testing.T) {
 			s = append(s, string(v))
 		}
 		return s
-	}(), ",") != "Xshell,SecureCRT,MobaXterm,PuTTY,WindTerm,Electerm,Tabby,Netcatty,Remmina,mRemoteNG,WinSCP" {
+	}(), ",") != "Xshell,SecureCRT,MobaXterm,PuTTY,WindTerm,Electerm,Tabby,Netcatty,ServerBox,Remmina,mRemoteNG,WinSCP" {
 		t.Fatal("source ordering changed")
+	}
+}
+
+func TestServerBoxReadSingleFile(t *testing.T) {
+	dir := t.TempDir()
+	const data = `{"spis":{"host":{"ssh":{"ip":"example.test"}}}}`
+	one := writeServerBoxMetadata(t, filepath.Join(dir, "backup.json"), data)
+	two := writeServerBoxMetadata(t, filepath.Join(dir, "renamed.txt"), data)
+	want, err := Read(ServerBox, []string{one}, Options{})
+	if err != nil || len(want.Entries) != 1 || want.Entries[0].Address != "example.test" || want.Entries[0].Port != 22 {
+		t.Fatal("regular backup file did not reach host validation")
+	}
+	if got, err := Read(ServerBox, []string{two}, Options{}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatal("reading the same backup after a rename changed the result")
+	}
+	bom := writeServerBoxMetadata(t, filepath.Join(dir, "bom.json"), "\uFEFF"+data)
+	if got, err := Read(ServerBox, []string{bom}, Options{}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatal("UTF-8 BOM changed the result")
+	}
+	linked := filepath.Join(dir, "linked.json")
+	if err := os.Symlink(one, linked); err != nil {
+		t.Fatal(err)
+	}
+	oversize := writeServerBoxMetadata(t, filepath.Join(dir, "oversize.json"), data)
+	if err := os.Truncate(oversize, MaxBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	malformed := writeServerBoxMetadata(t, filepath.Join(dir, "malformed.json"), `{"spis":`)
+	for _, tc := range []struct {
+		name  string
+		paths []string
+		want  error
+	}{
+		{"no-selection", nil, ErrRead},
+		{"multiple-selections", []string{one, two}, ErrRead},
+		{"repeated-selection", []string{one, one}, ErrRead},
+		{"directory", []string{dir}, ErrRead},
+		{"symlink", []string{linked}, ErrRead},
+		{"missing-file", []string{filepath.Join(dir, "missing.json")}, ErrRead},
+		{"file-limit", []string{oversize}, ErrTooLarge},
+		{"malformed-backup", []string{malformed}, ErrFormat},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Read(ServerBox, tc.paths, Options{})
+			requireEmptyServerBoxResult(t, got, err, tc.want)
+		})
+	}
+	t.Run("device", func(t *testing.T) {
+		if info, err := os.Lstat(os.DevNull); err != nil || info.Mode().IsRegular() {
+			t.Skip("null device is not represented as a special file")
+		}
+		got, err := Read(ServerBox, []string{os.DevNull}, Options{})
+		requireEmptyServerBoxResult(t, got, err, ErrRead)
+	})
+	t.Run("encrypted-handoff", testServerBoxEncryptedHandoff)
+}
+
+func testServerBoxEncryptedHandoff(t *testing.T) {
+	const data = `{"spis":{"host":{"name":"Example","ssh":{"ip":"example.test","user":"ops","port":2222}}}}`
+	path := filepath.Join(t.TempDir(), "backup.age")
+	encrypted := serverBoxTestAge(t, []byte(data), serverBoxTestScrypt(t))
+	if err := os.WriteFile(path, encrypted, 0600); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{path}
+	got, err := Read(ServerBox, paths, Options{})
+	requireEmptyServerBoxResult(t, got, err, ErrNeedPassword)
+	got, err = Read(ServerBox, paths, Options{Password: "wrong password"})
+	requireEmptyServerBoxResult(t, got, err, ErrWrongPassword)
+	got, err = Read(ServerBox, paths, Options{Password: serverBoxTestPassword})
+	want := Result{Entries: []Entry{{ID: "host", Name: "Example", Address: "example.test", User: "ops", Port: 2222}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatal("decrypted backup did not yield the expected host metadata")
+	}
+}
+
+func writeServerBoxMetadata(t *testing.T, path, data string) string {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func requireEmptyServerBoxResult(t *testing.T, got Result, err, want error) {
+	t.Helper()
+	if !errors.Is(err, want) || !reflect.DeepEqual(got, Result{}) {
+		t.Fatalf("expected an empty result and %v (error category matched: %t)", want, errors.Is(err, want))
+	}
+}
+
+func TestServerBoxJumpCandidates(t *testing.T) {
+	const data = `{"spis":{
+		"preferred":{"ssh":{"ip":" bastion.example ","user":" ops ","port":2222}},
+		"alternate":{"ssh":{"ip":"alternate.example"}},
+		"ordered":{"ssh":{"ip":"example.test","jumpIds":["preferred","preferred","alternate"],"jumpId":"alternate"}},
+		"only-duplicates":{"ssh":{"ip":"example.test","jumpIds":["preferred","preferred"]}},
+		"legacy":{"ip":"example.test","jumpIds":[],"jumpId":"alternate"},
+		"missing":{"ssh":{"ip":"example.test","jumpIds":["gone","alternate"],"jumpId":"preferred"}},
+		"cycle-a":{"ssh":{"ip":"example.test","jumpIds":["cycle-b"]}},
+		"cycle-b":{"ssh":{"ip":"example.test","jumpId":"cycle-a"}},
+		"cycle-child":{"ssh":{"ip":"example.test","jumpId":"cycle-a"}}
+	}}`
+	path := writeServerBoxMetadata(t, filepath.Join(t.TempDir(), "backup.json"), data)
+	got, err := Read(ServerBox, []string{path}, Options{})
+	if err != nil || len(got.Entries) != 9 {
+		t.Fatal("jump fixture did not reach the common resolver")
+	}
+	entries := serverBoxEntriesByID(got.Entries)
+	ordered := entries["ordered"]
+	if len(ordered.Jumps) != 1 || ordered.Jumps[0].Ref != "preferred" || ordered.Jumps[0].Address != "bastion.example" ||
+		ordered.Jumps[0].User != "ops" || ordered.Jumps[0].Port != 2222 || !hasIssue(ordered.Issues, "unsupported-field", "jumpIds") {
+		t.Fatal("the first jump candidate was not the only resolved hop")
+	}
+	onlyDuplicates := entries["only-duplicates"]
+	if len(onlyDuplicates.Jumps) != 1 || onlyDuplicates.Jumps[0].Ref != "preferred" || hasIssue(onlyDuplicates.Issues, "unsupported-field", "jumpIds") {
+		t.Fatal("repeated jump candidate changed the resulting hop or diagnostic")
+	}
+	legacy := entries["legacy"]
+	if len(legacy.Jumps) != 1 || legacy.Jumps[0].Ref != "alternate" || legacy.Jumps[0].Address != "alternate.example" {
+		t.Fatal("empty candidate list did not use the legacy jump reference")
+	}
+	missing := entries["missing"]
+	if len(missing.Jumps) != 1 || missing.Jumps[0].Ref != "gone" || missing.Jumps[0].Address != "" || !hasIssue(missing.Issues, "missing-reference", "jump") {
+		t.Fatal("the unresolved first jump candidate did not retain its missing-reference diagnostic")
+	}
+	for _, id := range []string{"cycle-a", "cycle-b", "cycle-child"} {
+		if !hasIssue(entries[id].Issues, "invalid-entry", "jump") {
+			t.Fatalf("host %s lacked a diagnostic for a jump cycle", id)
+		}
 	}
 }
 

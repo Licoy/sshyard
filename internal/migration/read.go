@@ -18,9 +18,12 @@ const MaxEntries = 10000
 const MaxIssues = 10000
 const MaxBytes int64 = 32 << 20
 
-// Read accepts selected files or directories; symbolic links are never
-// followed. o says how an INI-style source's legacy files are decoded.
+// Read accepts selected files or directories. ServerBox takes one regular file.
+// Selected symbolic links are rejected. o controls decoding and decryption.
 func Read(source Source, paths []string, o Options) (Result, error) {
+	if source == ServerBox {
+		return readServerBox(paths, o.Password)
+	}
 	var result Result
 	var total int64
 	count := 0
@@ -79,6 +82,34 @@ func Read(source Source, paths []string, o Options) (Result, error) {
 			return Result{}, err
 		}
 	}
+	return finishRead(result)
+}
+
+func readServerBox(paths []string, password string) (Result, error) {
+	if len(paths) != 1 {
+		return Result{}, ErrRead
+	}
+	data, err := readFile(paths[0], MaxBytes)
+	if err != nil {
+		return Result{}, err
+	}
+	result, err := parseServerBox(data, password)
+	if err != nil {
+		return Result{}, err
+	}
+	issues := len(result.Issues)
+	for i := range result.Entries {
+		entry := &result.Entries[i]
+		validateEntry(entry)
+		issues += len(entry.Issues)
+		if issues > MaxIssues {
+			return Result{}, ErrTooLarge
+		}
+	}
+	return finishRead(result)
+}
+
+func finishRead(result Result) (Result, error) {
 	resolveReferences(&result)
 	if migrationIssueCount(result) > MaxIssues {
 		return Result{}, ErrTooLarge
