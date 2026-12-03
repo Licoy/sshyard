@@ -83,6 +83,7 @@ func (a *App) migrationView(c *ui.Context, m locales.Messages) {
 		source = m.MigrationCSV()
 	}
 	previewing := !f.reading && !f.saving && !f.composing && !f.needsPassword && f.done == nil
+	readFailed := previewing && !f.editable() && len(f.rows) == 0 && len(f.issues) == 0 && f.err != ""
 	var k migrationCheck
 	if f.editable() && previewing {
 		k = a.checkMigration(m, f)
@@ -115,7 +116,7 @@ func (a *App) migrationView(c *ui.Context, m locales.Messages) {
 				a.migrationComposer(c, m, tok, f, max(float32(100), height-theme.Space(80)))
 			case f.done != nil:
 				migrationOutcomeView(c, m, tok, *f.done)
-			case !f.editable() && len(f.rows) == 0 && len(f.issues) == 0 && f.err != "":
+			case readFailed:
 				// Read failed before producing any preview entries or diagnostics.
 			default:
 				a.migrationPreview(c, m, tok, f, k, max(float32(100), height-theme.Space(105)))
@@ -156,7 +157,7 @@ func (a *App) migrationView(c *ui.Context, m locales.Messages) {
 					if pill(c, m.Cancel(), false, false, f.saving) {
 						a.closeMigration()
 					}
-					if pill(c, m.ImportButton(strconv.Itoa(f.count())), true, false, f.reading || f.saving || f.count() == 0 || k.blocking > 0) {
+					if !readFailed && pill(c, m.ImportButton(strconv.Itoa(f.count())), true, false, f.reading || f.saving || f.count() == 0 || k.blocking > 0) {
 						a.startMigrationSave(m)
 					}
 				}
