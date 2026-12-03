@@ -308,12 +308,16 @@ func (a *App) hostCredentials(h assets.Host, typed func(string) string) (session
 	return out, err
 }
 
-func hostSecretDeletes(id string) []keychain.Change {
+func hostAuthDeletes(id string) []keychain.Change {
 	var changes []keychain.Change
 	for _, kind := range keychain.Kinds {
 		changes = append(changes, keychain.Change{Key: keychain.Host(id, kind), Delete: true})
 	}
-	return append(changes, keychain.Change{Key: keychain.HostStartup(id), Delete: true},
+	return changes
+}
+
+func hostSecretDeletes(id string) []keychain.Change {
+	return append(hostAuthDeletes(id), keychain.Change{Key: keychain.HostStartup(id), Delete: true},
 		keychain.Change{Key: keychain.HostPreConnect(id), Delete: true})
 }
 

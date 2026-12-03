@@ -275,7 +275,7 @@ func (a *App) Import(m locales.Messages) (importResult, bool) {
 		if h.ID != "" {
 			var changes []keychain.Change
 			if old, ok := a.store.Get(h.ID); ok && (old.Auth == assets.AuthPassword || old.Auth == assets.AuthKey) {
-				changes = hostSecretDeletes(h.ID)
+				changes = hostAuthDeletes(h.ID)
 			}
 			h, err = a.saveHostSecrets(h, false, changes)
 			res.overwritten++

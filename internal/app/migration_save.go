@@ -176,7 +176,7 @@ func migrationAuth(m locales.Messages, h assets.Host, r *migrationRow, costly bo
 		e.Password = nil
 	default:
 		if h.Auth == assets.AuthPassword || h.Auth == assets.AuthKey {
-			changes = hostSecretDeletes(h.ID)
+			changes = hostAuthDeletes(h.ID)
 		}
 		h.Auth, h.CredentialID, h.AskPassphrase = r.auth, r.cred, false
 		h.Normalize()
@@ -217,14 +217,14 @@ func migrationAuth(m locales.Messages, h assets.Host, r *migrationRow, costly bo
 			}
 		}
 		h.Auth, h.CredentialID, h.AskPassphrase = assets.AuthKey, "", k.Encrypted && len(pass) == 0
-		changes = hostSecretDeletes(h.ID)
+		changes = hostAuthDeletes(h.ID)
 		changes = append(changes, keychain.Change{Key: keychain.Host(h.ID, keychain.PrivateKey), Value: k.PEM})
 		if k.Encrypted && len(pass) > 0 {
 			changes = append(changes, keychain.Change{Key: keychain.Host(h.ID, keychain.Passphrase), Value: pass})
 		}
 	case len(e.Password) > 0:
 		h.Auth, h.CredentialID, h.AskPassphrase = assets.AuthPassword, "", false
-		changes = hostSecretDeletes(h.ID)
+		changes = hostAuthDeletes(h.ID)
 		changes = append(changes, keychain.Change{Key: keychain.Host(h.ID, keychain.Password), Value: e.Password})
 	}
 	return h, changes, nil
