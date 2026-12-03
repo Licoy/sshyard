@@ -632,8 +632,11 @@ func TestQueueRetriesAfterDrop(t *testing.T) {
 	data := bigFile(t, filepath.Join(local, "up.bin"), 6<<20)
 	ts := newQueue(r)
 	var once sync.Once
-	ts.onWrite = func(tr *Transfer, done int64) {
-		if done > 2<<20 {
+	// The upload hook counts source reads. Read past the 64 in-flight
+	// 32 KiB writes so the client has received replies before we drop.
+	// The test server replies in request order, confirming a prefix.
+	ts.onWrite = func(_ *Transfer, done int64) {
+		if done > 4<<20 {
 			once.Do(r.srv.Drop)
 		}
 	}
