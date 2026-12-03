@@ -4,3 +4,4 @@ mygo_windows_*.syso
 /dist/
 *.key
 .DS_Store
+/.docs/
