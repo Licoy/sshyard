@@ -334,7 +334,7 @@ func TestMigrationServerBoxCancelDiscardsLateRead(t *testing.T) {
 	// Native picker cancellation closes the sheet without calling migrationRead.
 	a.p.PickFile = func(string) (string, error) { return "", nil }
 	a.readMigration(m, migration.ServerBox, false)
-	pump.next(t)
+	pumpServerBoxRead(t, a, pump)
 	if a.migration != nil || a.migrationOpen || a.serverBoxReading.Load() || readCalls.Load() != 0 {
 		t.Fatalf("picker cancel left state behind: open=%v busy=%v reads=%d", a.migrationOpen, a.serverBoxReading.Load(), readCalls.Load())
 	}
@@ -364,7 +364,7 @@ func TestMigrationServerBoxCancelDiscardsLateRead(t *testing.T) {
 		t.Fatalf("busy picker allowed duplicate starts: calls=%d open=%v", pickCalls.Load(), a.migrationOpen)
 	}
 	close(pickRelease)
-	pump.next(t)
+	pumpServerBoxRead(t, a, pump)
 	if a.serverBoxReading.Load() || a.migration != nil || a.migrationOpen {
 		t.Fatalf("late picker result reopened migration: busy=%v open=%v", a.serverBoxReading.Load(), a.migrationOpen)
 	}
@@ -413,7 +413,7 @@ func TestMigrationServerBoxCancelDiscardsLateRead(t *testing.T) {
 		t.Fatalf("busy read allowed concurrent start: calls=%d maxActive=%d", readCalls.Load(), maxActive.Load())
 	}
 	close(readRelease)
-	pump.next(t)
+	pumpServerBoxRead(t, a, pump)
 	if a.serverBoxReading.Load() || a.migration != nil || a.migrationOpen {
 		t.Fatalf("late read reopened migration: busy=%v open=%v", a.serverBoxReading.Load(), a.migrationOpen)
 	}
@@ -460,7 +460,7 @@ func TestMigrationServerBoxCancelDiscardsLateRead(t *testing.T) {
 		}
 	}
 	a.readMigration(m, migration.ServerBox, false)
-	pump.next(t)
+	pumpServerBoxRead(t, a, pump)
 	if a.migration == nil || !a.migration.needsPassword {
 		t.Fatal("password state did not open")
 	}
@@ -483,7 +483,7 @@ func TestMigrationServerBoxCancelDiscardsLateRead(t *testing.T) {
 		t.Fatalf("busy decryption allowed concurrent starts: phase=%d maxActive=%d", phase.Load(), maxActive.Load())
 	}
 	close(kdfRelease)
-	pump.next(t)
+	pumpServerBoxRead(t, a, pump)
 	if a.serverBoxReading.Load() || a.migration != nil || a.migrationOpen {
 		t.Fatalf("late KDF callback reopened migration: busy=%v open=%v", a.serverBoxReading.Load(), a.migrationOpen)
 	}
@@ -493,7 +493,7 @@ func TestMigrationServerBoxCancelDiscardsLateRead(t *testing.T) {
 
 	// After the busy flag clears, a fresh ServerBox form can open cleanly.
 	a.readMigration(m, migration.ServerBox, false)
-	pump.next(t)
+	pumpServerBoxRead(t, a, pump)
 	if a.migration == nil || !a.migrationOpen || len(a.migration.rows) != 1 || a.migration.rows[0].name != "fresh-host" {
 		t.Fatalf("new ServerBox form failed after late callback: %+v", a.migration)
 	}
@@ -667,5 +667,14 @@ func TestMigrationServerBoxKeyPathHintAndRelocation(t *testing.T) {
 	a2.closeMigration()
 	if !bytes.Equal(sharedSlice, make([]byte, len(sharedSlice))) {
 		t.Fatal("shared key bytes were not zeroed when the migration draft closed")
+	}
+}
+
+// pumpServerBoxRead runs UI callbacks until the ServerBox read finishes; other
+// startup work may post callbacks before it.
+func pumpServerBoxRead(t *testing.T, a *App, pump *dispatchPump) {
+	t.Helper()
+	for a.serverBoxReading.Load() {
+		pump.next(t)
 	}
 }
