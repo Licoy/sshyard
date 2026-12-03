@@ -73,7 +73,7 @@ SSHYardは、macOS、Windows、Linux向けのネイティブデスクトップSS
   - Claude CodeとCodex向けのスキルをワンクリックで設定、エージェントアクセスは初期状態で無効
 
 - **ホストと認証情報**
-  - SSH設定からのインポート、Xshell、MobaXterm、PuTTYなど11種類のクライアントからの移行、テキストでの一括インポート、または`user@host:port`でのクイック接続
+  - SSH設定からのインポート、Xshell、MobaXterm、PuTTYなど12種類のクライアントからの移行、テキストでの一括インポート、または`user@host:port`でのクイック接続
   - パスワード、OpenSSH / PEM / PuTTY鍵、OpenSSH証明書、SSHエージェント、パスワードなしのログインに対応
   - 階層に制限のないグループ、ドラッグでの整理、複数選択と遅延測定
   - ホストごとのプロバイダー、更新周期、メモの記録と、更新前のリマインダー

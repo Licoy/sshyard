@@ -16561,11 +16561,11 @@ func (msgs Messages) MigrationDependency() string {
 	return Catalog.Format(msgs.locale, "migrationDependency", nil)
 }
 
-// MigrationStale says "Saved hosts changed after preview; close this preview and read the source again"
+// MigrationStale says "Saved hosts or credentials changed after preview; close this preview and read the source again"
 // in the language the app shows.
 func MigrationStale() string { return In(i18n.Locale()).MigrationStale() }
 
-// MigrationStale says "Saved hosts changed after preview; close this preview and read the source again"
+// MigrationStale says "Saved hosts or credentials changed after preview; close this preview and read the source again"
 // in the language of msgs.
 func (msgs Messages) MigrationStale() string {
 	return Catalog.Format(msgs.locale, "migrationStale", nil)
@@ -16779,11 +16779,11 @@ func (msgs Messages) MigrationEncodingNote(encoding string) string {
 	return Catalog.Format(msgs.locale, "migrationEncodingNote", map[string]any{"encoding": encoding})
 }
 
-// MigrationTooLarge says "Source exceeds the limit of 32 MiB or 1,024 files; select a smaller batch"
+// MigrationTooLarge says "Source exceeds the limit of 32 MiB, 1,024 files, 10,000 sessions or 10,000 diagnostics; select a smaller batch"
 // in the language the app shows.
 func MigrationTooLarge() string { return In(i18n.Locale()).MigrationTooLarge() }
 
-// MigrationTooLarge says "Source exceeds the limit of 32 MiB or 1,024 files; select a smaller batch"
+// MigrationTooLarge says "Source exceeds the limit of 32 MiB, 1,024 files, 10,000 sessions or 10,000 diagnostics; select a smaller batch"
 // in the language of msgs.
 func (msgs Messages) MigrationTooLarge() string {
 	return Catalog.Format(msgs.locale, "migrationTooLarge", nil)
@@ -16797,6 +16797,98 @@ func MigrationEncryptedSource() string { return In(i18n.Locale()).MigrationEncry
 // in the language of msgs.
 func (msgs Messages) MigrationEncryptedSource() string {
 	return Catalog.Format(msgs.locale, "migrationEncryptedSource", nil)
+}
+
+// MigrationChooseServerBoxBackup says "Choose ServerBox backup file"
+// in the language the app shows.
+func MigrationChooseServerBoxBackup() string {
+	return In(i18n.Locale()).MigrationChooseServerBoxBackup()
+}
+
+// MigrationChooseServerBoxBackup says "Choose ServerBox backup file"
+// in the language of msgs.
+func (msgs Messages) MigrationChooseServerBoxBackup() string {
+	return Catalog.Format(msgs.locale, "migrationChooseServerBoxBackup", nil)
+}
+
+// MigrationPasswordNote says "This backup is encrypted. Enter its backup password to preview it; the password is used only to read this file and is…"
+// in the language the app shows.
+func MigrationPasswordNote() string { return In(i18n.Locale()).MigrationPasswordNote() }
+
+// MigrationPasswordNote says "This backup is encrypted. Enter its backup password to preview it; the password is used only to read this file and is…"
+// in the language of msgs.
+func (msgs Messages) MigrationPasswordNote() string {
+	return Catalog.Format(msgs.locale, "migrationPasswordNote", nil)
+}
+
+// MigrationUnlock says "Unlock"
+// in the language the app shows.
+func MigrationUnlock() string { return In(i18n.Locale()).MigrationUnlock() }
+
+// MigrationUnlock says "Unlock"
+// in the language of msgs.
+func (msgs Messages) MigrationUnlock() string {
+	return Catalog.Format(msgs.locale, "migrationUnlock", nil)
+}
+
+// MigrationPasswordRequired says "Enter the backup password"
+// in the language the app shows.
+func MigrationPasswordRequired() string { return In(i18n.Locale()).MigrationPasswordRequired() }
+
+// MigrationPasswordRequired says "Enter the backup password"
+// in the language of msgs.
+func (msgs Messages) MigrationPasswordRequired() string {
+	return Catalog.Format(msgs.locale, "migrationPasswordRequired", nil)
+}
+
+// MigrationWrongPassword says "Wrong password, or the backup file is damaged"
+// in the language the app shows.
+func MigrationWrongPassword() string { return In(i18n.Locale()).MigrationWrongPassword() }
+
+// MigrationWrongPassword says "Wrong password, or the backup file is damaged"
+// in the language of msgs.
+func (msgs Messages) MigrationWrongPassword() string {
+	return Catalog.Format(msgs.locale, "migrationWrongPassword", nil)
+}
+
+// MigrationSyncBackup says "This is a ServerBox sync file and can't be opened with a password; in ServerBox, export a backup file from Backup …"
+// in the language the app shows.
+func MigrationSyncBackup() string { return In(i18n.Locale()).MigrationSyncBackup() }
+
+// MigrationSyncBackup says "This is a ServerBox sync file and can't be opened with a password; in ServerBox, export a backup file from Backup …"
+// in the language of msgs.
+func (msgs Messages) MigrationSyncBackup() string {
+	return Catalog.Format(msgs.locale, "migrationSyncBackup", nil)
+}
+
+// MigrationKDFLimit says "This backup's encryption settings are too costly to open on this device; export it again from ServerBox with default …"
+// in the language the app shows.
+func MigrationKDFLimit() string { return In(i18n.Locale()).MigrationKDFLimit() }
+
+// MigrationKDFLimit says "This backup's encryption settings are too costly to open on this device; export it again from ServerBox with default …"
+// in the language of msgs.
+func (msgs Messages) MigrationKDFLimit() string {
+	return Catalog.Format(msgs.locale, "migrationKDFLimit", nil)
+}
+
+// MigrationServerBoxSecretsNote says "Off by default; when on, keys are saved to Credentials and can be shared by several hosts. The backup password is nev…"
+// in the language the app shows.
+func MigrationServerBoxSecretsNote() string { return In(i18n.Locale()).MigrationServerBoxSecretsNote() }
+
+// MigrationServerBoxSecretsNote says "Off by default; when on, keys are saved to Credentials and can be shared by several hosts. The backup password is nev…"
+// in the language of msgs.
+func (msgs Messages) MigrationServerBoxSecretsNote() string {
+	return Catalog.Format(msgs.locale, "migrationServerBoxSecretsNote", nil)
+}
+
+// MigrationServerBoxKeyPathHint says "The backup only names a key file on the original device; choose the private key on this computer"
+// in the language the app shows.
+func MigrationServerBoxKeyPathHint() string { return In(i18n.Locale()).MigrationServerBoxKeyPathHint() }
+
+// MigrationServerBoxKeyPathHint says "The backup only names a key file on the original device; choose the private key on this computer"
+// in the language of msgs.
+func (msgs Messages) MigrationServerBoxKeyPathHint() string {
+	return Catalog.Format(msgs.locale, "migrationServerBoxKeyPathHint", nil)
 }
 
 // MigrationText says "Text batch import"

@@ -550,14 +550,15 @@ type App struct {
 	barWidths map[string]float32
 	// temps are the temporary hosts of quick connect, by ID, kept while a
 	// pane uses them and never saved; nextTemp numbers them
-	temps         map[string]assets.Host
-	nextTemp      int
-	quick         *quickForm
-	quicking      bool
-	quickHold     focusHold
-	migration     *migrationForm
-	migrationOpen bool
-	migrationHold focusHold
+	temps            map[string]assets.Host
+	nextTemp         int
+	quick            *quickForm
+	quicking         bool
+	quickHold        focusHold
+	migration        *migrationForm
+	migrationOpen    bool
+	migrationHold    focusHold
+	serverBoxReading atomic.Bool
 	// palette is the command palette, open while palette.open
 	palette paletteState
 	// recording is the action whose shortcut is being recorded, and

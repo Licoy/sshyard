@@ -40,13 +40,23 @@ func (a *App) migrationSection(c *ui.Context, m locales.Messages, tok theme.Toke
 	groups := []struct {
 		title      string
 		start, end int
-	}{{m.MigrationCommon(), 0, 4}, {m.MigrationCrossPlatform(), 4, 8}, {m.MigrationOther(), 8, 11}}
-	formats := []string{".xsh", ".ini / VanDyke/Config/Sessions/", ".mxtsessions / .ini", ".reg / ~/.putty/sessions/", "user.sessions / .json", ".json", ".yaml / .yml", ".json / .csv", ".remmina", ".xml / .csv", ".ini"}
+	}{{m.MigrationCommon(), 0, 4}, {m.MigrationCrossPlatform(), 4, 9}, {m.MigrationOther(), 9, 12}}
+	formats := []string{".xsh", ".ini / VanDyke/Config/Sessions/", ".mxtsessions / .ini", ".reg / ~/.putty/sessions/", "user.sessions / .json", ".json", ".yaml / .yml", ".json / .csv", ".json / .age", ".remmina", ".xml / .csv", ".ini"}
 	for _, group := range groups {
 		a.settingsSection(c, tok, icons.Import, group.title, func(g *settingsGroup) {
 			for i := group.start; i < group.end; i++ {
 				source := sources[i]
 				g.row(string(source), m.MigrationFormat(formats[i]), func() {
+					if source == migration.ServerBox {
+						if a.p.PickFile != nil && (IconButton{
+							Icon:     icons.OpenFile,
+							Label:    m.MigrationChooseServerBoxBackup(),
+							Disabled: a.serverBoxReading.Load(),
+						}).Clicked(c, "migration:file:"+string(source)) {
+							a.readMigration(m, source, false)
+						}
+						return
+					}
 					if a.p.PickFiles != nil && (IconButton{Icon: icons.OpenFile, Label: m.MigrationChooseSourceFiles(string(source))}).Clicked(c, "migration:files:"+string(source)) {
 						a.readMigration(m, source, false)
 					}
@@ -72,7 +82,7 @@ func (a *App) migrationView(c *ui.Context, m locales.Messages) {
 	case migration.CSV:
 		source = m.MigrationCSV()
 	}
-	previewing := !f.reading && !f.saving && !f.composing && f.done == nil
+	previewing := !f.reading && !f.saving && !f.composing && !f.needsPassword && f.done == nil
 	var k migrationCheck
 	if f.editable() && previewing {
 		k = a.checkMigration(m, f)
@@ -95,6 +105,8 @@ func (a *App) migrationView(c *ui.Context, m locales.Messages) {
 				sheetTitle(c, m.MigrationPreview(source))
 			}
 			switch {
+			case f.needsPassword:
+				a.migrationPasswordPrompt(c, m, tok, f)
 			case f.reading:
 				ui.Text(c, m.MigrationReading()).FontSize(theme.Body)
 			case f.saving:
@@ -103,13 +115,15 @@ func (a *App) migrationView(c *ui.Context, m locales.Messages) {
 				a.migrationComposer(c, m, tok, f, max(float32(100), height-theme.Space(80)))
 			case f.done != nil:
 				migrationOutcomeView(c, m, tok, *f.done)
+			case !f.editable() && len(f.rows) == 0 && len(f.issues) == 0 && f.err != "":
+				// Read failed before producing any preview entries or diagnostics.
 			default:
 				a.migrationPreview(c, m, tok, f, k, max(float32(100), height-theme.Space(105)))
 			}
 			if n := len(k.problems); n > 0 {
 				ui.Text(c, m.MigrationFixRows(strconv.Itoa(n))).TextColor(tok.Danger).FontSize(theme.Footnote)
 			}
-			if f.err != "" {
+			if f.err != "" && !f.needsPassword {
 				ui.Text(c, f.err).TextColor(tok.Danger).FontSize(theme.Footnote)
 			}
 			ui.Row(c).Gap(theme.Space(2)).FillWidth().Children(func() {
@@ -125,6 +139,18 @@ func (a *App) migrationView(c *ui.Context, m locales.Messages) {
 					}
 					if pill(c, m.MigrationTextPreview(), true, false, strings.TrimSpace(f.text) == "") {
 						a.readTextMigration(m)
+					}
+				case f.needsPassword:
+					if pill(c, m.Cancel(), false, false, false) {
+						a.closeMigration()
+					}
+					label := m.MigrationUnlock()
+					if f.reading {
+						label = m.MigrationReading()
+					}
+					disabled := f.reading || (f.source == migration.ServerBox && a.serverBoxReading.Load())
+					if pill(c, label, true, false, disabled) {
+						a.submitMigrationPassword(m)
 					}
 				default:
 					if pill(c, m.Cancel(), false, false, f.saving) {
@@ -143,6 +169,28 @@ func (a *App) migrationView(c *ui.Context, m locales.Messages) {
 		} else {
 			a.closeMigration()
 		}
+	}
+}
+
+type migrationPasswordFocusKey struct {
+	form    *migrationForm
+	attempt int
+}
+
+func (a *App) migrationPasswordPrompt(c *ui.Context, m locales.Messages, tok theme.Tokens, f *migrationForm) {
+	ui.Text(c, m.MigrationPasswordNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+	disabled := f.reading || (f.source == migration.ServerBox && a.serverBoxReading.Load())
+	in := formTextInput(c.Key("migration:password:"+strconv.Itoa(f.passwordAttempt)), &f.passwordInput).
+		Password().Label(m.BackupPassword()).Placeholder(m.BackupPassword()).AutoFocus().FillWidth().Disabled(disabled)
+	if !f.reading {
+		a.migrationHold.apply(c, migrationPasswordFocusKey{form: f, attempt: f.passwordAttempt}, in)
+	}
+	if f.err != "" {
+		errText := ui.Text(c, f.err).FontSize(theme.Caption).TextColor(tok.Danger)
+		in.Invalid(true).ErrorMessage(errText)
+	}
+	if in.Submitted() {
+		a.submitMigrationPassword(m)
 	}
 }
 func (a *App) migrationPreview(c *ui.Context, m locales.Messages, tok theme.Tokens, f *migrationForm, k migrationCheck, height float32) {
@@ -192,7 +240,11 @@ func (a *App) migrationPreview(c *ui.Context, m locales.Messages, tok theme.Toke
 		}
 	})
 	formCheckbox(c.Key("migration:secrets"), &f.saveSecrets, m.MigrationSaveSecrets())
-	ui.Text(c, m.MigrationSecretsNote()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+	secretsNote := m.MigrationSecretsNote()
+	if f.source == migration.ServerBox {
+		secretsNote = m.MigrationServerBoxSecretsNote()
+	}
+	ui.Text(c, secretsNote).FontSize(theme.Caption).TextColor(tok.TextMuted)
 	sheetScroll(ui.Scroll(c.Key("migration:rows")).MaxHeight(height).Shrink(1).MinHeight(0)).Children(func() {
 		ui.Column(c).Gap(theme.Space(2)).FillWidth().Children(func() {
 			for _, issue := range f.issues {
@@ -234,23 +286,69 @@ func (a *App) migrationRowView(c *ui.Context, m locales.Messages, tok theme.Toke
 			migrationConflictView(c, m, tok, key, r)
 		}
 		for _, issue := range r.entry.Issues {
-			warnLine(c, tok, migrationIssue(m, issue))
+			warnLine(c, tok, migrationRowIssue(m, f.source, issue))
 		}
 		if len(r.entry.Jumps) > 0 {
 			ui.Text(c, m.MigrationJumpCount(strconv.Itoa(len(r.entry.Jumps)))).FontSize(theme.Footnote).TextColor(tok.TextMuted)
 		}
-		if f.saveSecrets && (len(r.entry.Password) > 0 || len(r.entry.PrivateKey) > 0 || r.entry.KeyPath != "") {
+		hasMissing := r.hasMissingCredential()
+		hasHint := r.entry.KeyPathHint != ""
+		hasKey := len(r.entry.PrivateKey) > 0 || r.entry.KeyPath != ""
+		if f.saveSecrets && (len(r.entry.Password) > 0 || hasKey || hasHint || hasMissing) {
 			formCheckbox(c.Key(key+":secret"), &r.saveSecret, m.MigrationSaveRowSecrets())
 		}
-		if f.saveSecrets && (len(r.entry.PrivateKey) > 0 || r.entry.KeyPath != "") {
-			ui.Text(c, r.entry.KeyPath).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
-			if a.p.PickFile != nil && (IconButton{Icon: icons.OpenFile, Label: m.MigrationRelocateKey()}).Clicked(c, key+":key") {
-				a.pickMigrationKey(m, f, func(path string) {
-					r.entry.KeyPath = path
-					r.entry.PrivateKey = nil
-				})
-			}
+		if hasHint || (f.saveSecrets && (hasKey || hasMissing)) {
+			ui.Row(c).Gap(theme.Space(2)).AlignItems(ui.Center).FillWidth().Children(func() {
+				switch {
+				case r.entry.KeyPath != "":
+					ui.Text(c, r.entry.KeyPath).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				case hasHint:
+					ui.Text(c, m.MigrationServerBoxKeyPathHint()+" · "+sanitizeMigrationText(r.entry.KeyPathHint)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				case r.entry.KeyName != "":
+					ui.Text(c, sanitizeMigrationText(r.entry.KeyName)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				default:
+					ui.Spacer(c)
+				}
+				if f.saveSecrets && a.p.PickFile != nil && (IconButton{Icon: icons.OpenFile, Label: m.MigrationRelocateKey()}).Clicked(c, key+":key") {
+					a.pickMigrationKey(m, f, func(path string) {
+						if f.err == m.MigrationKeyError() {
+							f.err = ""
+						}
+						f.relocateRowKey(r, path)
+					})
+				}
+			})
+		}
+		if f.saveSecrets && hasKey {
 			formTextInput(c.Key(key+":pass"), &r.pass).Password().Label(m.FieldPassphrase()).Placeholder(m.FieldPassphrase()).FillWidth()
 		}
 	})
+}
+
+func migrationRowIssue(m locales.Messages, source migration.Source, issue migration.Issue) string {
+	if source == migration.ServerBox && issue.Code == "missing-credential" {
+		text := m.MigrationKeyError()
+		label := issue.Field
+		if label == "" {
+			label = issue.Name
+		}
+		label = sanitizeMigrationText(label)
+		if len([]rune(label)) > 100 {
+			label = string([]rune(label)[:100]) + "…"
+		}
+		if label != "" {
+			text += " · " + label
+		}
+		return text
+	}
+	return migrationIssue(m, issue)
+}
+
+func sanitizeMigrationText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' {
+			return -1
+		}
+		return r
+	}, s)
 }

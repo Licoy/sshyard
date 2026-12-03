@@ -73,7 +73,7 @@ SSHYard 是一款原生桌面 SSH / SFTP 用戶端，支援 macOS、Windows 和 
   - 支援為 Claude Code、Codex 一鍵設定 Skill，接入功能預設關閉
 
 - **主機與憑證**
-  - 從 SSH 設定匯入，從 Xshell、MobaXterm、PuTTY 等十一種用戶端遷移，或貼上文字批次匯入；也可透過 `user@host:port` 快速連線
+  - 從 SSH 設定匯入，從 Xshell、MobaXterm、PuTTY 等十二種用戶端遷移，或貼上文字批次匯入；也可透過 `user@host:port` 快速連線
   - 支援密碼、OpenSSH / PEM / PuTTY 金鑰、OpenSSH 憑證、SSH Agent 和無密碼登入
   - 群組不限層級，可拖動整理，支援多選與測速
   - 記錄服務商、續費週期和備註，續費前發送提醒

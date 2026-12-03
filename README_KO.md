@@ -73,7 +73,7 @@ SSHYard는 macOS, Windows 및 Linux용 네이티브 데스크톱 SSH / SFTP 클�
   - Claude Code와 Codex용 스킬을 한 번의 클릭으로 설정, 에이전트 접근은 기본적으로 꺼짐
 
 - **호스트 및 자격 증명**
-  - SSH 설정에서 가져오기, Xshell, MobaXterm, PuTTY 등 11종의 클라이언트에서 마이그레이션, 텍스트로 일괄 가져오기 또는 `user@host:port`로 빠르게 연결
+  - SSH 설정에서 가져오기, Xshell, MobaXterm, PuTTY 등 12종의 클라이언트에서 마이그레이션, 텍스트로 일괄 가져오기 또는 `user@host:port`로 빠르게 연결
   - 비밀번호, OpenSSH / PEM / PuTTY 키, OpenSSH 인증서, SSH 에이전트 및 비밀번호 없는 로그인 지원
   - 단계 제한 없는 그룹, 드래그로 정리, 다중 선택과 응답 속도 측정
   - 호스트별 제공업체, 갱신 주기 및 메모 기록과 갱신 전 알림

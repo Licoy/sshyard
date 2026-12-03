@@ -46,6 +46,12 @@ type migrationForm struct {
 	baseline                     []assets.Host
 	search, group, err           string
 	saveSecrets, reading, saving bool
+	needsPassword                bool
+	passwordInput                string
+	passwordAttempt              int
+	// detachedSecrets keeps shared key slices whose row reference was
+	// dropped during relocation so forget still zeroes them on close.
+	detachedSecrets [][]byte
 	// costly is set once the user agreed to derive the batch's PuTTY keys
 	// whose passphrase derivation costs more than usual (off the UI
 	// thread, as the batch is saved)
@@ -208,6 +214,36 @@ func (f *migrationForm) needsSecrets() bool {
 	return false
 }
 
+var migrationRead = migration.Read
+
+// hasMissingCredential reports whether the row has an unresolved source key reference.
+func (r *migrationRow) hasMissingCredential() bool {
+	return slices.ContainsFunc(r.entry.Issues, func(i migration.Issue) bool { return i.Code == "missing-credential" })
+}
+
+// relocateRowKey replaces the row's source key or hint with a locally selected
+// key file, detaching any shared slice without zeroing bytes used by other rows.
+func (f *migrationForm) relocateRowKey(r *migrationRow, path string) {
+	if f == nil || r == nil || path == "" {
+		return
+	}
+	if len(r.entry.PrivateKey) > 0 {
+		f.detachedSecrets = append(f.detachedSecrets, r.entry.PrivateKey)
+	}
+	clear(r.entry.Passphrase)
+	r.entry.Passphrase = nil
+	r.pass = ""
+	r.problem = ""
+	r.entry.PrivateKey = nil
+	r.entry.KeyPathHint = ""
+	r.entry.KeyName = ""
+	r.entry.ManagedKeyID = ""
+	r.entry.Issues = slices.DeleteFunc(slices.Clone(r.entry.Issues), func(i migration.Issue) bool {
+		return i.Code == "missing-credential"
+	})
+	r.entry.KeyPath = path
+}
+
 // forget drops the secrets the form holds.
 func (f *migrationForm) forget() {
 	for _, r := range f.rows {
@@ -216,7 +252,12 @@ func (f *migrationForm) forget() {
 		clear(r.entry.Passphrase)
 		r.pass, r.password = "", ""
 	}
+	for _, secret := range f.detachedSecrets {
+		clear(secret)
+	}
+	f.detachedSecrets = nil
 	f.text = ""
+	f.passwordInput = ""
 	f.batch.password, f.batch.pass = "", ""
 }
 func (a *App) closeMigration() {
@@ -247,62 +288,138 @@ func (a *App) readTextMigration(m locales.Messages) {
 	a.migration = a.newMigration(migration.Text, result)
 }
 func (a *App) readMigration(m locales.Messages, source migration.Source, directory bool) {
+	if source == migration.ServerBox {
+		if !a.serverBoxReading.CompareAndSwap(false, true) {
+			return
+		}
+		directory = false
+	}
 	f := &migrationForm{source: source, reading: true}
 	a.migration, f.reading, a.migrationOpen = f, true, true
 	go func() {
 		var paths []string
 		var err error
-		if directory {
-			var path string
-			path, err = a.p.PickFolder(m.MigrationChooseFolder(), "")
-			if path != "" {
-				paths = []string{path}
+		switch {
+		case source == migration.ServerBox:
+			if a.p.PickFile != nil {
+				var path string
+				path, err = a.p.PickFile(m.MigrationChooseServerBoxBackup())
+				if path != "" {
+					paths = []string{path}
+				}
 			}
-		} else {
-			title := m.MigrationChooseFiles()
-			switch source {
-			case migration.Text:
-				title = m.MigrationTextChooseFile()
-			case migration.CSV:
-				title = m.MigrationCSVChooseFile()
+		case directory:
+			if a.p.PickFolder != nil {
+				var path string
+				path, err = a.p.PickFolder(m.MigrationChooseFolder(), "")
+				if path != "" {
+					paths = []string{path}
+				}
 			}
-			paths, err = a.p.PickFiles(title)
+		default:
+			if a.p.PickFiles != nil {
+				title := m.MigrationChooseFiles()
+				switch source {
+				case migration.Text:
+					title = m.MigrationTextChooseFile()
+				case migration.CSV:
+					title = m.MigrationCSVChooseFile()
+				}
+				paths, err = a.p.PickFiles(title)
+			}
 		}
 		var result migration.Result
 		if err == nil && len(paths) > 0 {
-			result, err = migration.Read(source, paths, migration.Options{Prefer: migration.LanguageEncoding(i18n.Locale())})
+			result, err = migrationRead(source, paths, migration.Options{Prefer: migration.LanguageEncoding(i18n.Locale())})
 		}
 		a.post(func() {
-			if a.migration != f {
-				clearMigrationResult(result)
-				return
-			}
-			f.reading = false
-			if err != nil {
-				clearMigrationResult(result)
-				f.err = migrationReadError(m, err)
-				return
-			}
-			if len(paths) == 0 {
-				a.closeMigration()
-				return
-			}
-			a.migration = a.readMigrationResult(m, source, paths, result)
+			a.finishMigrationRead(m, f, source, paths, result, err, false)
 		})
 	}()
+}
+
+// submitMigrationPassword decrypts a password-protected backup using the
+// verbatim input and clears the form's reference before starting work.
+func (a *App) submitMigrationPassword(m locales.Messages) {
+	f := a.migration
+	if f == nil || f.reading || f.saving || !f.needsPassword || len(f.paths) == 0 {
+		return
+	}
+	if f.source == migration.ServerBox && a.serverBoxReading.Load() {
+		return
+	}
+	pw := f.passwordInput
+	f.passwordInput = ""
+	if pw == "" {
+		f.passwordAttempt++
+		f.err = m.MigrationPasswordRequired()
+		return
+	}
+	if f.source == migration.ServerBox && !a.serverBoxReading.CompareAndSwap(false, true) {
+		return
+	}
+	source, paths := f.source, f.paths
+	f.reading, f.err = true, ""
+	go func() {
+		result, err := migrationRead(source, paths, migration.Options{Prefer: migration.LanguageEncoding(i18n.Locale()), Password: pw})
+		pw = ""
+		a.post(func() {
+			a.finishMigrationRead(m, f, source, paths, result, err, true)
+		})
+	}()
+}
+
+func (a *App) finishMigrationRead(m locales.Messages, f *migrationForm, source migration.Source, paths []string, result migration.Result, err error, fromPassword bool) {
+	if source == migration.ServerBox {
+		a.serverBoxReading.Store(false)
+	}
+	if a.migration != f {
+		clearMigrationResult(result)
+		return
+	}
+	f.reading = false
+	if err != nil {
+		clearMigrationResult(result)
+		switch {
+		case errors.Is(err, migration.ErrNeedPassword):
+			f.paths = paths
+			f.needsPassword = true
+			f.passwordInput = ""
+			f.passwordAttempt++
+			if fromPassword {
+				f.err = m.MigrationPasswordRequired()
+			} else {
+				f.err = ""
+			}
+		case fromPassword && errors.Is(err, migration.ErrWrongPassword):
+			f.passwordInput = ""
+			f.passwordAttempt++
+			f.err = m.MigrationWrongPassword()
+		default:
+			f.needsPassword = false
+			f.err = migrationReadError(m, err)
+		}
+		return
+	}
+	if len(paths) == 0 {
+		a.closeMigration()
+		return
+	}
+	f.needsPassword = false
+	a.migration = a.readMigrationResult(m, source, paths, result)
 }
 
 // rereadMigration reads the preview's files again in another legacy code
 // page; on failure the preview stays as it was, with the error.
 func (a *App) rereadMigration(m locales.Messages, encoding migration.Encoding) {
 	f := a.migration
-	if f == nil || f.reading || f.saving || f.done != nil || len(f.paths) == 0 || encoding == f.encoding {
+	if f == nil || f.reading || f.saving || f.needsPassword || f.done != nil || len(f.paths) == 0 || encoding == f.encoding {
 		return
 	}
 	source, paths := f.source, f.paths
 	f.reading, f.err = true, ""
 	go func() {
-		result, err := migration.Read(source, paths, migration.Options{Encoding: encoding})
+		result, err := migrationRead(source, paths, migration.Options{Encoding: encoding})
 		a.post(func() {
 			if a.migration != f {
 				clearMigrationResult(result)
@@ -331,7 +448,7 @@ func (a *App) readMigrationResult(m locales.Messages, source migration.Source, p
 }
 func (a *App) startMigrationSave(m locales.Messages) {
 	f := a.migration
-	if f == nil || f.saving || f.reading || f.composing || f.done != nil || f.count() == 0 {
+	if f == nil || f.saving || f.reading || f.composing || f.needsPassword || f.done != nil || f.count() == 0 {
 		return
 	}
 	if f.editable() && a.checkMigration(m, f).blocking > 0 {
@@ -432,6 +549,14 @@ func migrationReadError(m locales.Messages, err error) string {
 		return m.MigrationFormatErrorAt(strconv.Itoa(fe.Line), fe.File)
 	case errors.Is(err, migration.ErrFormat):
 		return m.MigrationFormatError()
+	case errors.Is(err, migration.ErrNeedPassword):
+		return m.MigrationPasswordRequired()
+	case errors.Is(err, migration.ErrWrongPassword):
+		return m.MigrationWrongPassword()
+	case errors.Is(err, migration.ErrSyncBackup):
+		return m.MigrationSyncBackup()
+	case errors.Is(err, migration.ErrKDFLimit):
+		return m.MigrationKDFLimit()
 	case errors.Is(err, migration.ErrEncrypted):
 		return m.MigrationEncryptedSource()
 	default:
