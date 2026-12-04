@@ -71,11 +71,7 @@ func openWindow(s app.WindowSpec) app.Window {
 		if s.Workspace {
 			// As the main window (main.go).
 			opts.MinWidth, opts.MinHeight = 640, 420
-			opts.TitleBarStyle = mygo.TitleBarHiddenInset
-			opts.TitleBarHeight = 40
-			opts.TrafficLightPosition = &mygo.Point{X: 14, Y: 13}
-			opts.HideWindowButtons = ownWindowButtons()
-			opts.Vibrancy = windowVibrancy()
+			applyWorkspaceChrome(&opts, windowFrameless())
 		}
 		w = mygo.NewWindow(opts)
 		rememberWindow(w, s.StateKey)

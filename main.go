@@ -261,28 +261,19 @@ func main() {
 		installWindowStates(a)
 		mygo.App.OnQuit(a.Close)
 		prepareWindowState("main")
-		w := mygo.NewWindow(mygo.WindowOptions{
-			Title:     "SSHYard",
-			Width:     1200,
-			Height:    760,
-			MinWidth:  820,
-			MinHeight: 520,
-			StateKey:  "main",
-			// One unified toolbar: the page draws the title area, the
-			// window controls sit over it, inset on macOS.
-			TitleBarStyle:        mygo.TitleBarHiddenInset,
-			TitleBarHeight:       40,
-			TrafficLightPosition: &mygo.Point{X: 14, Y: 13},
-			// Linux and Windows: the title bar draws the window's
-			// buttons, in the app's look (app.WindowControls).
-			HideWindowButtons: ownWindowButtons(),
-			// The sidebar's glass: the system's material on macOS, where
-			// the sidebar leaves its fill clear; a solid fill elsewhere.
-			Vibrancy:        windowVibrancy(),
+		opts := mygo.WindowOptions{
+			Title:           "SSHYard",
+			Width:           1200,
+			Height:          760,
+			MinWidth:        820,
+			MinHeight:       520,
+			StateKey:        "main",
 			BackgroundColor: "light-dark(#EDEDF0,#28282A)",
 			// Native UI only: no web view anywhere in SSHYard.
 			Content: ui.View(a.View),
-		})
+		}
+		applyWorkspaceChrome(&opts, windowFrameless())
+		w := mygo.NewWindow(opts)
 		rememberWindow(w, "main")
 		// macOS: right clicks over the title bar reach the tabs (see macfix),
 		// once the window has made MyGo's view class.
