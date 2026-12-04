@@ -23,7 +23,16 @@ func (a *App) prefAgents(c *ui.Context, m locales.Messages, tok theme.Tokens, s 
 	on := s.MCPEnabled
 	srv := a.mcp.srv
 	if on {
-		aiBanner(c, tok.Warning, icons.Warning, m.McpOnBanner(), nil)
+		banner := m.McpOnBanner()
+		if s.MCPAllowlist {
+			n := len(mcpAllowedSet(a.store.List(), s.MCPAllowedHosts))
+			if n == 0 {
+				banner = m.McpOnBannerAllowlistEmpty()
+			} else {
+				banner = m.McpOnBannerAllowlist(strconv.Itoa(n))
+			}
+		}
+		aiBanner(c, tok.Warning, icons.Warning, banner, nil)
 	}
 	offNote := func(g *settingsGroup) {
 		ui.Row(c).MinHeight(44).Padding(8, 14).Children(func() {
@@ -94,6 +103,21 @@ func (a *App) prefAgents(c *ui.Context, m locales.Messages, tok theme.Tokens, s 
 				c.AddToast(ui.Toast{Title: m.Copied(), Type: "success"})
 			}
 		})
+	})
+
+	a.settingsSection(c, tok, icons.AllowedHosts, m.McpHostsSection(), func(g *settingsGroup) {
+		g.row(m.McpAllowlist(), m.McpAllowlistNote(), func() {
+			allowlist := s.MCPAllowlist
+			if formSwitch(c.Key("mcpallowlist"), &allowlist).Label(m.McpAllowlist()).Changed() {
+				s.MCPAllowlist = allowlist
+				*changed = true
+			}
+		})
+		if !s.MCPAllowlist {
+			return
+		}
+		g.divider()
+		a.mcpHostTreeSection(c, m, tok, s, changed)
 	})
 
 	a.settingsSection(c, tok, icons.MCP, m.McpSection(), func(g *settingsGroup) {

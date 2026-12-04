@@ -13211,6 +13211,118 @@ func (msgs Messages) McpAddress() string {
 	return Catalog.Format(msgs.locale, "mcpAddress", nil)
 }
 
+// McpHostsSection says "Allowed hosts"
+// in the language the app shows.
+func McpHostsSection() string { return In(i18n.Locale()).McpHostsSection() }
+
+// McpHostsSection says "Allowed hosts"
+// in the language of msgs.
+func (msgs Messages) McpHostsSection() string {
+	return Catalog.Format(msgs.locale, "mcpHostsSection", nil)
+}
+
+// McpAllowlist says "Restrict to selected hosts"
+// in the language the app shows.
+func McpAllowlist() string { return In(i18n.Locale()).McpAllowlist() }
+
+// McpAllowlist says "Restrict to selected hosts"
+// in the language of msgs.
+func (msgs Messages) McpAllowlist() string {
+	return Catalog.Format(msgs.locale, "mcpAllowlist", nil)
+}
+
+// McpAllowlistNote says "Off by default: agents can access all saved hosts. Turn on to expose only the hosts checked below."
+// in the language the app shows.
+func McpAllowlistNote() string { return In(i18n.Locale()).McpAllowlistNote() }
+
+// McpAllowlistNote says "Off by default: agents can access all saved hosts. Turn on to expose only the hosts checked below."
+// in the language of msgs.
+func (msgs Messages) McpAllowlistNote() string {
+	return Catalog.Format(msgs.locale, "mcpAllowlistNote", nil)
+}
+
+// McpAllowedSummary says "{selected} of {total} hosts allowed"
+// in the language the app shows.
+func McpAllowedSummary(selected string, total string) string {
+	return In(i18n.Locale()).McpAllowedSummary(selected, total)
+}
+
+// McpAllowedSummary says "{selected} of {total} hosts allowed"
+// in the language of msgs.
+func (msgs Messages) McpAllowedSummary(selected string, total string) string {
+	return Catalog.Format(msgs.locale, "mcpAllowedSummary", map[string]any{"selected": selected, "total": total})
+}
+
+// McpAllowlistEmpty says "No hosts are selected: agents cannot see or connect to any host until you check at least one below."
+// in the language the app shows.
+func McpAllowlistEmpty() string { return In(i18n.Locale()).McpAllowlistEmpty() }
+
+// McpAllowlistEmpty says "No hosts are selected: agents cannot see or connect to any host until you check at least one below."
+// in the language of msgs.
+func (msgs Messages) McpAllowlistEmpty() string {
+	return Catalog.Format(msgs.locale, "mcpAllowlistEmpty", nil)
+}
+
+// McpAllowlistNoMatches says "No matching hosts."
+// in the language the app shows.
+func McpAllowlistNoMatches() string { return In(i18n.Locale()).McpAllowlistNoMatches() }
+
+// McpAllowlistNoMatches says "No matching hosts."
+// in the language of msgs.
+func (msgs Messages) McpAllowlistNoMatches() string {
+	return Catalog.Format(msgs.locale, "mcpAllowlistNoMatches", nil)
+}
+
+// McpOnBannerAllowlist says "Agent access is on ({count} allowed): agents with the token can run commands on the selected hosts without asking."
+// in the language the app shows.
+func McpOnBannerAllowlist(count string) string { return In(i18n.Locale()).McpOnBannerAllowlist(count) }
+
+// McpOnBannerAllowlist says "Agent access is on ({count} allowed): agents with the token can run commands on the selected hosts without asking."
+// in the language of msgs.
+func (msgs Messages) McpOnBannerAllowlist(count string) string {
+	return Catalog.Format(msgs.locale, "mcpOnBannerAllowlist", map[string]any{"count": count})
+}
+
+// McpOnBannerAllowlistEmpty says "Agent access is on, but the host allowlist is empty: agents cannot see or connect to any host."
+// in the language the app shows.
+func McpOnBannerAllowlistEmpty() string { return In(i18n.Locale()).McpOnBannerAllowlistEmpty() }
+
+// McpOnBannerAllowlistEmpty says "Agent access is on, but the host allowlist is empty: agents cannot see or connect to any host."
+// in the language of msgs.
+func (msgs Messages) McpOnBannerAllowlistEmpty() string {
+	return Catalog.Format(msgs.locale, "mcpOnBannerAllowlistEmpty", nil)
+}
+
+// McpDeselectAll says "Deselect All"
+// in the language the app shows.
+func McpDeselectAll() string { return In(i18n.Locale()).McpDeselectAll() }
+
+// McpDeselectAll says "Deselect All"
+// in the language of msgs.
+func (msgs Messages) McpDeselectAll() string {
+	return Catalog.Format(msgs.locale, "mcpDeselectAll", nil)
+}
+
+// McpAllowItem says "Allow {name}"
+// in the language the app shows.
+func McpAllowItem(name string) string { return In(i18n.Locale()).McpAllowItem(name) }
+
+// McpAllowItem says "Allow {name}"
+// in the language of msgs.
+func (msgs Messages) McpAllowItem(name string) string {
+	return Catalog.Format(msgs.locale, "mcpAllowItem", map[string]any{"name": name})
+}
+
+// McpNonSSHNote says "Listed only; agents connect to SSH hosts only."
+// in the language the app shows.
+func McpNonSSHNote() string { return In(i18n.Locale()).McpNonSSHNote() }
+
+// McpNonSSHNote says "Listed only; agents connect to SSH hosts only."
+// in the language of msgs.
+func (msgs Messages) McpNonSSHNote() string {
+	return Catalog.Format(msgs.locale, "mcpNonSSHNote", nil)
+}
+
 // McpRiskSkill says "An injected skill keeps the token in a file in the agent’s folder, which programs running as you can read. Remove i…"
 // in the language the app shows.
 func McpRiskSkill() string { return In(i18n.Locale()).McpRiskSkill() }

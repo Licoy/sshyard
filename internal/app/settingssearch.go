@@ -153,6 +153,8 @@ var settingEntries = []settingEntry{
 	{prefAgents, locales.Messages.FieldPort, nil},
 	{prefAgents, locales.Messages.ApiAddress, nil},
 	{prefAgents, locales.Messages.McpToken, locales.Messages.McpTokenNote},
+	{prefAgents, locales.Messages.McpHostsSection, nil},
+	{prefAgents, locales.Messages.McpAllowlist, locales.Messages.McpAllowlistNote},
 	{prefAgents, locales.Messages.McpSection, nil},
 	{prefAgents, locales.Messages.McpAddress, nil},
 	{prefAgents, locales.Messages.McpSessions, nil},
