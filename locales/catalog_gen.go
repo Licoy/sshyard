@@ -7943,6 +7943,36 @@ func (msgs Messages) ShortcutSaveFile() string {
 	return Catalog.Format(msgs.locale, "shortcutSaveFile", nil)
 }
 
+// ShortcutTerminalCopy says "Copy in terminal"
+// in the language the app shows.
+func ShortcutTerminalCopy() string { return In(i18n.Locale()).ShortcutTerminalCopy() }
+
+// ShortcutTerminalCopy says "Copy in terminal"
+// in the language of msgs.
+func (msgs Messages) ShortcutTerminalCopy() string {
+	return Catalog.Format(msgs.locale, "shortcutTerminalCopy", nil)
+}
+
+// ShortcutTerminalPaste says "Paste in terminal"
+// in the language the app shows.
+func ShortcutTerminalPaste() string { return In(i18n.Locale()).ShortcutTerminalPaste() }
+
+// ShortcutTerminalPaste says "Paste in terminal"
+// in the language of msgs.
+func (msgs Messages) ShortcutTerminalPaste() string {
+	return Catalog.Format(msgs.locale, "shortcutTerminalPaste", nil)
+}
+
+// ShortcutTerminalCopyCtrlCNote says "With no selection, Ctrl+C still interrupts the shell."
+// in the language the app shows.
+func ShortcutTerminalCopyCtrlCNote() string { return In(i18n.Locale()).ShortcutTerminalCopyCtrlCNote() }
+
+// ShortcutTerminalCopyCtrlCNote says "With no selection, Ctrl+C still interrupts the shell."
+// in the language of msgs.
+func (msgs Messages) ShortcutTerminalCopyCtrlCNote() string {
+	return Catalog.Format(msgs.locale, "shortcutTerminalCopyCtrlCNote", nil)
+}
+
 // ZoomIn says "Zoom in"
 // in the language the app shows.
 func ZoomIn() string { return In(i18n.Locale()).ZoomIn() }
@@ -16429,6 +16459,16 @@ func ShortcutNeedsModsOrAlt(mods string, alt string) string {
 // in the language of msgs.
 func (msgs Messages) ShortcutNeedsModsOrAlt(mods string, alt string) string {
 	return Catalog.Format(msgs.locale, "shortcutNeedsModsOrAlt", map[string]any{"mods": mods, "alt": alt})
+}
+
+// ShortcutTerminalNeedsMods says "Hold a modifier key, or use Shift+Insert, so typing still reaches the shell."
+// in the language the app shows.
+func ShortcutTerminalNeedsMods() string { return In(i18n.Locale()).ShortcutTerminalNeedsMods() }
+
+// ShortcutTerminalNeedsMods says "Hold a modifier key, or use Shift+Insert, so typing still reaches the shell."
+// in the language of msgs.
+func (msgs Messages) ShortcutTerminalNeedsMods() string {
+	return Catalog.Format(msgs.locale, "shortcutTerminalNeedsMods", nil)
 }
 
 // ShortcutReserved says "{keys} belongs to the system or to editing text."

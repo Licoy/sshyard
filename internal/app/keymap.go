@@ -26,6 +26,8 @@ const (
 	actSplitDown      = "splitDown"
 	actOpenFiles      = "openFiles"
 	actFind           = "find"
+	actTermCopy       = "terminalCopy"
+	actTermPaste      = "terminalPaste"
 	actClearScreen    = "clearScreen"
 	actReconnect      = "reconnect"
 	actOpenAI         = "openAI"
@@ -59,7 +61,7 @@ func tabActions() []action {
 		if n == tabJumps {
 			label = locales.Messages.GoToLastTab
 		}
-		out = append(out, action{actTab + strconv.Itoa(n), label, icons.OpenInTab, keymap.Combo{Mods: appMods, Key: ui.Key0 + ui.Key(n)}, false})
+		out = append(out, action{actTab + strconv.Itoa(n), label, icons.OpenInTab, keymap.Combo{Mods: appMods, Key: ui.Key0 + ui.Key(n)}, scopeMain})
 	}
 	return out
 }
@@ -102,6 +104,27 @@ func (a *App) selectTabNumber(n int) {
 	a.focusReq = a.ws.Tabs[i].Focused().ID
 }
 
+// actionScope is where an action's shortcut acts.
+type actionScope uint8
+
+const (
+	scopeMain     actionScope = iota
+	scopeEditor               // editor window, where Ctrl alone is free
+	scopeTerminal             // terminal pane itself, leaving text inputs' editing shortcuts alone
+)
+
+// termClipboardMods are the default modifiers for copying and pasting in
+// a terminal on goos: ⌘ on macOS, Ctrl on Windows and Ctrl+Shift elsewhere.
+func termClipboardMods(goos string) ui.Modifiers {
+	switch goos {
+	case "darwin":
+		return ui.Super
+	case "windows":
+		return ui.Ctrl
+	}
+	return ui.Ctrl | ui.Shift
+}
+
 // action is an action with a shortcut: what it is called, its icon in the
 // command palette, and the shortcut it has until one is recorded.
 type action struct {
@@ -109,40 +132,40 @@ type action struct {
 	label func(locales.Messages) string
 	icon  *icons.Icon
 	def   keymap.Combo
-	// editor is an action of the editor's window, where Ctrl alone is
-	// free, rather than of the main window, where it is the shell's.
-	editor bool
+	scope actionScope
 }
 
 // actions are the actions with a shortcut, in the order the settings
 // list them.
 var actions = append([]action{
-	{actCommandPalette, locales.Messages.CommandPalette, icons.Command, keymap.Combo{Mods: aiMods, Key: ui.KeyP}, false},
-	{actQuickConnect, locales.Messages.QuickConnect, icons.Quick, keymap.Combo{Mods: appMods, Key: ui.KeyK}, false},
-	{actNewTab, locales.Messages.NewTab, icons.Add, keymap.Combo{Mods: appMods, Key: ui.KeyT}, false},
-	{actNewWindow, locales.Messages.NewWindow, icons.NewWindow, keymap.Combo{Mods: appMods, Key: ui.KeyN}, false},
-	{actClosePane, locales.Messages.ClosePane, icons.Close, keymap.Combo{Mods: appMods, Key: ui.KeyW}, false},
-	{actSplitRight, locales.Messages.SplitRight, icons.SplitRight, keymap.Combo{Mods: appMods, Key: ui.KeyD}, false},
-	{actSplitDown, locales.Messages.SplitDown, icons.SplitDown, keymap.Combo{Mods: appMods, Key: ui.KeyE}, false},
-	{actOpenFiles, locales.Messages.OpenFilesSplit, icons.Folder, keymap.Combo{Mods: appMods, Key: ui.KeyO}, false},
-	{actFind, locales.Messages.Find, icons.Search, keymap.Combo{Mods: appMods, Key: ui.KeyF}, false},
-	{actClearScreen, locales.Messages.ClearScreen, icons.Clear, keymap.Combo{Mods: clearMods, Key: ui.KeyK}, false},
-	{actReconnect, locales.Messages.Reconnect, icons.Reconnect, keymap.Combo{Mods: appMods, Key: ui.KeyR}, false},
-	{actOpenAI, locales.Messages.OpenAIRight, icons.Robot, keymap.Combo{Mods: aiMods, Key: ui.KeyA}, false},
-	{actStopAI, locales.Messages.ShortcutStopAI, icons.Stop, keymap.Combo{Mods: stopMods, Key: ui.KeyPeriod}, false},
-	{actStopAllAI, locales.Messages.StopAllAI, icons.Stop, keymap.Combo{Mods: stopAllMods, Key: ui.KeyPeriod}, false},
-	{actSaveFile, locales.Messages.ShortcutSaveFile, icons.Save, keymap.Combo{Mods: saveMods, Key: ui.KeyS}, true},
-	{actZoomIn, locales.Messages.ZoomIn, icons.ZoomIn, keymap.Combo{Mods: appMods, Key: ui.KeyEqual}, false},
-	{actZoomOut, locales.Messages.ZoomOut, icons.ZoomOut, keymap.Combo{Mods: appMods, Key: ui.KeyMinus}, false},
-	{actZoomReset, locales.Messages.ZoomReset, icons.Reset, keymap.Combo{Mods: appMods, Key: ui.Key0}, false},
-	{actSendBreak, locales.Messages.SendBreak, icons.SendBreak, keymap.Combo{Mods: appMods, Key: ui.KeyB}, false},
-	{actBroadcast, locales.Messages.Broadcast, icons.Broadcast, keymap.Combo{Mods: aiMods, Key: ui.KeyM}, false},
-	{actSessionLogs, locales.Messages.SessionLogs, icons.FileText, keymap.Combo{Mods: aiMods, Key: ui.KeyL}, false},
-	{actHistory, locales.Messages.CommandHistory, icons.History, keymap.Combo{Mods: aiMods, Key: ui.KeyH}, false},
-	{actCompletePath, locales.Messages.CompletePath, icons.PathList, keymap.Combo{Mods: appMods, Key: ui.KeyJ}, false},
-	{actLock, locales.Messages.AppLockAction, icons.Lock, keymap.Combo{Mods: appMods, Key: ui.KeyY}, false},
+	{actCommandPalette, locales.Messages.CommandPalette, icons.Command, keymap.Combo{Mods: aiMods, Key: ui.KeyP}, scopeMain},
+	{actQuickConnect, locales.Messages.QuickConnect, icons.Quick, keymap.Combo{Mods: appMods, Key: ui.KeyK}, scopeMain},
+	{actNewTab, locales.Messages.NewTab, icons.Add, keymap.Combo{Mods: appMods, Key: ui.KeyT}, scopeMain},
+	{actNewWindow, locales.Messages.NewWindow, icons.NewWindow, keymap.Combo{Mods: appMods, Key: ui.KeyN}, scopeMain},
+	{actClosePane, locales.Messages.ClosePane, icons.Close, keymap.Combo{Mods: appMods, Key: ui.KeyW}, scopeMain},
+	{actSplitRight, locales.Messages.SplitRight, icons.SplitRight, keymap.Combo{Mods: appMods, Key: ui.KeyD}, scopeMain},
+	{actSplitDown, locales.Messages.SplitDown, icons.SplitDown, keymap.Combo{Mods: appMods, Key: ui.KeyE}, scopeMain},
+	{actOpenFiles, locales.Messages.OpenFilesSplit, icons.Folder, keymap.Combo{Mods: appMods, Key: ui.KeyO}, scopeMain},
+	{actFind, locales.Messages.Find, icons.Search, keymap.Combo{Mods: appMods, Key: ui.KeyF}, scopeMain},
+	{actTermCopy, locales.Messages.ShortcutTerminalCopy, icons.Copy, keymap.Combo{Mods: termClipboardMods(runtime.GOOS), Key: ui.KeyC}, scopeTerminal},
+	{actTermPaste, locales.Messages.ShortcutTerminalPaste, icons.Paste, keymap.Combo{Mods: termClipboardMods(runtime.GOOS), Key: ui.KeyV}, scopeTerminal},
+	{actClearScreen, locales.Messages.ClearScreen, icons.Clear, keymap.Combo{Mods: clearMods, Key: ui.KeyK}, scopeMain},
+	{actReconnect, locales.Messages.Reconnect, icons.Reconnect, keymap.Combo{Mods: appMods, Key: ui.KeyR}, scopeMain},
+	{actOpenAI, locales.Messages.OpenAIRight, icons.Robot, keymap.Combo{Mods: aiMods, Key: ui.KeyA}, scopeMain},
+	{actStopAI, locales.Messages.ShortcutStopAI, icons.Stop, keymap.Combo{Mods: stopMods, Key: ui.KeyPeriod}, scopeMain},
+	{actStopAllAI, locales.Messages.StopAllAI, icons.Stop, keymap.Combo{Mods: stopAllMods, Key: ui.KeyPeriod}, scopeMain},
+	{actSaveFile, locales.Messages.ShortcutSaveFile, icons.Save, keymap.Combo{Mods: saveMods, Key: ui.KeyS}, scopeEditor},
+	{actZoomIn, locales.Messages.ZoomIn, icons.ZoomIn, keymap.Combo{Mods: appMods, Key: ui.KeyEqual}, scopeMain},
+	{actZoomOut, locales.Messages.ZoomOut, icons.ZoomOut, keymap.Combo{Mods: appMods, Key: ui.KeyMinus}, scopeMain},
+	{actZoomReset, locales.Messages.ZoomReset, icons.Reset, keymap.Combo{Mods: appMods, Key: ui.Key0}, scopeMain},
+	{actSendBreak, locales.Messages.SendBreak, icons.SendBreak, keymap.Combo{Mods: appMods, Key: ui.KeyB}, scopeMain},
+	{actBroadcast, locales.Messages.Broadcast, icons.Broadcast, keymap.Combo{Mods: aiMods, Key: ui.KeyM}, scopeMain},
+	{actSessionLogs, locales.Messages.SessionLogs, icons.FileText, keymap.Combo{Mods: aiMods, Key: ui.KeyL}, scopeMain},
+	{actHistory, locales.Messages.CommandHistory, icons.History, keymap.Combo{Mods: aiMods, Key: ui.KeyH}, scopeMain},
+	{actCompletePath, locales.Messages.CompletePath, icons.PathList, keymap.Combo{Mods: appMods, Key: ui.KeyJ}, scopeMain},
+	{actLock, locales.Messages.AppLockAction, icons.Lock, keymap.Combo{Mods: appMods, Key: ui.KeyY}, scopeMain},
 	// Beside the ⌘⇧. of Finder, which stops every AI turn here.
-	{actToggleHidden, locales.Messages.ShowHiddenFiles, icons.ShowHidden, keymap.Combo{Mods: aiMods, Key: ui.KeyComma}, false},
+	{actToggleHidden, locales.Messages.ShowHiddenFiles, icons.ShowHidden, keymap.Combo{Mods: aiMods, Key: ui.KeyComma}, scopeMain},
 }, tabActions()...)
 
 // actionOf is the action with id.
@@ -176,12 +199,29 @@ func (a *App) bound(id string, e menuEntry) menuEntry {
 	return e
 }
 
+// termShortcutFor is the shortcut of terminal clipboard action id on goos,
+// and whether it came from a valid non-default entry in custom.
+func termShortcutFor(goos string, custom map[string]string, id string) (keymap.Combo, bool) {
+	ac, ok := actionOf(id)
+	if !ok || ac.scope != scopeTerminal {
+		return keymap.Combo{}, false
+	}
+	def := keymap.Combo{Mods: termClipboardMods(goos), Key: ac.def.Key}
+	if s, ok := custom[id]; ok {
+		if k, ok := keymap.Parse(s); ok && shortcutRule(goos, ac, k) == ruleOK {
+			return k, k != def
+		}
+	}
+	return def, false
+}
+
 // isAppShortcut reports a key the terminal leaves to the app, with the
 // shortcuts recorded in custom: the main window's actions. Saving is the
-// editor's, so Ctrl+S still reaches the shell.
+// editor's, so Ctrl+S still reaches the shell; terminal copy and paste are
+// taken by the terminal itself.
 func isAppShortcut(custom map[string]string, k ui.Key, mods ui.Modifiers) bool {
 	for _, ac := range actions {
-		if !ac.editor && shortcutOf(custom, ac.id) == (keymap.Combo{Mods: mods, Key: k}) {
+		if ac.scope == scopeMain && shortcutOf(custom, ac.id) == (keymap.Combo{Mods: mods, Key: k}) {
 			return true
 		}
 	}
@@ -219,24 +259,34 @@ func altDigit(ac action, k keymap.Combo) bool {
 	return tabNumber(ac.id) > 0 && k.Mods == ui.Alt && k.Key >= ui.Key0 && k.Key <= ui.Key9
 }
 
-// reserved are the shortcuts no action may take on goos: editing text
-// (Select All, Copy, Paste, Cut, Undo, Redo), the system's and the menu
-// bar's (Close Window), and the terminal's copy and paste; for the editor,
-// also closing its tab.
-func reserved(goos string, editor bool) []keymap.Combo {
+// termShortcutModsOK reports whether k has modifiers a terminal clipboard
+// shortcut may use: Ctrl, Alt or Super, or Shift+Insert.
+func termShortcutModsOK(k keymap.Combo) bool {
+	return k.Mods&(ui.Ctrl|ui.Alt|ui.Super) != 0 || k.Mods == ui.Shift && k.Key == ui.KeyInsert
+}
+
+// reserved are the shortcuts no action of scope may take on goos: editing
+// text (Select All, Copy, Paste, Cut, Undo, Redo), the system's and the
+// menu bar's (Close Window); for the editor, also closing its tab. Terminal
+// copy and paste are actions of their own, so they may take ⌘C/⌘V on macOS
+// and Ctrl+Shift+C/V elsewhere, with conflicts checked among actions.
+func reserved(goos string, scope actionScope) []keymap.Combo {
 	k := func(m ui.Modifiers, key ui.Key) keymap.Combo { return keymap.Combo{Mods: m, Key: key} }
 	if goos == "darwin" {
-		out := []keymap.Combo{k(ui.Super, ui.KeyA), k(ui.Super, ui.KeyC), k(ui.Super, ui.KeyV), k(ui.Super, ui.KeyX),
+		out := []keymap.Combo{k(ui.Super, ui.KeyA), k(ui.Super, ui.KeyX),
 			k(ui.Super, ui.KeyZ), k(ui.Super|ui.Shift, ui.KeyZ), k(ui.Super, ui.KeyQ), k(ui.Super, ui.KeyH),
 			k(ui.Super, ui.KeyM), k(ui.Super, ui.KeyBackquote), k(ui.Super|ui.Shift, ui.KeyW)}
-		if editor {
+		if scope != scopeTerminal {
+			out = append(out, k(ui.Super, ui.KeyC), k(ui.Super, ui.KeyV))
+		}
+		if scope == scopeEditor {
 			out = append(out, k(ui.Super, ui.KeyW))
 		}
 		return out
 	}
 	cs := ui.Ctrl | ui.Shift
-	out := []keymap.Combo{k(cs, ui.KeyC), k(cs, ui.KeyV), k(cs, ui.KeyZ), k(cs, ui.KeyI)}
-	if editor {
+	out := []keymap.Combo{k(cs, ui.KeyZ), k(cs, ui.KeyI)}
+	if scope == scopeEditor {
 		out = append(out, k(ui.Ctrl, ui.KeyA), k(ui.Ctrl, ui.KeyC), k(ui.Ctrl, ui.KeyV), k(ui.Ctrl, ui.KeyX),
 			k(ui.Ctrl, ui.KeyZ), k(ui.Ctrl, ui.KeyY), k(ui.Ctrl, ui.KeyW))
 	}
@@ -246,16 +296,26 @@ func reserved(goos string, editor bool) []keymap.Combo {
 // shortcutRule says whether k may be the shortcut of ac on goos. Its own
 // default always may.
 func shortcutRule(goos string, ac action, k keymap.Combo) rule {
+	if !keymap.Bindable(k.Key) {
+		return ruleKey
+	}
+	if ac.scope == scopeTerminal {
+		if !termShortcutModsOK(k) {
+			return ruleMods
+		}
+		if slices.Contains(reserved(goos, ac.scope), k) {
+			return ruleReserved
+		}
+		return ruleOK
+	}
 	switch {
 	case k == ac.def:
 		return ruleOK
-	case !keymap.Bindable(k.Key):
-		return ruleKey
 	case altDigit(ac, k):
 		return ruleOK
-	case k.Mods&shortcutMods(goos, ac.editor) != shortcutMods(goos, ac.editor):
+	case k.Mods&shortcutMods(goos, ac.scope == scopeEditor) != shortcutMods(goos, ac.scope == scopeEditor):
 		return ruleMods
-	case slices.Contains(reserved(goos, ac.editor), k):
+	case slices.Contains(reserved(goos, ac.scope), k):
 		return ruleReserved
 	}
 	return ruleOK
@@ -268,7 +328,10 @@ func (a *App) shortcutProblem(m locales.Messages, id string, k keymap.Combo) str
 	case ruleKey:
 		return m.ShortcutKeyInvalid()
 	case ruleMods:
-		mods := shortcutText(runtime.GOOS, shortcutMods(runtime.GOOS, ac.editor), 0)
+		if ac.scope == scopeTerminal {
+			return m.ShortcutTerminalNeedsMods()
+		}
+		mods := shortcutText(runtime.GOOS, shortcutMods(runtime.GOOS, ac.scope == scopeEditor), 0)
 		if tabNumber(id) > 0 {
 			return m.ShortcutNeedsModsOrAlt(mods, shortcutText(runtime.GOOS, ui.Alt, 0))
 		}
@@ -310,7 +373,7 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.recording, a.recordErr = "", ""
 	}
 	for _, ac := range actions {
-		if ac.editor {
+		if ac.scope != scopeMain {
 			continue
 		}
 		if k := a.keyOf(ac.id); c.Shortcut(k.Mods, k.Key) {

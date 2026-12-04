@@ -745,8 +745,8 @@ func (a *App) termEntries(t *layout.Tab, n *layout.Node, cn *conn, tv *termView,
 		}
 	}
 	entries := []menuEntry{
-		{Icon: icons.Copy, Label: m.Copy(), Disabled: sel == "", Do: func() { svc.WriteClipboard(sel) }},
-		{Icon: icons.Paste, Label: m.Paste(), Do: func() { tv.pasteClipboard(svc) }},
+		a.bound(actTermCopy, menuEntry{Icon: icons.Copy, Label: m.Copy(), Disabled: sel == "", Do: func() { svc.WriteClipboard(sel) }}),
+		a.bound(actTermPaste, menuEntry{Icon: icons.Paste, Label: m.Paste(), Do: func() { tv.pasteClipboard(svc) }}),
 		a.bound(actFind, menuEntry{Icon: icons.Search, Label: m.Find(), Do: focus(func() { a.finding = true })}),
 		a.bound(actClearScreen, menuEntry{Icon: icons.Clear, Label: m.ClearScreen(), Do: focus(func() { tv.clearScreen() })}),
 	}

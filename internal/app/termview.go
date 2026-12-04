@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Licoy/sshyard/internal/highlight"
+	"github.com/Licoy/sshyard/internal/keymap"
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
@@ -1023,8 +1024,52 @@ func (v *termView) appKey(ev ui.InputEvent) {
 	}
 }
 
+// clipboardKey handles the terminal's configured copy and paste shortcuts
+// on goos and reports whether it took the key. When copy is bound to plain
+// Ctrl+C and nothing is selected, the key is left to interrupt the shell.
+// On Windows, uncustomized Ctrl+C / Ctrl+V also keep Ctrl+Shift+C / V.
+func (v *termView) clipboardKey(goos string, k ui.Key, mods ui.Modifiers, cb clipboard) bool {
+	combo := keymap.Combo{Mods: mods, Key: k}
+	copyCombo, copyCustom := termShortcutFor(goos, v.shortcuts, actTermCopy)
+	pasteCombo, pasteCustom := termShortcutFor(goos, v.shortcuts, actTermPaste)
+	copyIt := func(interruptIfEmpty bool) bool {
+		if interruptIfEmpty && !v.selected {
+			return false
+		}
+		if s := v.SelectedText(); s != "" {
+			cb.WriteClipboard(s)
+		}
+		v.swallow = typesText(k)
+		return true
+	}
+	pasteIt := func() bool {
+		v.pasteClipboard(cb)
+		v.swallow = typesText(k)
+		return true
+	}
+	switch combo {
+	case copyCombo:
+		return copyIt(combo == (keymap.Combo{Mods: ui.Ctrl, Key: ui.KeyC}))
+	case pasteCombo:
+		return pasteIt()
+	}
+	if goos == "windows" {
+		if !copyCustom && combo == (keymap.Combo{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyC}) {
+			return copyIt(false)
+		}
+		if !pasteCustom && combo == (keymap.Combo{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyV}) {
+			return pasteIt()
+		}
+	}
+	return false
+}
+
 // input handles an event; it reports whether it took it.
 func (v *termView) input(ev ui.InputEvent, cb clipboard) bool {
+	return v.inputFor(runtime.GOOS, ev, cb)
+}
+
+func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
 	t := v.target.Terminal()
 	switch ev.Kind {
 	case ui.InputKeyDown:
@@ -1034,25 +1079,8 @@ func (v *termView) input(ev ui.InputEvent, cb clipboard) bool {
 			v.appKey(ev)
 			return false
 		}
-		// Windows also uses Ctrl+V to paste and Ctrl+C to copy a selection.
-		windowsCtrl := runtime.GOOS == "windows" && mods == ui.Ctrl
-		shiftedClipboard := runtime.GOOS != "darwin" && mods&(ui.Ctrl|ui.Shift) == ui.Ctrl|ui.Shift && mods&ui.Alt == 0
-		if windowsCtrl || shiftedClipboard {
-			switch ev.Key {
-			case ui.KeyC:
-				if windowsCtrl && !v.selected {
-					break // Let Ctrl+C interrupt the shell when there is no selection.
-				}
-				if s := v.SelectedText(); s != "" {
-					cb.WriteClipboard(s)
-				}
-				v.swallow = true
-				return true
-			case ui.KeyV:
-				v.pasteClipboard(cb)
-				v.swallow = true
-				return true
-			}
+		if v.clipboardKey(goos, ev.Key, mods, cb) {
+			return true
 		}
 		if mods == ui.Shift {
 			switch ev.Key {

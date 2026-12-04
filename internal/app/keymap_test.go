@@ -8,6 +8,7 @@ import (
 
 	"github.com/Licoy/sshyard/internal/keymap"
 	"github.com/Licoy/sshyard/internal/layout"
+	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
@@ -18,6 +19,8 @@ func TestShortcutRule(t *testing.T) {
 	save, _ := actionOf(actSaveFile)
 	stop, _ := actionOf(actStopAI)
 	tab1, _ := actionOf(actTab + "1")
+	termCopy, _ := actionOf(actTermCopy)
+	termPaste, _ := actionOf(actTermPaste)
 	k := func(m ui.Modifiers, key ui.Key) keymap.Combo { return keymap.Combo{Mods: m, Key: key} }
 	for _, tc := range []struct {
 		goos string
@@ -36,7 +39,8 @@ func TestShortcutRule(t *testing.T) {
 		{"darwin", quick, k(ui.Super|ui.Shift, ui.KeyW), ruleReserved},
 		{"linux", quick, k(ui.Ctrl, ui.KeyJ), ruleMods},
 		{"linux", quick, k(ui.Ctrl|ui.Shift, ui.KeyF5), ruleOK},
-		{"linux", quick, k(ui.Ctrl|ui.Shift, ui.KeyC), ruleReserved},
+		// Ctrl+Shift+C is an action's default on Linux, checked for conflict rather than reserved.
+		{"linux", quick, k(ui.Ctrl|ui.Shift, ui.KeyC), ruleOK},
 		{"windows", quick, k(ui.Ctrl|ui.Shift, ui.KeyI), ruleReserved},
 		{"windows", save, k(ui.Ctrl, ui.KeyJ), ruleOK},
 		{"windows", save, k(ui.Ctrl, ui.KeyV), ruleReserved},
@@ -51,6 +55,27 @@ func TestShortcutRule(t *testing.T) {
 		{"darwin", tab1, k(ui.Ctrl, ui.Key1), ruleMods},
 		{"linux", quick, k(ui.Alt, ui.Key1), ruleMods},
 		{"darwin", quick, k(ui.Alt, ui.Key1), ruleMods},
+		// Terminal copy and paste accept Ctrl/Alt/Super combinations or Shift+Insert on every OS.
+		{"linux", termCopy, k(ui.Ctrl, ui.KeyC), ruleOK},
+		{"linux", termPaste, k(ui.Ctrl, ui.KeyV), ruleOK},
+		{"linux", termCopy, k(ui.Ctrl|ui.Shift, ui.KeyC), ruleOK},
+		{"linux", termPaste, k(ui.Ctrl|ui.Shift, ui.KeyV), ruleOK},
+		{"linux", termCopy, k(ui.Alt, ui.KeyC), ruleOK},
+		{"linux", termPaste, k(ui.Super, ui.KeyV), ruleOK},
+		{"linux", termCopy, k(ui.Ctrl, ui.KeyInsert), ruleOK},
+		{"linux", termPaste, k(ui.Shift, ui.KeyInsert), ruleOK},
+		{"linux", termPaste, k(0, ui.KeyV), ruleMods},
+		{"linux", termPaste, k(ui.Shift, ui.KeyV), ruleMods},
+		{"linux", termPaste, k(0, ui.KeyInsert), ruleMods},
+		{"linux", termPaste, k(ui.Ctrl, ui.KeyEnter), ruleKey},
+		{"linux", termPaste, k(ui.Ctrl|ui.Shift, ui.KeyI), ruleReserved},
+		{"windows", termCopy, k(ui.Ctrl, ui.KeyC), ruleOK},
+		{"windows", termPaste, k(ui.Ctrl|ui.Shift, ui.KeyV), ruleOK},
+		{"darwin", termCopy, k(ui.Super, ui.KeyC), ruleOK},
+		{"darwin", termPaste, k(ui.Super, ui.KeyV), ruleOK},
+		{"darwin", termPaste, k(ui.Ctrl|ui.Shift, ui.KeyV), ruleOK},
+		{"darwin", termCopy, k(ui.Super, ui.KeyQ), ruleReserved},
+		{"darwin", termPaste, k(ui.Super, ui.KeyA), ruleReserved},
 	} {
 		if got := shortcutRule(tc.goos, tc.ac, tc.k); got != tc.want {
 			t.Errorf("%s %s %s: %v, want %v", tc.goos, tc.ac.id, tc.k, got, tc.want)
@@ -255,20 +280,95 @@ func TestEditorRecordedSave(t *testing.T) {
 	waitFor(t, et, "saved", func() bool { return read(file) == "two\n" && !ed.saving })
 }
 
-// TestDefaultShortcutsDistinct gives each action of the main window a
-// default shortcut of its own, one it may have.
+// TestDefaultShortcutsDistinct gives each action a default shortcut of its
+// own, one its scope allows.
 func TestDefaultShortcutsDistinct(t *testing.T) {
 	seen := map[keymap.Combo]string{}
 	for _, ac := range actions {
-		if ac.editor {
-			continue
-		}
 		if other, ok := seen[ac.def]; ok {
 			t.Errorf("%s and %s share %s", ac.id, other, ac.def)
 		}
 		seen[ac.def] = ac.id
-		if slices.Contains(reserved(runtime.GOOS, false), ac.def) {
+		if slices.Contains(reserved(runtime.GOOS, ac.scope), ac.def) {
 			t.Errorf("%s defaults to the reserved %s", ac.id, ac.def)
+		}
+		if got := shortcutRule(runtime.GOOS, ac, ac.def); got != ruleOK {
+			t.Errorf("%s default %s fails shortcutRule: %v", ac.id, ac.def, got)
+		}
+	}
+}
+
+// TestRecordTerminalClipboardShortcuts checks recording, conflicts,
+// validation and macOS Edit-command recording for terminal copy and paste.
+func TestRecordTerminalClipboardShortcuts(t *testing.T) {
+	a, _ := newTestApp(t)
+	m := locales.In("en")
+
+	// Reject a bare key without modifiers.
+	a.recording = actTermPaste
+	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyV})
+	if a.recording != actTermPaste || a.recordErr != m.ShortcutTerminalNeedsMods() {
+		t.Fatalf("bare V: recording %q, err %q", a.recording, a.recordErr)
+	}
+
+	// Reject a key already taken by another action.
+	a.recordErr = ""
+	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyK, Mods: appMods})
+	wantTaken := m.ShortcutTaken(shortcutText(runtime.GOOS, appMods, ui.KeyK), m.QuickConnect())
+	if a.recording != actTermPaste || a.recordErr != wantTaken {
+		t.Fatalf("taken key: recording %q, err %q, want %q", a.recording, a.recordErr, wantTaken)
+	}
+
+	// Record Alt+V for terminal paste; it must NOT become a main-window app shortcut.
+	a.recordErr = ""
+	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyV, Mods: ui.Alt})
+	if a.recording != "" || a.recordErr != "" || a.settings.Shortcuts[actTermPaste] != "alt+v" {
+		t.Fatalf("record Alt+V: recording %q, err %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
+	}
+	if isAppShortcut(a.settings.Shortcuts, ui.KeyV, ui.Alt) {
+		t.Fatal("terminal paste must not enter isAppShortcut")
+	}
+
+	// Record Shift+Insert for terminal paste, and Ctrl+Insert for terminal copy.
+	a.recording = actTermPaste
+	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyInsert, Mods: ui.Shift})
+	if a.recording != "" || a.settings.Shortcuts[actTermPaste] != "shift+insert" {
+		t.Fatalf("record Shift+Insert: recording %q, err %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
+	}
+	a.recording = actTermCopy
+	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyInsert, Mods: ui.Ctrl})
+	if a.recording != "" || a.settings.Shortcuts[actTermCopy] != "ctrl+insert" {
+		t.Fatalf("record Ctrl+Insert: recording %q, err %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
+	}
+
+	// Conflict between terminal copy and paste is refused.
+	a.recording = actTermPaste
+	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyInsert, Mods: ui.Ctrl})
+	if a.recording != actTermPaste || a.recordErr == "" {
+		t.Fatalf("duplicate copy/paste was accepted: recording %q, shortcuts %v", a.recording, a.settings.Shortcuts)
+	}
+
+	// Terminal clipboard actions stay out of the command palette.
+	for _, it := range a.paletteItems(m, theme.LightTokens()) {
+		if it.key == "act:"+actTermCopy || it.key == "act:"+actTermPaste {
+			t.Fatalf("command palette should not list %s", it.key)
+		}
+	}
+
+	// On macOS, Edit menu commands map back to ⌘C / ⌘V in the recorder:
+	// restoring default ⌘V for terminal paste succeeds and clears the override,
+	// while pressing ⌘C for Quick Connect reports it as reserved.
+	if runtime.GOOS == "darwin" {
+		a.recording, a.recordErr = actTermPaste, ""
+		a.recordKey(m, ui.InputEvent{Kind: ui.InputCommand, Text: "paste"})
+		if a.recording != "" || a.recordErr != "" || a.settings.Shortcuts[actTermPaste] != "" {
+			t.Fatalf("macOS paste command: recording %q, err %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
+		}
+		a.recording, a.recordErr = actQuickConnect, ""
+		a.recordKey(m, ui.InputEvent{Kind: ui.InputCommand, Text: "copy"})
+		wantReserved := m.ShortcutReserved(shortcutText("darwin", ui.Super, ui.KeyC))
+		if a.recording != actQuickConnect || a.recordErr != wantReserved {
+			t.Fatalf("macOS copy command for QuickConnect: recording %q, err %q, want %q", a.recording, a.recordErr, wantReserved)
 		}
 	}
 }

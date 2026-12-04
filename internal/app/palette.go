@@ -65,7 +65,7 @@ func (a *App) paletteItems(m locales.Messages, tok theme.Tokens) []paletteItem {
 		add(paletteItem{key: key, icon: ic, title: label(m), sub: m.PaletteCommand(), also: label(en), run: run})
 	}
 	for _, ac := range actions {
-		if ac.editor || ac.id == actCommandPalette {
+		if ac.scope != scopeMain || ac.id == actCommandPalette {
 			continue
 		}
 		id := ac.id

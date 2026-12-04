@@ -870,6 +870,8 @@ func keyCaps(goos string, mods ui.Modifiers, key ui.Key) []string {
 		out = append(out, "⌫")
 	case key == ui.KeyBackspace:
 		out = append(out, "Backspace")
+	case key == ui.KeyInsert:
+		out = append(out, "Insert")
 	}
 	return out
 }
@@ -884,8 +886,11 @@ func (a *App) shortcutsPage(c *ui.Context, m locales.Messages, tok theme.Tokens)
 			label := ac.label(m)
 			recording := a.recording == ac.id
 			note := ""
-			if recording {
+			switch {
+			case recording:
 				note = m.ShortcutRecordHint()
+			case ac.id == actTermCopy && k == (keymap.Combo{Mods: ui.Ctrl, Key: ui.KeyC}):
+				note = m.ShortcutTerminalCopyCtrlCNote()
 			}
 			custom = custom || k != ac.def
 			g.row(label, note, func() {
@@ -932,6 +937,13 @@ func (a *App) shortcutRecorder(c *ui.Context, m locales.Messages, tok theme.Toke
 		Radius(theme.RadiusSmall).Background(tok.Accent.Alpha(0.12)).Border(1, tok.Accent).Center()
 	box.Focus()
 	box.HandleInput(func(ev ui.InputEvent) bool {
+		if ev.Kind == ui.InputCommand && runtime.GOOS == "darwin" {
+			if _, ok := darwinCommandCombo(ev.Text); ok {
+				a.recordKey(m, ev)
+				return true
+			}
+			return false
+		}
 		if ev.Kind != ui.InputKeyDown {
 			return false
 		}
@@ -946,20 +958,49 @@ func (a *App) shortcutRecorder(c *ui.Context, m locales.Messages, tok theme.Toke
 	}
 }
 
-// recordKey takes a key pressed while a shortcut is recorded.
+// darwinCommandCombo maps an Edit menu command back to its macOS shortcut
+// so the shortcut recorder can capture ⌘C, ⌘V and the other Edit keys.
+func darwinCommandCombo(cmd string) (keymap.Combo, bool) {
+	switch cmd {
+	case "copy":
+		return keymap.Combo{Mods: ui.Super, Key: ui.KeyC}, true
+	case "cut":
+		return keymap.Combo{Mods: ui.Super, Key: ui.KeyX}, true
+	case "paste", "pasteAndMatchStyle":
+		return keymap.Combo{Mods: ui.Super, Key: ui.KeyV}, true
+	case "selectAll":
+		return keymap.Combo{Mods: ui.Super, Key: ui.KeyA}, true
+	case "undo":
+		return keymap.Combo{Mods: ui.Super, Key: ui.KeyZ}, true
+	case "redo":
+		return keymap.Combo{Mods: ui.Super | ui.Shift, Key: ui.KeyZ}, true
+	}
+	return keymap.Combo{}, false
+}
+
+// recordKey takes a key (or macOS Edit menu command) pressed while a
+// shortcut is recorded.
 func (a *App) recordKey(m locales.Messages, ev ui.InputEvent) {
-	key := ev.Key
-	if key == ui.KeyUnknown {
-		key = ev.PhysicalKey
+	var k keymap.Combo
+	if ev.Kind == ui.InputCommand {
+		var ok bool
+		if k, ok = darwinCommandCombo(ev.Text); !ok {
+			return
+		}
+	} else {
+		key := ev.Key
+		if key == ui.KeyUnknown {
+			key = ev.PhysicalKey
+		}
+		if key == ui.KeyUnknown {
+			return // a modifier on its own, or Caps Lock: the key comes next
+		}
+		if key == ui.KeyEscape && ev.Mods == 0 {
+			a.recording, a.recordErr = "", ""
+			return
+		}
+		k = keymap.Combo{Mods: ev.Mods, Key: key}
 	}
-	if key == ui.KeyUnknown {
-		return // a modifier on its own, or Caps Lock: the key comes next
-	}
-	if key == ui.KeyEscape && ev.Mods == 0 {
-		a.recording, a.recordErr = "", ""
-		return
-	}
-	k := keymap.Combo{Mods: ev.Mods, Key: key}
 	if p := a.shortcutProblem(m, a.recording, k); p != "" {
 		a.recordErr = p
 		return
