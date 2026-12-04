@@ -509,7 +509,8 @@ func (a *App) tornOut(c *ui.Context, p ui.Point) (x, y int, placed, out bool) {
 }
 
 // tearTab tears a tab released outside the window into a window of its
-// own. A short drag released in the gutter still selects its tab.
+// own once full drag is armed. A non-drag release inside the window keeps
+// its click if needed.
 func (a *App) tearTab(c *ui.Context, el ui.Element, s dragSession) {
 	p, ok := el.DragMissed()
 	if !ok {
@@ -517,8 +518,10 @@ func (a *App) tearTab(c *ui.Context, el ui.Element, s dragSession) {
 	}
 	x, y, placed, out := a.tornOut(c, p)
 	if !out {
-		s.press.finishClick()
-	} else if a.winState == a.main || len(a.ws.Tabs) > 1 {
+		if s.press != nil && !s.press.canDrag() {
+			s.press.clicked = true
+		}
+	} else if s.press.canTear() && (a.winState == a.main || len(a.ws.Tabs) > 1) {
 		a.post(func() { a.moveTabToNewWindow(s.Tab, x, y, placed) })
 	}
 }

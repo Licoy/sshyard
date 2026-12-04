@@ -2349,6 +2349,8 @@
   "moveToWindow": "ウィンドウに移動",
   "moveToNewTab": "新規タブに移動",
   "separateIntoTabs": "個別のタブに分ける",
+  "splitIntoCurrentTabRight": "現在のタブに統合（右側）",
+  "splitIntoCurrentTabDown": "現在のタブに統合（下側）",
   "mainWindow": "メインウィンドウ",
   "windowNumber": "ウィンドウ {n}",
   "closeWindowTitle": "このウィンドウを閉じますか？",

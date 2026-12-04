@@ -21831,6 +21831,26 @@ func (msgs Messages) SeparateIntoTabs() string {
 	return Catalog.Format(msgs.locale, "separateIntoTabs", nil)
 }
 
+// SplitIntoCurrentTabRight says "Split into Current Tab (Right)"
+// in the language the app shows.
+func SplitIntoCurrentTabRight() string { return In(i18n.Locale()).SplitIntoCurrentTabRight() }
+
+// SplitIntoCurrentTabRight says "Split into Current Tab (Right)"
+// in the language of msgs.
+func (msgs Messages) SplitIntoCurrentTabRight() string {
+	return Catalog.Format(msgs.locale, "splitIntoCurrentTabRight", nil)
+}
+
+// SplitIntoCurrentTabDown says "Split into Current Tab (Below)"
+// in the language the app shows.
+func SplitIntoCurrentTabDown() string { return In(i18n.Locale()).SplitIntoCurrentTabDown() }
+
+// SplitIntoCurrentTabDown says "Split into Current Tab (Below)"
+// in the language of msgs.
+func (msgs Messages) SplitIntoCurrentTabDown() string {
+	return Catalog.Format(msgs.locale, "splitIntoCurrentTabDown", nil)
+}
+
 // MainWindow says "Main Window"
 // in the language the app shows.
 func MainWindow() string { return In(i18n.Locale()).MainWindow() }

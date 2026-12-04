@@ -2349,6 +2349,8 @@
   "moveToWindow": "移到窗口",
   "moveToNewTab": "移到新标签页",
   "separateIntoTabs": "拆成独立标签页",
+  "splitIntoCurrentTabRight": "并入当前标签页（右侧）",
+  "splitIntoCurrentTabDown": "并入当前标签页（下方）",
   "mainWindow": "主窗口",
   "windowNumber": "窗口 {n}",
   "closeWindowTitle": "关闭此窗口？",

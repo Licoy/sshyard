@@ -3072,6 +3072,8 @@
   "moveToWindow": "Move to Window",
   "moveToNewTab": "Move to New Tab",
   "separateIntoTabs": "Separate into Tabs",
+  "splitIntoCurrentTabRight": "Split into Current Tab (Right)",
+  "splitIntoCurrentTabDown": "Split into Current Tab (Below)",
   "mainWindow": "Main Window",
   "windowNumber": "Window {n}",
   "closeWindowTitle": "Close This Window?",

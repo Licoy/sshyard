@@ -583,12 +583,15 @@ func (a *App) paneDrops(n *layout.Node, cn *conn, pane ui.Element, tok theme.Tok
 		b := pane.Bounds()
 		edge = edgeFor(x, y, b.W, b.H)
 	}
-	if s, ok := v.(dragSession); ok && (s.press.isClick() || s.ID == cn.id || !a.fits(s.ID, n, edge)) {
-		// Onto itself, where it is; or a second files or AI pane into a
-		// tab, which has one at most.
+	if s, ok := v.(dragSession); ok && (!s.press.canSplit() || s.ID == cn.id || !a.fits(s.ID, n, edge)) {
+		// Disallowed by tab gesture mode, onto itself, or a second files or
+		// AI pane into a tab, which has one at most.
 		over = false
 	}
 	if over {
+		if s, ok := v.(dragSession); ok && s.press != nil {
+			s.press.previewed = true
+		}
 		a.dropPreview = &dropTarget{pane: n.ID, edge: edge}
 		pane.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			dropPreview(p, r, edge, tok)
@@ -597,7 +600,7 @@ func (a *App) paneDrops(n *layout.Node, cn *conn, pane ui.Element, tok theme.Tok
 	if v, ok := ui.Drop[paneDrop](pane); ok {
 		switch v := v.(type) {
 		case dragSession:
-			if v.press.finishClick() {
+			if !v.press.canSplit() || (v.press != nil && !v.press.previewed) {
 				return
 			}
 			if v.ID != cn.id && a.fits(v.ID, n, edge) {

@@ -138,8 +138,8 @@ func (a *App) tabs(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		last = a.ws.Tabs[n-1]
 	}
 	s, toEnd := ui.DragOver[dragSession](area)
-	toEnd = toEnd && last != nil && a.tabTakes(s, last)
-	if s, ok := ui.Drop[dragSession](area); ok && last != nil && a.tabTakes(s, last) {
+	toEnd = toEnd && last != nil && s.press.canReorder() && a.tabTakes(s, last)
+	if s, ok := ui.Drop[dragSession](area); ok && last != nil && s.press.canReorder() && a.tabTakes(s, last) {
 		id := last.ID
 		if s.Tab == 0 {
 			a.post(func() { a.paneToTab(s.ID, id, true) })
@@ -153,18 +153,19 @@ func (a *App) tabs(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	// Read when the tabs paint, once all have been built.
 	hovered := make([]bool, len(shown))
 	fill := a.contentFill(tok.Canvas, canvasAlpha)
+	topPad := tabTopPad(c, a.win)
 	area.Children(func() {
 		if len(shown) > 0 {
 			lead := float32(tabInset)
 			if !a.sidebarHidden() {
 				lead = 0 // the first tab stands on the sidebar's separator
 			}
-			track := ui.Row(c.Key("tabs")).Shrink(1).MinWidth(0).Height(tabHeight).Padding(0, tabInset, 0, lead).Gap(tabGap).AlignItems(ui.End)
+			track := ui.Row(c.Key("tabs")).Shrink(1).MinWidth(0).Height(tabHeight+topPad).Padding(0, tabInset, 0, lead).Gap(tabGap).AlignItems(ui.End)
 			if toEnd {
 				// Where it goes: after the last tab shown.
 				foot := max(bandHeight(c)-tabHeight, 0)
 				track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X + r.W - tabInset, Y: r.Y + 6, W: 2, H: r.H - foot - 12}, tok.Accent, 1)
+					p.Fill(ui.Rect{X: r.X + r.W - tabInset, Y: r.Y + topPad + 6, W: 2, H: r.H - topPad - foot - 12}, tok.Accent, 1)
 				})
 			}
 			track.Children(func() {
@@ -268,6 +269,17 @@ func (a *App) newTabEntries(c *ui.Context, m locales.Messages) []menuEntry {
 	return entries
 }
 
+// tabTopPad extends a tab's hit area to the top of the band when there is no
+// native title bar and no app-drawn window controls (e.g. macOS fullscreen,
+// where DragWindow is inert), eliminating the 4px top dead zone without
+// altering visual alignment or windowed DragWindow regions.
+func tabTopPad(c *ui.Context, win *WindowControls) float32 {
+	if c.TitleBar().Height == 0 && win == nil {
+		return max(bandHeight(c)-tabHeight, 0)
+	}
+	return 0
+}
+
 // tab is the tab t, the i-th, the j-th of those shown, whose hover it
 // keeps in hovered[j]; activeAt is the place of the active one among them,
 // fill the content's, which the active one takes.
@@ -275,52 +287,82 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 	cn := a.conns[t.Focused().ID]
 	// Its contents center on the band's middle, with the traffic lights
 	// and the buttons, over room at its foot, which joins the content.
-	foot := max(bandHeight(c)-tabHeight, 0)
-	chip := ui.Row(c.Key("tab:"+strconv.Itoa(t.ID))).Height(tabHeight).Gap(8).Padding(0, 6, foot, 10).Width(tabWidth).Shrink(1).MinWidth(tabMinWidth).
+	bandH := bandHeight(c)
+	foot := max(bandH-tabHeight, 0)
+	topPad := tabTopPad(c, a.win)
+	chip := ui.Row(c.Key("tab:"+strconv.Itoa(t.ID))).Height(tabHeight+topPad).Gap(8).Padding(topPad, 6, foot, 10).Width(tabWidth).Shrink(1).MinWidth(tabMinWidth).
 		AlignItems(ui.Center).Radius(tabRadius, tabRadius, 0, 0).Cursor(ui.CursorPointer)
 	press := ui.Local(chip, "tabPress", func() tabPress { return tabPress{} })
+	btn, btnDown := chip.PressedButton()
+	held := btnDown && btn == 0
+	dragging := chip.Dragging()
+	press.sync(held, dragging)
+	if held {
+		if wait, _ := press.arm(c.Now()); wait > 0 {
+			c.After(wait)
+		}
+	}
+	if dragging {
+		// Reset before paneDrops runs later in this frame so previewed
+		// reflects whether a pane actually showed a preview before release.
+		press.previewed = false
+	}
 	if cn != nil {
 		s := dragSession{ID: cn.id, Tab: t.ID, press: press}
-		chip.Drag(s)
+		if (held && press.canDrag()) || dragging {
+			chip.Drag(s)
+		}
 		a.tearTab(c, chip, s)
 	}
-	over := a.tabDrops(c, chip, t, tok, foot)
+	armed := press.mode == tabDragFull && (held || dragging)
+	if armed {
+		chip.Cursor(ui.CursorGrabbing)
+	}
+	over := a.tabDrops(c, chip, t, tok, topPad, foot)
 	hovered[j] = chip.Hovered() && !over
 	lit := tok.Hover
 	if chip.Pressed() {
 		lit = tok.Press
 	}
-	if on {
+	if on && topPad == 0 {
 		chip.Background(fill)
 	}
 	tint, tinted := tok.TintNamed(t.Color)
 	chip.Draw(func(p *ui.Painter, r ui.Rect) {
-		box := ui.Rect{X: r.X, Y: r.Y + 3, W: r.W, H: r.H - foot - 6}
+		vis := ui.Rect{X: r.X, Y: r.Y + topPad, W: r.W, H: r.H - topPad}
+		box := ui.Rect{X: vis.X, Y: vis.Y + 3, W: vis.W, H: vis.H - foot - 6}
 		switch {
 		case on:
-			tabEdge(p, r, fill, tok.Line, j == 0 && !a.sidebarHidden())
-			tabTintBar(p, r, r.Y+2, tint, tinted)
-			return
+			if topPad > 0 {
+				tabFill(p, vis, fill)
+			}
+			tabEdge(p, vis, fill, tok.Line, j == 0 && !a.sidebarHidden())
+			tabTintBar(p, vis, vis.Y+2, tint, tinted)
 		case hovered[j]:
 			// Lit as a capsule round its contents, not joining the content.
 			p.Fill(box, lit, tabRadius)
-			tabTintBar(p, r, box.Y, tint, tinted)
-			return
-		}
-		if tinted {
-			// A tab of the user's color, faintly washed in it.
-			wash := float32(0.08)
-			if tok.Dark {
-				wash = 0.14
+			tabTintBar(p, vis, box.Y, tint, tinted)
+		default:
+			if tinted {
+				// A tab of the user's color, faintly washed in it.
+				wash := float32(0.08)
+				if tok.Dark {
+					wash = 0.14
+				}
+				p.Fill(box, tint.Alpha(wash), tabRadius)
+				tabTintBar(p, vis, box.Y, tint, tinted)
 			}
-			p.Fill(box, tint.Alpha(wash), tabRadius)
-			tabTintBar(p, r, box.Y, tint, tinted)
+			if next := j + 1; next < len(hovered) && next != activeAt && !hovered[j] && !hovered[next] {
+				x, mid := vis.X+vis.W+tabGap/2, vis.Y+(vis.H-foot)/2
+				p.Line(x, mid-7, x, mid+7, 1, tok.Line)
+			}
 		}
-		if next := j + 1; next < len(hovered) && next != activeAt && !hovered[j] && !hovered[next] {
-			x, mid := r.X+r.W+tabGap/2, r.Y+(r.H-foot)/2
-			p.Line(x, mid-7, x, mid+7, 1, tok.Line)
+		if armed {
+			p.Fill(box, tok.Accent.Alpha(0.14), tabRadius)
+			p.Stroke(box, tok.Accent, tabRadius, 1)
 		}
 	})
+	closed := false
 	chip.Children(func() {
 		switch {
 		case cn != nil && isTool(cn.kind):
@@ -349,23 +391,25 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 		}
 		if x.Clicked() {
 			a.closeTab(t)
+			closed = true
 		}
 	})
 	b := chip.Bounds()
 	middle := a.middleClose(t, b)
 	a.contextMenuOr(chip, func() []menuEntry { return a.tabEntries(m, i) }, func(ev ui.InputEvent) bool {
-		if ev.Button == 0 {
-			press.input(ev, b)
-		}
-		return middle(ev)
+		return press.input(ev, b, bandH) || middle(ev)
 	})
-	if chip.Clicked() || press.clicked {
+	clicked := chip.Clicked()
+	if press.clicked {
 		press.clicked = false
+		clicked = true
+	}
+	if clicked && !closed {
 		a.ws.Active = i
 		a.page = pageWorkspace
 		a.focusReq = t.Focused().ID
 	}
-	if hovered[j] && !chip.Pressed() && !chip.Dragging() {
+	if hovered[j] && !held && !dragging {
 		a.tabTip(c, m, tok, chip, t)
 	}
 }
@@ -375,31 +419,46 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 // or its second, or a pane's header, whose pane goes there in a tab of its
 // own; while one is dragged over, an accent line shows where. It reports
 // whether one is.
-func (a *App) tabDrops(c *ui.Context, chip ui.Element, t *layout.Tab, tok theme.Tokens, foot float32) bool {
+func (a *App) tabDrops(c *ui.Context, chip ui.Element, t *layout.Tab, tok theme.Tokens, topPad, foot float32) bool {
 	x, _, _ := chip.PointerPosition()
 	after := x >= chip.Bounds().W/2
 	s, over := ui.DragOver[dragSession](chip)
-	over = over && a.tabTakes(s, t)
+	over = over && s.press.canReorder() && a.tabTakes(s, t)
 	if over {
 		chip.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if after {
 				r.X += r.W - 2
 			}
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + 6, W: 2, H: r.H - foot - 12}, tok.Accent, 1)
+			p.Fill(ui.Rect{X: r.X, Y: r.Y + topPad + 6, W: 2, H: r.H - topPad - foot - 12}, tok.Accent, 1)
 		})
 	}
-	if s, ok := ui.Drop[dragSession](chip); ok && s.Tab == t.ID {
-		s.press.finishClick()
-	} else if ok && a.tabTakes(s, t) {
-		if s.Tab == 0 {
-			// After the frame, which is walking the tabs.
-			a.post(func() { a.paneToTab(s.ID, t.ID, after) })
-		} else if a.ws.MoveTab(s.Tab, t.ID, after) {
-			a.saveLayout()
-			c.Invalidate()
+	if s, ok := ui.Drop[dragSession](chip); ok {
+		if s.Tab == t.ID {
+			if s.press != nil && !s.press.canDrag() {
+				s.press.clicked = true
+			}
+		} else if s.press.canReorder() && a.tabTakes(s, t) {
+			if s.Tab == 0 {
+				// After the frame, which is walking the tabs.
+				a.post(func() { a.paneToTab(s.ID, t.ID, after) })
+			} else if a.ws.MoveTab(s.Tab, t.ID, after) {
+				a.saveLayout()
+				c.Invalidate()
+			}
 		}
 	}
 	return over
+}
+
+// tabFill fills the rounded-top body of an active tab inside r when the chip
+// hit box extends above its visual top edge (topPad > 0).
+func tabFill(p *ui.Painter, r ui.Rect, fill ui.Color) {
+	const R = tabRadius
+	l, rt, top, b := r.X, r.X+r.W, r.Y, r.Y+r.H
+	var body ui.Path
+	body.MoveTo(l, b).LineTo(l, top+R).QuadTo(l, top, l+R, top).
+		LineTo(rt-R, top).QuadTo(rt, top, rt, top+R).LineTo(rt, b).Close()
+	p.FillPath(&body, fill)
 }
 
 // tabTakes reports whether the chip of tab t takes drag s: another tab,
@@ -651,7 +710,10 @@ func (a *App) tabEntries(m locales.Messages, i int) []menuEntry {
 		return func() { a.closeTabs(close) }
 	}
 	t := a.ws.Tabs[i]
+	cur := a.winState
 	_, saved := a.store.Get(host)
+	_, _, canSplitRight := a.splitTabTarget(t, layout.Right)
+	_, _, canSplitDown := a.splitTabTarget(t, layout.Bottom)
 	return append(append([]menuEntry{
 		{Icon: icons.Rename, Label: m.RenameTabEllipsis(), Do: func() { a.openTabRename(t) }},
 		{Icon: icons.Appearance, Label: m.TabColor(), Sub: a.tabColorEntries(m, t)},
@@ -660,6 +722,12 @@ func (a *App) tabEntries(m locales.Messages, i int) []menuEntry {
 		{Icon: icons.Copy, Label: m.CopyHostIP(), Disabled: a.tabAddress(t) == "", Do: func() { a.copyTabAddress(t) }},
 		{Icon: icons.Locate, Label: m.RevealHostInSidebar(), Disabled: !saved || a.winState != a.main, Do: func() { a.locateHost(host) }},
 		menuSep,
+		{Icon: icons.SplitRight, Label: m.SplitIntoCurrentTabRight(), Disabled: !canSplitRight, Do: func() {
+			a.post(func() { a.splitTabIntoCurrent(cur, t.ID, layout.Right) })
+		}},
+		{Icon: icons.SplitDown, Label: m.SplitIntoCurrentTabDown(), Disabled: !canSplitDown, Do: func() {
+			a.post(func() { a.splitTabIntoCurrent(cur, t.ID, layout.Bottom) })
+		}},
 	}, a.windowEntries(m, t.ID, 0)...), []menuEntry{
 		menuSep,
 		{Icon: icons.Close, Label: m.CloseTab(), Do: closing(func(j int, _ *layout.Tab) bool { return j == i })},
@@ -672,6 +740,46 @@ func (a *App) tabEntries(m locales.Messages, i int) []menuEntry {
 		menuSep,
 		{Icon: icons.Clear, Label: m.CloseAllTabs(), Danger: true, Do: closing(func(int, *layout.Tab) bool { return true })},
 	}...)
+}
+
+// splitTabTarget reports whether single-pane tab t can merge into the active
+// tab of the current window on edge, returning its item ID and target node.
+func (a *App) splitTabTarget(t *layout.Tab, edge layout.Edge) (int, *layout.Node, bool) {
+	if a.page != pageWorkspace || t == nil {
+		return 0, nil, false
+	}
+	active := a.ws.ActiveTab()
+	if active == nil || active == t || len(t.Panes()) != 1 {
+		return 0, nil, false
+	}
+	src := t.Focused().ID
+	dst := active.Pane(active.Focus)
+	if src == 0 || dst == nil || !a.fits(src, dst, edge) {
+		return 0, nil, false
+	}
+	return src, dst, true
+}
+
+// splitTabIntoCurrent merges single-pane tab tabID into window w's active tab
+// on edge and focuses the moved pane.
+func (a *App) splitTabIntoCurrent(w *winState, tabID int, edge layout.Edge) bool {
+	if !slices.Contains(a.wins, w) {
+		return false
+	}
+	defer a.enter(w)()
+	idx := slices.IndexFunc(a.ws.Tabs, func(t *layout.Tab) bool { return t.ID == tabID })
+	if idx < 0 {
+		return false
+	}
+	src, dst, ok := a.splitTabTarget(a.ws.Tabs[idx], edge)
+	if !ok || !a.ws.Move(src, dst.ID, edge) {
+		return false
+	}
+	a.focusReq = src
+	a.page = pageWorkspace
+	a.saveLayout()
+	a.invalidate()
+	return true
 }
 
 // tabColorEntries are the entries of tab t's color submenu: none, then
