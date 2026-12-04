@@ -259,6 +259,11 @@ type Settings struct {
 	MCPEnabled bool `json:"mcpEnabled,omitempty"`
 	// MCPPort is the endpoint's port, 1024 to 65535.
 	MCPPort int `json:"mcpPort,omitempty"`
+	// MCPAllowlist limits MCP and open API access to MCPAllowedHosts.
+	// Off by default, exposing all saved hosts.
+	MCPAllowlist bool `json:"mcpAllowlist,omitempty"`
+	// MCPAllowedHosts are the host IDs exposed when MCPAllowlist is on.
+	MCPAllowedHosts []string `json:"mcpAllowedHosts,omitempty"`
 	// LocalKeys lets a host that asks for its password first try the SSH
 	// agent's keys and the key files of this computer. On by default.
 	LocalKeys bool `json:"localKeys"`
@@ -1084,6 +1089,7 @@ func (s *Settings) normalizeAI(d Settings) {
 	if s.MCPPort < 1024 || s.MCPPort > 65535 {
 		s.MCPPort = d.MCPPort
 	}
+	s.MCPAllowedHosts = cleanList(s.MCPAllowedHosts)
 }
 
 func (p *AIProvider) normalize() {

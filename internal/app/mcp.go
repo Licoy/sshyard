@@ -20,13 +20,14 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/mcp"
 	"github.com/Licoy/sshyard/internal/session"
+	"github.com/Licoy/sshyard/internal/settings"
 	"golang.org/x/crypto/ssh"
 )
 
 // mcpState is the agents' server (open API, MCP and skill) and the SSH
 // connections agents opened through it. srv, err, token and skill belong
-// to the UI thread; the sessions, which the tools change on the server's
-// goroutines, are under mu.
+// to the UI thread; the host allowlist policy, active dials and sessions,
+// which the tools read or change on the server's goroutines, are under mu.
 type mcpState struct {
 	srv   *mcp.Server
 	err   error
@@ -36,13 +37,23 @@ type mcpState struct {
 	skillErr error
 
 	mu         sync.Mutex
+	allowlist  bool
+	allowed    map[string]struct{}
 	sessions   []*mcpSession
+	dials      []*mcpDial
 	next       int
 	pending    int
 	generation uint64
 	life       context.Context
 	cancel     context.CancelFunc
 	work       sync.WaitGroup
+}
+
+// mcpDial tracks an in-flight connect attempt so policy revocation or host
+// deletion can cancel it immediately without disturbing allowed hosts.
+type mcpDial struct {
+	hostID string
+	cancel context.CancelFunc
 }
 
 // mcpSession is one connection an agent opened with connect. It holds a
@@ -136,6 +147,119 @@ func (a *App) stopMCP() {
 
 // waitMCP is the final app-close barrier, after stopMCP has cancelled work.
 func (a *App) waitMCP() { a.mcp.work.Wait() }
+
+// syncMCPHosts publishes the host allowlist from s for MCP tool goroutines,
+// evicting active sessions and cancelling in-flight dials for any host no
+// longer allowed without restarting the listener or interrupting allowed hosts.
+func (a *App) syncMCPHosts(s settings.Settings) {
+	var allowed map[string]struct{}
+	if len(s.MCPAllowedHosts) > 0 {
+		allowed = make(map[string]struct{}, len(s.MCPAllowedHosts))
+		for _, id := range s.MCPAllowedHosts {
+			allowed[id] = struct{}{}
+		}
+	}
+	var dropped []*mcpSession
+	a.mcp.mu.Lock()
+	a.mcp.allowlist = s.MCPAllowlist
+	a.mcp.allowed = allowed
+	if a.mcp.allowlist {
+		if len(a.mcp.sessions) > 0 {
+			kept := a.mcp.sessions[:0]
+			for _, sess := range a.mcp.sessions {
+				if _, ok := allowed[sess.host.ID]; ok {
+					kept = append(kept, sess)
+				} else {
+					dropped = append(dropped, sess)
+				}
+			}
+			clear(a.mcp.sessions[len(kept):])
+			a.mcp.sessions = kept
+		}
+		for _, d := range a.mcp.dials {
+			if _, ok := allowed[d.hostID]; !ok {
+				d.cancel()
+			}
+		}
+	}
+	a.mcp.mu.Unlock()
+	if len(dropped) > 0 {
+		for _, sess := range dropped {
+			sess.close(a.mcp.work.Done)
+		}
+		a.invalidate()
+	}
+}
+
+func (a *App) mcpHostAllowedLocked(id string) bool {
+	if !a.mcp.allowlist {
+		return true
+	}
+	_, ok := a.mcp.allowed[id]
+	return ok
+}
+
+func (a *App) mcpHostAllowed(id string) bool {
+	a.mcp.mu.Lock()
+	defer a.mcp.mu.Unlock()
+	return a.mcpHostAllowedLocked(id)
+}
+
+// mcpPolicy returns a snapshot of the active allowlist mode and allowed set.
+// The returned map is immutable once installed by syncMCPHosts.
+func (a *App) mcpPolicy() (bool, map[string]struct{}) {
+	a.mcp.mu.Lock()
+	defer a.mcp.mu.Unlock()
+	return a.mcp.allowlist, a.mcp.allowed
+}
+
+// dropMCPHost closes any active MCP sessions and cancels in-flight dials for
+// deleted host IDs, and prunes them from MCPAllowedHosts (best-effort save).
+func (a *App) dropMCPHost(ids ...string) {
+	if len(ids) == 0 {
+		return
+	}
+	var dropped []*mcpSession
+	a.mcp.mu.Lock()
+	if len(a.mcp.sessions) > 0 {
+		kept := a.mcp.sessions[:0]
+		for _, sess := range a.mcp.sessions {
+			if slices.Contains(ids, sess.host.ID) {
+				dropped = append(dropped, sess)
+			} else {
+				kept = append(kept, sess)
+			}
+		}
+		clear(a.mcp.sessions[len(kept):])
+		a.mcp.sessions = kept
+	}
+	for _, d := range a.mcp.dials {
+		if slices.Contains(ids, d.hostID) {
+			d.cancel()
+		}
+	}
+	a.mcp.mu.Unlock()
+	if len(dropped) > 0 {
+		for _, sess := range dropped {
+			sess.close(a.mcp.work.Done)
+		}
+		a.invalidate()
+	}
+	pruned := slices.DeleteFunc(slices.Clone(a.settings.MCPAllowedHosts), func(id string) bool {
+		return slices.Contains(ids, id)
+	})
+	if len(pruned) != len(a.settings.MCPAllowedHosts) {
+		if len(pruned) == 0 {
+			pruned = nil
+		}
+		next := a.settings
+		next.MCPAllowedHosts = pruned
+		if err := a.ApplySettings(next); err != nil {
+			a.settings.MCPAllowedHosts = pruned
+			a.syncMCPHosts(a.settings)
+		}
+	}
+}
 
 // mcpToken is the endpoint's bearer token, made the first time.
 func (a *App) mcpToken() (string, error) {
@@ -368,12 +492,21 @@ func (a *App) mcpGroups() string {
 		Name  string `json:"name"`
 		Hosts int    `json:"hosts"`
 	}
+	allowlist, allowed := a.mcpPolicy()
 	count := map[string]int{}
 	for _, h := range a.store.List() {
+		if allowlist {
+			if _, ok := allowed[h.ID]; !ok {
+				continue
+			}
+		}
 		count[h.Group]++
 	}
 	groups := []group{}
 	for _, g := range a.store.Groups() {
+		if allowlist && count[g] == 0 {
+			continue
+		}
 		groups = append(groups, group{g, count[g]})
 	}
 	return toJSON(map[string]any{"groups": groups, "ungrouped_hosts": count[""]})
@@ -386,8 +519,14 @@ func (a *App) mcpHosts(_ context.Context, raw json.RawMessage) (string, error) {
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return "", err
 	}
+	allowlist, allowed := a.mcpPolicy()
 	hosts := []mcpHostInfo{}
 	for _, h := range a.store.List() {
+		if allowlist {
+			if _, ok := allowed[h.ID]; !ok {
+				continue
+			}
+		}
 		if args.Group == nil || h.Group == *args.Group {
 			hosts = append(hosts, mcpHostOf(h))
 		}
@@ -482,6 +621,9 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return "", err
 	}
+	if !a.mcpHostAllowed(args.HostID) {
+		return "", fmt.Errorf("no host %q; see list_hosts", args.HostID)
+	}
 	h, ok := a.store.Get(args.HostID)
 	if !ok {
 		return "", fmt.Errorf("no host %q; see list_hosts", args.HostID)
@@ -493,6 +635,10 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 		return "", err
 	}
 	a.mcp.mu.Lock()
+	if !a.mcpHostAllowedLocked(h.ID) {
+		a.mcp.mu.Unlock()
+		return "", fmt.Errorf("no host %q; see list_hosts", args.HostID)
+	}
 	if err := ctx.Err(); err != nil {
 		a.mcp.mu.Unlock()
 		return "", err
@@ -509,16 +655,21 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(a.mcp.life, cancel)
+	dial := &mcpDial{hostID: h.ID, cancel: cancel}
+	a.mcp.dials = append(a.mcp.dials, dial)
 	a.mcp.mu.Unlock()
 	defer cancel()
 	defer stop()
 	reserved := true
 	defer func() {
-		if reserved {
-			a.mcp.mu.Lock()
-			a.mcp.pending--
-			a.mcp.mu.Unlock()
+		a.mcp.mu.Lock()
+		if i := slices.Index(a.mcp.dials, dial); i >= 0 {
+			a.mcp.dials = slices.Delete(a.mcp.dials, i, i+1)
 		}
+		if reserved {
+			a.mcp.pending--
+		}
+		a.mcp.mu.Unlock()
 		a.mcp.work.Done()
 	}()
 	cfg := a.hostConfig(h, nil, func(context.Context) (session.Credentials, error) { return a.mcpCredentials(h) })
@@ -534,9 +685,17 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 	}
 	client, release, err := a.pool.Acquire(ctx, a.poolKey(h), cfg)
 	if err != nil {
+		if !a.mcpHostAllowed(h.ID) {
+			return "", fmt.Errorf("no host %q; see list_hosts", args.HostID)
+		}
 		return "", mcpDialErr(err)
 	}
 	a.mcp.mu.Lock()
+	if !a.mcpHostAllowedLocked(h.ID) {
+		a.mcp.mu.Unlock()
+		release()
+		return "", fmt.Errorf("no host %q; see list_hosts", args.HostID)
+	}
 	if ctx.Err() != nil || generation != a.mcp.generation {
 		a.mcp.mu.Unlock()
 		release()
@@ -593,7 +752,7 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 			break
 		}
 	}
-	if s == nil {
+	if s == nil || !a.mcpHostAllowedLocked(s.host.ID) {
 		a.mcp.mu.Unlock()
 		return "", fmt.Errorf("no session %q; call connect first", args.SessionID)
 	}

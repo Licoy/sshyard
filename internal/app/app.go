@@ -642,10 +642,13 @@ type App struct {
 	// mcp is the agents' server on this computer (open API, MCP and
 	// skill); mcpAsk the
 	// risk notice shown before it is turned on, mcpPort the port as edited
-	mcp     mcpState
-	mcpAsk  *mcpAsk
-	mcpHold focusHold
-	mcpPort float64
+	mcp              mcpState
+	mcpAsk           *mcpAsk
+	mcpHold          focusHold
+	mcpPort          float64
+	mcpTreeQuery     string
+	mcpTreeCollapsed map[string]bool
+	mcpTreeView      hostsView
 	// closing is set while Close saves the layout, so each pane does not.
 	closing bool
 	// restoring is set while a saved layout is opened, so it is not saved
@@ -820,6 +823,7 @@ func (a *App) syncChoices() {
 	a.preShell.Store(&sh)
 	a.awake.SetEnabled(a.settings.KeepAwake)
 	a.lkMCP.Store(a.settings.LocalKeys && a.settings.LocalKeysMCP)
+	a.syncMCPHosts(a.settings)
 	a.langChoice = a.settings.Language
 	a.fontChoice = float64(a.settings.TerminalFontSize)
 	a.lineChoice = float64(a.settings.TerminalLineHeight)
@@ -873,6 +877,7 @@ func (a *App) ApplySettings(s settings.Settings) error {
 		}
 	}
 	a.settings = s
+	a.syncMCPHosts(s)
 	a.xferOn.Store(s.TerminalTransfers)
 	if old.Background != s.Background {
 		a.background.preview = nil

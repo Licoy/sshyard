@@ -469,6 +469,7 @@ func (a *App) DeleteHost(id string) error {
 	delete(a.typed, "ask/"+id)
 	a.mu.Unlock()
 	a.lk.ForgetHost(id)
+	a.dropMCPHost(id)
 	if a.selectedHost() == "" {
 		a.selected = ""
 	}

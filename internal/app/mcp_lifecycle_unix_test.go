@@ -269,3 +269,74 @@ func TestMCPFailedConnectReleasesReservation(t *testing.T) {
 	a.stopMCP()
 	a.waitMCP()
 }
+
+func TestMCPAllowlistRevokesPendingConnect(t *testing.T) {
+	a, _, srv, good := bashHost(t)
+	slow := addHost(t, a, srv, "slow", "secret")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err == nil {
+			accepted <- conn
+		}
+	}()
+	slow.Port = ln.Addr().(*net.TCPAddr).Port
+	if _, err := a.store.Update(slow); err != nil {
+		t.Fatal(err)
+	}
+
+	s := a.Settings()
+	s.MCPAllowlist = true
+	s.MCPAllowedHosts = []string{good.ID, slow.ID}
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	goodSess := connectMCPTest(t, a, good)
+	defer func() { a.stopMCP(); a.waitMCP() }()
+
+	raw, _ := json.Marshal(map[string]string{"host_id": slow.ID})
+	done := make(chan error, 1)
+	go func() { _, err := a.mcpConnect(context.Background(), raw); done <- err }()
+	select {
+	case conn := <-accepted:
+		defer conn.Close()
+	case <-time.After(5 * time.Second):
+		t.Fatal("pending dial never started")
+	}
+
+	// Revoke slow while its dial is in flight, keeping good allowed.
+	s = a.Settings()
+	s.MCPAllowedHosts = []string{good.ID}
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		want := fmt.Sprintf("no host %q; see list_hosts", slow.ID)
+		if err == nil || err.Error() != want {
+			t.Fatalf("revoked pending connect err = %v, want %q", err, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("pending connect was not cancelled on allowlist revocation")
+	}
+
+	a.mcp.mu.Lock()
+	pending, dials := a.mcp.pending, len(a.mcp.dials)
+	a.mcp.mu.Unlock()
+	if pending != 0 || dials != 0 {
+		t.Fatalf("leaked pending=%d dials=%d", pending, dials)
+	}
+	if ss := a.mcpSessionList(); len(ss) != 1 || ss[0].id != goodSess {
+		t.Fatalf("sessions after pending revoke: %+v", ss)
+	}
+	runRaw, _ := json.Marshal(map[string]string{"session_id": goodSess, "command": "echo ok"})
+	out, err := a.mcpRun(context.Background(), runRaw, audit.New(a.p.DataDir))
+	if err != nil || !strings.Contains(out, "ok") {
+		t.Fatalf("allowed session broken after pending revoke: %q %v", out, err)
+	}
+}

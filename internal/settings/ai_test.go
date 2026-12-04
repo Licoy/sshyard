@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -294,5 +295,69 @@ func TestMaxToolCallsSetting(t *testing.T) {
 	}
 	if back.AIMaxToolCalls == nil || back.MaxToolCalls() != 0 {
 		t.Fatalf("reloaded %v", back.AIMaxToolCalls)
+	}
+}
+
+func TestMCPAllowlistSettings(t *testing.T) {
+	d := Default()
+	if d.MCPAllowlist || len(d.MCPAllowedHosts) != 0 {
+		t.Fatalf("defaults: allowlist=%v hosts=%v", d.MCPAllowlist, d.MCPAllowedHosts)
+	}
+
+	// Legacy files without allowlist fields default to open to all hosts.
+	p := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(p, []byte(`{"mcpEnabled":true,"mcpPort":47320}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := Load(p)
+	if err != nil || legacy.MCPAllowlist || legacy.MCPAllowedHosts != nil {
+		t.Fatalf("legacy load: allowlist=%v hosts=%v err=%v", legacy.MCPAllowlist, legacy.MCPAllowedHosts, err)
+	}
+
+	// Normalization trims, drops blanks/duplicates, and isolates the backing slice.
+	raw := []string{" h1 ", "", "   ", "h2", "h1", "\th3\n"}
+	s := Default()
+	s.MCPAllowlist = true
+	s.MCPAllowedHosts = raw
+	s.Normalize()
+	if !s.MCPAllowlist || !slices.Equal(s.MCPAllowedHosts, []string{"h1", "h2", "h3"}) {
+		t.Fatalf("normalized: allowlist=%v hosts=%v", s.MCPAllowlist, s.MCPAllowedHosts)
+	}
+	if raw[0] != " h1 " {
+		t.Fatalf("normalized mutated original slice: %q", raw[0])
+	}
+
+	// Round-trip with selected hosts.
+	if err := Save(p, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil || !got.MCPAllowlist || !slices.Equal(got.MCPAllowedHosts, []string{"h1", "h2", "h3"}) {
+		t.Fatalf("round-trip: allowlist=%v hosts=%v err=%v", got.MCPAllowlist, got.MCPAllowedHosts, err)
+	}
+
+	// Round-trip with allowlist enabled and empty host list (deny-all).
+	s.MCPAllowedHosts = []string{" ", ""}
+	s.Normalize()
+	if !s.MCPAllowlist || s.MCPAllowedHosts != nil {
+		t.Fatalf("empty allowlist normalized: allowlist=%v hosts=%v", s.MCPAllowlist, s.MCPAllowedHosts)
+	}
+	if err := Save(p, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Load(p)
+	if err != nil || !got.MCPAllowlist || got.MCPAllowedHosts != nil {
+		t.Fatalf("empty allowlist round-trip: allowlist=%v hosts=%v err=%v", got.MCPAllowlist, got.MCPAllowedHosts, err)
+	}
+
+	// Turning allowlist off preserves the saved host selection.
+	s.MCPAllowlist = false
+	s.MCPAllowedHosts = []string{"h1"}
+	if err := Save(p, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Load(p)
+	if err != nil || got.MCPAllowlist || !slices.Equal(got.MCPAllowedHosts, []string{"h1"}) {
+		t.Fatalf("off with selection: allowlist=%v hosts=%v err=%v", got.MCPAllowlist, got.MCPAllowedHosts, err)
 	}
 }

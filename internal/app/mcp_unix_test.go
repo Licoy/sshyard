@@ -4,13 +4,20 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Licoy/sshyard/internal/ai/audit"
+	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/sshtest"
 )
 
@@ -213,5 +220,216 @@ func TestMCPConnectAndRun(t *testing.T) {
 	}
 	if _, err := http.Get(c.url); err == nil {
 		t.Fatal("still listening")
+	}
+}
+
+func TestMCPAllowlistEndToEnd(t *testing.T) {
+	a, _, srv, allowedHost := bashHost(t)
+	allowedHost.Group = "Work/Staging"
+	if _, err := a.Store().Update(allowedHost); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Store().AddGroup("HiddenEmpty"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Disallowed host with a live UI pooled connection to prove MCP cannot reuse it.
+	secretHost := addHost(t, a, srv, "secret-box", "secret")
+	secretHost.Group = "Work/Secret"
+	secretHost, err := a.Store().Update(secretHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, releaseSecretPool, err := a.pool.Acquire(context.Background(), a.poolKey(secretHost), a.hostConfig(secretHost, nil, func(context.Context) (session.Credentials, error) {
+		return a.mcpCredentials(secretHost)
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseSecretPool()
+
+	// Jump chain: non-whitelisted bastion -> whitelisted target host.
+	bastionSrv, err := sshtest.Start("127.0.0.1:0", "demo", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(bastionSrv.Close)
+	bastionSrv.DirectTCPIP = true
+	bastionSrv.Exec = bashExec
+	bastion := addHost(t, a, bastionSrv, "bastion", "secret")
+	bastion.Group = "Infra/Bastions"
+	bastion, err = a.Store().Update(bastion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.known.Add(bastion.Addr(), bastionSrv.HostKey.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+
+	targetSrv, err := sshtest.Start("127.0.0.1:0", "demo", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(targetSrv.Close)
+	targetSrv.Exec = bashExec
+	behindBastion := addHost(t, a, targetSrv, "behind-bastion", "secret")
+	behindBastion.Group = "Work/Staging"
+	behindBastion.JumpChain = []string{bastion.ID}
+	behindBastion, err = a.Store().Update(behindBastion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.known.Add(behindBastion.Addr(), targetSrv.HostKey.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+
+	s := a.Settings()
+	s.MCPPort = freePort(t)
+	s.MCPAllowlist = true
+	s.MCPAllowedHosts = []string{allowedHost.ID, behindBastion.ID}
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.setMCP(true); err != nil || a.mcp.srv == nil {
+		t.Fatalf("start: %v %v", err, a.mcp.err)
+	}
+	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
+
+	c := &mcpClient{t: t, url: a.mcp.srv.URL(), token: a.mcp.token}
+	api := func(path, body string) (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, a.mcp.srv.Base()+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+
+	// Verify list_groups and list_hosts over both /mcp and /api/v1.
+	text, failed := c.call("list_groups", nil)
+	if failed || !strings.Contains(text, `"Work/Staging"`) || strings.Contains(text, "Work/Secret") || strings.Contains(text, "HiddenEmpty") || strings.Contains(text, "Infra") {
+		t.Fatalf("mcp list_groups = %v %s", failed, text)
+	}
+	if code, out := api("/api/v1/list_groups", `{}`); code != http.StatusOK {
+		t.Fatalf("api list_groups = %d %v", code, out)
+	} else if b, _ := json.Marshal(out); strings.Contains(string(b), "Work/Secret") || strings.Contains(string(b), "HiddenEmpty") || strings.Contains(string(b), "Infra") {
+		t.Fatalf("api list_groups leaked hidden group: %s", b)
+	}
+
+	text, failed = c.call("list_hosts", nil)
+	var listed struct{ Hosts []mcpHostInfo }
+	if failed || json.Unmarshal([]byte(text), &listed) != nil || len(listed.Hosts) != 2 {
+		t.Fatalf("mcp list_hosts = %v %s", failed, text)
+	}
+	if code, out := api("/api/v1/list_hosts", `{}`); code != http.StatusOK || len(out["result"].(map[string]any)["hosts"].([]any)) != 2 {
+		t.Fatalf("api list_hosts = %d %v", code, out)
+	}
+
+	// Disallowed hosts (including pooled secretHost and non-whitelisted bastion) are rejected with anti-oracle error on both /mcp and /api/v1.
+	for _, id := range []string{secretHost.ID, bastion.ID, "missing-id"} {
+		want := fmt.Sprintf("no host %q; see list_hosts", id)
+		if text, failed := c.call("connect", map[string]any{"host_id": id}); !failed || text != want {
+			t.Fatalf("mcp connect(%q) = %v %q, want %q", id, failed, text, want)
+		}
+		if code, out := api("/api/v1/connect", fmt.Sprintf(`{"host_id":%q}`, id)); code != http.StatusBadRequest || out["error"] != want {
+			t.Fatalf("api connect(%q) = %d %v, want %q", id, code, out, want)
+		}
+	}
+
+	// Connect to allowedHost and behindBastion (ProxyJump through non-whitelisted bastion works).
+	connect := func(hostID string) string {
+		t.Helper()
+		text, failed := c.call("connect", map[string]any{"host_id": hostID})
+		var sess struct {
+			SessionID string `json:"session_id"`
+		}
+		if failed || json.Unmarshal([]byte(text), &sess) != nil || sess.SessionID == "" {
+			t.Fatalf("connect(%q) = %v %s", hostID, failed, text)
+		}
+		return sess.SessionID
+	}
+	sAllowed := connect(allowedHost.ID)
+	sJump := connect(behindBastion.ID)
+
+	if text, failed := c.call("run_command", map[string]any{"session_id": sJump, "command": "echo via-jump"}); failed || !strings.Contains(text, "via-jump") {
+		t.Fatalf("jump run_command = %v %s", failed, text)
+	}
+	if code, out := api("/api/v1/run_command", fmt.Sprintf(`{"session_id":%q,"command":"echo via-api-jump"}`, sJump)); code != http.StatusOK || !strings.Contains(out["result"].(map[string]any)["output"].(string), "via-api-jump") {
+		t.Fatalf("api jump run_command = %d %v", code, out)
+	}
+
+	// Live allowlist update: revoking behindBastion evicts sJump and cancels its in-flight command
+	// without restarting the listener or interrupting sAllowed.
+	srvBefore := a.mcp.srv
+	dir := t.TempDir()
+	started := filepath.Join(dir, "started")
+	escaped := filepath.Join(dir, "escaped")
+	runDone := make(chan struct {
+		text   string
+		failed bool
+	}, 1)
+	go func() {
+		text, failed := c.call("run_command", map[string]any{
+			"session_id": sJump,
+			"command":    fmt.Sprintf("touch %q; sleep 1; touch %q", started, escaped),
+		})
+		runDone <- struct {
+			text   string
+			failed bool
+		}{text, failed}
+	}()
+	waitMCPFile(t, started)
+
+	s = a.Settings()
+	s.MCPAllowedHosts = []string{allowedHost.ID}
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if a.mcp.srv != srvBefore {
+		t.Fatal("allowlist update restarted MCP listener")
+	}
+	select {
+	case res := <-runDone:
+		if !res.failed {
+			t.Fatalf("revoked command unexpectedly succeeded: %s", res.text)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("revoked command was not cancelled")
+	}
+	time.Sleep(1100 * time.Millisecond)
+	if _, err := os.Stat(escaped); !os.IsNotExist(err) {
+		t.Fatalf("cancelled revoked command survived: %v", err)
+	}
+
+	// sJump is gone; sAllowed still runs over both /mcp and /api/v1.
+	text, failed = c.call("list_sessions", nil)
+	if failed || !strings.Contains(text, sAllowed) || strings.Contains(text, sJump) {
+		t.Fatalf("list_sessions after revoke = %v %s", failed, text)
+	}
+	if code, out := api("/api/v1/run_command", fmt.Sprintf(`{"session_id":%q,"command":"true"}`, sJump)); code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "connect first") {
+		t.Fatalf("revoked session still runnable via API: %d %v", code, out)
+	}
+	if text, failed := c.call("run_command", map[string]any{"session_id": sAllowed, "command": "echo still-alive"}); failed || !strings.Contains(text, "still-alive") {
+		t.Fatalf("still-allowed session failed: %v %s", failed, text)
+	}
+
+	// DeleteHost drops active MCP session and prunes MCPAllowedHosts without turning allowlist off.
+	if err := a.DeleteHost(allowedHost.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.mcpSessionList()) != 0 {
+		t.Fatalf("deleted host session survived: %v", a.mcpSessionList())
+	}
+	if text, failed := c.call("run_command", map[string]any{"session_id": sAllowed, "command": "true"}); !failed || !strings.Contains(text, "connect first") {
+		t.Fatalf("deleted host session still runnable: %v %s", failed, text)
+	}
+	if !a.Settings().MCPAllowlist || !slices.Equal(a.Settings().MCPAllowedHosts, nil) {
+		t.Fatalf("DeleteHost settings = allowlist=%v hosts=%v", a.Settings().MCPAllowlist, a.Settings().MCPAllowedHosts)
 	}
 }
