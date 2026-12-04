@@ -3155,5 +3155,13 @@
   "extCloseTitle": "Changes not uploaded",
   "extCloseMessage": "{names} has changes that are not on the server. Closing deletes the local copies and those changes.",
   "extCloseAnyway": "Close Anyway",
-  "extNameSeparator": ", "
+  "extNameSeparator": ", ",
+  "commandDoneNotify": "Command completion indicator",
+  "commandDoneNotifyNote": "Turn a background tab's status dot blue when a command finishes, clearing once you switch back",
+  "commandDoneMinTime": "Minimum command duration",
+  "commandDoneMinTimeNote": "Only highlight commands that run at least this long to avoid flashing on quick commands",
+  "commandDoneAlways": "Always",
+  "tabCommandDone": "Command finished",
+  "tabCommandDoneExit": "Command finished (exit {code})",
+  "tabCommandDoneTabs": "{count, plural, one {# finished} other {# finished}}"
 }

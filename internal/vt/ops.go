@@ -317,8 +317,9 @@ func (t *Terminal) oscDone() {
 	t.osc52 = false
 	s := string(t.osc)
 	num, rest, _ := strings.Cut(s, ";")
-	// A tmux passthrough may carry only a clipboard write or a title.
-	if t.onlyOSC && num != "0" && num != "2" && num != "52" {
+	// A tmux passthrough may carry only a clipboard write, a title or an
+	// OSC 133 prompt mark.
+	if t.onlyOSC && num != "0" && num != "2" && num != "52" && num != "133" {
 		return
 	}
 	switch num {
@@ -330,6 +331,31 @@ func (t *Terminal) oscDone() {
 		if h, d := cwdURL(rest); d != "" {
 			t.cwd, t.cwdHost = d, h
 			t.cwdReports++
+		}
+	case "133":
+		mark, tail, hasTail := strings.Cut(rest, ";")
+		switch mark {
+		case "A":
+			t.osc133Seen = true
+			t.promptSeq++
+		case "B":
+			t.osc133Seen = true
+		case "C":
+			t.osc133Seen = true
+			t.cmdStartSeq++
+		case "D":
+			t.osc133Seen = true
+			t.cmdDoneSeq++
+			if hasTail {
+				param, _, _ := strings.Cut(tail, ";")
+				if code, err := strconv.Atoi(param); err == nil {
+					t.hasExitCode = true
+					t.exitCode = code
+					break
+				}
+			}
+			t.hasExitCode = false
+			t.exitCode = 0
 		}
 	case "1337":
 		if d, ok := strings.CutPrefix(rest, "CurrentDir="); ok && strings.HasPrefix(d, "/") {
@@ -629,6 +655,14 @@ func (t *Terminal) setPrivateModes(on bool) {
 		case 1004:
 			t.modes.FocusReport = on
 		case 2004:
+			if !t.altActive {
+				if on && !t.modes.BracketedPaste {
+					t.pasteSeen = true
+					t.pasteEnable++
+				} else if !on && t.modes.BracketedPaste {
+					t.pasteDisable++
+				}
+			}
 			t.modes.BracketedPaste = on
 		case 47, 1047:
 			t.switchScreen(on, false)

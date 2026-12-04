@@ -546,6 +546,29 @@ func (a *App) prefTerminal(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 				s.TabTitle, *changed = codes[max(slices.Index(names, cur), 0)], true
 			}
 		})
+		g.row(m.CommandDoneNotify(), m.CommandDoneNotifyNote(), func() {
+			if formSwitch(c.Key("cmddonenotify"), &s.CommandDoneNotify).Label(m.CommandDoneNotify()).Changed() {
+				*changed = true
+			}
+		})
+		if s.CommandDoneNotify {
+			g.row(m.CommandDoneMinTime(), m.CommandDoneMinTimeNote(), func() {
+				a.cmdDoneMin = max(slices.Index(settings.CommandDoneMinOptions, s.CommandDoneMinSeconds), 0)
+				labels := make([]string, len(settings.CommandDoneMinOptions))
+				for i, sec := range settings.CommandDoneMinOptions {
+					if sec == 0 {
+						labels[i] = m.CommandDoneAlways()
+					} else {
+						labels[i] = m.Seconds(strconv.Itoa(sec))
+					}
+				}
+				if formSegmented(c.Key("cmddonemin"), &a.cmdDoneMin, false, labels...).Label(m.CommandDoneMinTime()).Changed() {
+					if a.cmdDoneMin >= 0 && a.cmdDoneMin < len(settings.CommandDoneMinOptions) {
+						s.CommandDoneMinSeconds, *changed = settings.CommandDoneMinOptions[a.cmdDoneMin], true
+					}
+				}
+			})
+		}
 		g.row(m.TerminalFont(), "", func() {
 			if f, ok := a.fontPicker(c, "termfont", m.TerminalFont(), m.SystemDefault(), &a.fonts.termSel, s.TerminalFont, fonts.ForTerminal(a.fonts.list, s.MonospacedOnly)); ok {
 				s.TerminalFont, *changed = f, true

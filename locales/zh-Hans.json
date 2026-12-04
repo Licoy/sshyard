@@ -2432,5 +2432,13 @@
   "extCloseTitle": "有尚未上传的更改",
   "extCloseMessage": "{names} 有尚未上传到服务器的更改。关闭后将删除本地副本及这些更改。",
   "extCloseAnyway": "仍然关闭",
-  "extNameSeparator": "、"
+  "extNameSeparator": "、",
+  "commandDoneNotify": "后台命令完成提示",
+  "commandDoneNotifyNote": "后台标签页中的命令执行完毕时，将状态圆点变为蓝色，切回后恢复",
+  "commandDoneMinTime": "最短耗时阈值",
+  "commandDoneMinTimeNote": "仅当命令运行达到该时长时提示，避免短命令频繁闪烁",
+  "commandDoneAlways": "始终",
+  "tabCommandDone": "命令已完成",
+  "tabCommandDoneExit": "命令已完成（退出码 {code}）",
+  "tabCommandDoneTabs": "{count, plural, other {# 个已完成}}"
 }

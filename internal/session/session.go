@@ -148,6 +148,8 @@ type Session struct {
 	tagged bool
 	// enters counts the input holding an Enter (Enters).
 	enters atomic.Uint64
+	// userEnters counts user-initiated input holding \r or \n (UserEnters).
+	userEnters atomic.Uint64
 	// cwdMu runs one ProbeCwd at a time, on cwdSh, the probe shell kept
 	// open on the connection; noCwdSh is a connection one could not
 	// start on. Both are under mu.
@@ -260,6 +262,16 @@ func (s *Session) Latency() (time.Duration, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.latency, s.latencyOK
+}
+
+// LastOutput is when the shell last wrote output, or the zero Time before
+// its first output.
+func (s *Session) LastOutput() time.Time {
+	ns := s.outAt.Load()
+	if ns == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, ns)
 }
 
 func (s *Session) changed() {
@@ -561,7 +573,7 @@ func (s *Session) connect(ctx context.Context) error {
 		release()
 		return context.Canceled
 	}
-	s.client, s.release, s.shell, s.stdin, s.tagged = client, release, shell, &serializedInput{WriteCloser: stdin, enters: &s.enters}, tagged
+	s.client, s.release, s.shell, s.stdin, s.tagged = client, release, shell, &serializedInput{WriteCloser: stdin, enters: &s.enters, userEnters: &s.userEnters}, tagged
 	s.status.State, s.status.Err, s.status.Attempt = Connected, nil, 0
 	s.status.Connects++
 	s.mu.Unlock()
@@ -704,7 +716,7 @@ func (s *Session) enterShell(ctx context.Context, client *ssh.Client, shell *ssh
 		now := time.Now()
 		at := s.outAt.Load()
 		if (at != 0 && now.Sub(time.Unix(0, at)) >= dirQuiet) || now.Sub(start) >= dirWait {
-			_ = in.send([]byte(line))
+			_ = in.sendInternal([]byte(line))
 			return
 		}
 	}

@@ -4,10 +4,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/layout"
+	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
@@ -380,9 +382,7 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 		if cn != nil && isTemp(cn.host.ID) {
 			tempBadge(c, m, tok)
 		}
-		if st, _, ok := a.paneStatus(m, cn, c.Now()); ok {
-			dot(c, stateColor(tok, st))
-		}
+		a.tabDot(c, m, tok, cn, t)
 		a.tabAIMarks(c, t, tok, m)
 		a.tabSyncMark(c, t, tok, m)
 		x := (IconButton{Icon: icons.Close, Label: m.CloseTab(), Size: Small}).Show(c, "x")
@@ -559,6 +559,9 @@ func (a *App) tabTip(c *ui.Context, m locales.Messages, tok theme.Tokens, chip u
 						if _, text, ok := a.paneStatus(m, cn, c.Now()); ok {
 							parts = append(parts, a.pv(text))
 						}
+						if a.paneCommandDone(cn) {
+							parts = append(parts, a.paneCommandDoneText(m, cn))
+						}
 						line := strings.Join(parts, " · ")
 						ui.Text(c, line).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
 					})
@@ -575,12 +578,42 @@ const (
 	moreTabsHeight = 420
 )
 
+// moreTabsCommandDone counts tabs hidden outside start .. start+k that have
+// an unread finished command.
+func (a *App) moreTabsCommandDone(start, k int) int {
+	n := 0
+	for i, t := range a.ws.Tabs {
+		if (i < start || i >= start+k) && a.tabCommandDone(t) {
+			n++
+		}
+	}
+	return n
+}
+
+// moreTabsLabel builds the accessible label/tooltip for the overflow button
+// and reports how many hidden tabs have an unread finished command.
+func (a *App) moreTabsLabel(m locales.Messages, start, k int) (string, int) {
+	hidden := len(a.ws.Tabs) - k
+	doneHidden := a.moreTabsCommandDone(start, k)
+	label := m.MoreTabs(hidden)
+	if doneHidden > 0 {
+		label += " · " + m.TabCommandDoneTabs(doneHidden)
+	}
+	return label, doneHidden
+}
+
 // moreTabs is the button after the tabs, whose popover lists those that
 // do not fit, the start .. start+k shown: each as its tip shows it, the
 // active one lit; choosing one shows it.
 func (a *App) moreTabs(c *ui.Context, m locales.Messages, tok theme.Tokens, start, k int) {
-	hidden := len(a.ws.Tabs) - k
-	b := (IconButton{Icon: icons.Collapse, Label: m.MoreTabs(hidden), Active: a.tabsOpen}).Show(c, "moretabs")
+	label, doneHidden := a.moreTabsLabel(m, start, k)
+	var b ui.Element
+	ui.Box(c.Key("moretabswrap")).Shrink(0).Children(func() {
+		b = (IconButton{Icon: icons.Collapse, Label: label, Active: a.tabsOpen}).Show(c, "moretabs")
+		if doneHidden > 0 {
+			dot(c, tok.Accent).Absolute().Top(2).Right(2).Border(1.5, tok.Sidebar).Size(8, 8).Radius(4).PassThrough()
+		}
+	})
 	if b.Clicked() {
 		a.tabsOpen = !a.tabsOpen
 	}
@@ -623,6 +656,7 @@ func (a *App) moreTab(c *ui.Context, m locales.Messages, tok theme.Tokens, t *la
 	row.HandleInput(a.middleClose(t, row.Bounds()))
 	closed := false
 	row.Children(func() {
+		kind, st := a.tabDotState(m, cn, t, c.Now())
 		var sub []string
 		if cn != nil {
 			h := a.liveHost(cn.host)
@@ -634,15 +668,20 @@ func (a *App) moreTab(c *ui.Context, m locales.Messages, tok theme.Tokens, t *la
 				sub = append(sub, a.pv(text))
 			}
 		}
+		if kind == tabDotCommandDone {
+			if a.paneCommandDone(cn) {
+				sub = append(sub, a.paneCommandDoneText(m, cn))
+			} else {
+				sub = append(sub, m.TabCommandDone())
+			}
+		}
 		ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 			ui.Text(c, label).FontSize(theme.Footnote).FontWeight(600).SingleLine()
 			if len(sub) > 0 {
 				ui.Text(c, strings.Join(sub, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
 			}
 		})
-		if st, _, ok := a.paneStatus(m, cn, c.Now()); ok {
-			dot(c, stateColor(tok, st))
-		}
+		a.drawTabDot(c, m, tok, kind, st)
 		x := (IconButton{Icon: icons.Close, Label: m.CloseTab(), Size: Small}).Show(c, "x")
 		if !hov {
 			x.Invisible()
@@ -657,6 +696,49 @@ func (a *App) moreTab(c *ui.Context, m locales.Messages, tok theme.Tokens, t *la
 		a.page = pageWorkspace
 		a.focusReq = t.Focused().ID
 		a.tabsOpen = false
+	}
+}
+
+// tabDotKind classifies what a tab's status dot displays.
+type tabDotKind int
+
+const (
+	tabDotNone tabDotKind = iota
+	tabDotState
+	tabDotCommandDone
+)
+
+// tabDotState chooses whether tab t shows a connection-state dot, a
+// command-completion accent dot, or no dot at all. Any non-Connected state
+// (error, reconnecting, disconnected, etc.) takes priority over command-done.
+func (a *App) tabDotState(m locales.Messages, cn *conn, t *layout.Tab, now time.Time) (tabDotKind, session.State) {
+	st, _, hasStatus := a.paneStatus(m, cn, now)
+	if hasStatus && st != session.Connected {
+		return tabDotState, st
+	}
+	if a.tabCommandDone(t) {
+		return tabDotCommandDone, session.Connected
+	}
+	if hasStatus {
+		return tabDotState, st
+	}
+	return tabDotNone, session.Idle
+}
+
+// tabDot renders tab t's status dot with consistent priority across the tab
+// bar and overflow popover.
+func (a *App) tabDot(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn, t *layout.Tab) {
+	kind, st := a.tabDotState(m, cn, t, c.Now())
+	a.drawTabDot(c, m, tok, kind, st)
+}
+
+func (a *App) drawTabDot(c *ui.Context, m locales.Messages, tok theme.Tokens, kind tabDotKind, st session.State) {
+	switch kind {
+	case tabDotCommandDone:
+		tip := m.TabCommandDone()
+		dot(c, tok.Accent).Label(tip).Tooltip(tip)
+	case tabDotState:
+		dot(c, stateColor(tok, st))
 	}
 }
 

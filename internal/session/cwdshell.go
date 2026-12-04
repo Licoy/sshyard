@@ -165,6 +165,10 @@ func probeAnswer(line, mark string) (out string, found, ok bool) {
 	return out, true, true
 }
 
+// ErrNoShellIdle is ProbeShellIdle not finding out whether the shell waits
+// at its prompt.
+var ErrNoShellIdle = errors.New("session: the shell's state could not be read")
+
 // ProbeCwd is ShellCwd for the session's shell on its connection, through
 // a probe shell kept open there between reads (probeShell).
 func (s *Session) ProbeCwd(ctx context.Context) (string, error) {
@@ -176,6 +180,32 @@ func (s *Session) ProbeCwd(ctx context.Context) (string, error) {
 		return "", ErrNoCwd
 	}
 	return cwdPath(out)
+}
+
+// ProbeShellIdle reports whether the session's shell waits at its prompt
+// (idle) or runs a program in the foreground (busy), through the same
+// probe shell kept open on its connection as ProbeCwd. It reads Linux's
+// /proc, so it fails on other servers, as when it finds no shell
+// (ErrNoShellIdle).
+func (s *Session) ProbeShellIdle(ctx context.Context) (bool, error) {
+	out, found, err := s.probeShell(ctx, idleBody)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		return false, ErrNoShellIdle
+	}
+	return parseShellIdle(out)
+}
+
+func parseShellIdle(out string) (bool, error) {
+	switch strings.TrimSpace(out) {
+	case "idle":
+		return true, nil
+	case "busy":
+		return false, nil
+	}
+	return false, ErrNoShellIdle
 }
 
 // probeShell runs the body made for the session shell's tag ("" untagged) on

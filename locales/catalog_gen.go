@@ -22676,3 +22676,83 @@ func ExtNameSeparator() string { return In(i18n.Locale()).ExtNameSeparator() }
 func (msgs Messages) ExtNameSeparator() string {
 	return Catalog.Format(msgs.locale, "extNameSeparator", nil)
 }
+
+// CommandDoneNotify says "Command completion indicator"
+// in the language the app shows.
+func CommandDoneNotify() string { return In(i18n.Locale()).CommandDoneNotify() }
+
+// CommandDoneNotify says "Command completion indicator"
+// in the language of msgs.
+func (msgs Messages) CommandDoneNotify() string {
+	return Catalog.Format(msgs.locale, "commandDoneNotify", nil)
+}
+
+// CommandDoneNotifyNote says "Turn a background tab's status dot blue when a command finishes, clearing once you switch back"
+// in the language the app shows.
+func CommandDoneNotifyNote() string { return In(i18n.Locale()).CommandDoneNotifyNote() }
+
+// CommandDoneNotifyNote says "Turn a background tab's status dot blue when a command finishes, clearing once you switch back"
+// in the language of msgs.
+func (msgs Messages) CommandDoneNotifyNote() string {
+	return Catalog.Format(msgs.locale, "commandDoneNotifyNote", nil)
+}
+
+// CommandDoneMinTime says "Minimum command duration"
+// in the language the app shows.
+func CommandDoneMinTime() string { return In(i18n.Locale()).CommandDoneMinTime() }
+
+// CommandDoneMinTime says "Minimum command duration"
+// in the language of msgs.
+func (msgs Messages) CommandDoneMinTime() string {
+	return Catalog.Format(msgs.locale, "commandDoneMinTime", nil)
+}
+
+// CommandDoneMinTimeNote says "Only highlight commands that run at least this long to avoid flashing on quick commands"
+// in the language the app shows.
+func CommandDoneMinTimeNote() string { return In(i18n.Locale()).CommandDoneMinTimeNote() }
+
+// CommandDoneMinTimeNote says "Only highlight commands that run at least this long to avoid flashing on quick commands"
+// in the language of msgs.
+func (msgs Messages) CommandDoneMinTimeNote() string {
+	return Catalog.Format(msgs.locale, "commandDoneMinTimeNote", nil)
+}
+
+// CommandDoneAlways says "Always"
+// in the language the app shows.
+func CommandDoneAlways() string { return In(i18n.Locale()).CommandDoneAlways() }
+
+// CommandDoneAlways says "Always"
+// in the language of msgs.
+func (msgs Messages) CommandDoneAlways() string {
+	return Catalog.Format(msgs.locale, "commandDoneAlways", nil)
+}
+
+// TabCommandDone says "Command finished"
+// in the language the app shows.
+func TabCommandDone() string { return In(i18n.Locale()).TabCommandDone() }
+
+// TabCommandDone says "Command finished"
+// in the language of msgs.
+func (msgs Messages) TabCommandDone() string {
+	return Catalog.Format(msgs.locale, "tabCommandDone", nil)
+}
+
+// TabCommandDoneExit says "Command finished (exit {code})"
+// in the language the app shows.
+func TabCommandDoneExit(code string) string { return In(i18n.Locale()).TabCommandDoneExit(code) }
+
+// TabCommandDoneExit says "Command finished (exit {code})"
+// in the language of msgs.
+func (msgs Messages) TabCommandDoneExit(code string) string {
+	return Catalog.Format(msgs.locale, "tabCommandDoneExit", map[string]any{"code": code})
+}
+
+// TabCommandDoneTabs says "{count, plural, one {# finished} other {# finished}}"
+// in the language the app shows.
+func TabCommandDoneTabs(count int) string { return In(i18n.Locale()).TabCommandDoneTabs(count) }
+
+// TabCommandDoneTabs says "{count, plural, one {# finished} other {# finished}}"
+// in the language of msgs.
+func (msgs Messages) TabCommandDoneTabs(count int) string {
+	return Catalog.Format(msgs.locale, "tabCommandDoneTabs", map[string]any{"count": count})
+}

@@ -101,6 +101,13 @@ type Settings struct {
 	// host's name, TabTitleProgram the title its terminal's program set,
 	// or TabTitleCwd the directory its shell reported.
 	TabTitle string `json:"tabTitle,omitempty"`
+	// CommandDoneNotify highlights a background tab's status dot when a
+	// command finishes in its terminal; on by default.
+	CommandDoneNotify bool `json:"commandDoneNotify"`
+	// CommandDoneMinSeconds is the shortest command duration, in seconds,
+	// that triggers CommandDoneNotify, one of CommandDoneMinOptions (0 for
+	// always).
+	CommandDoneMinSeconds int `json:"commandDoneMinSeconds"`
 	// TerminalCompletion is what a terminal offers while a command is
 	// typed at a shell's prompt: CompletionOff, CompletionInline (the
 	// default), the rest of a command run before shown after the
@@ -818,6 +825,14 @@ const (
 	TabTitleCwd     = "cwd"
 )
 
+// CommandDoneMinDefault is the default minimum command duration, in seconds,
+// for CommandDoneNotify.
+const CommandDoneMinDefault = 3
+
+// CommandDoneMinOptions are the minimum command durations, in seconds, the
+// user can choose for CommandDoneNotify; 0 notifies for every command.
+var CommandDoneMinOptions = []int{0, 2, 3, 5, 10}
+
 // What a terminal offers while a command is typed
 // (TerminalCompletion).
 const (
@@ -835,7 +850,7 @@ const (
 
 // Default returns the defaults.
 func Default() Settings {
-	return Settings{Background: DefaultBackground(), Theme: theme.Auto, CloseBehavior: CloseToTray, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayMaterial: MaterialTranslucent, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, ChromeMaterial: MaterialTranslucent, ContentMaterial: MaterialOpaque, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
+	return Settings{Background: DefaultBackground(), Theme: theme.Auto, CloseBehavior: CloseToTray, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayMaterial: MaterialTranslucent, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, CommandDoneNotify: true, CommandDoneMinSeconds: CommandDoneMinDefault, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, ChromeMaterial: MaterialTranslucent, ContentMaterial: MaterialOpaque, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
 		FileEditor: FileEditorBuiltin, ExternalUpload: ExternalUploadAuto, ExternalNotify: true,
 		AIDefaultAgent: "builtin", AIDefaultMode: "ask", AIReviewStrictness: AIReviewStandard, AIContextLines: 200, AIAuditRetentionDays: 90, AIRequestTimeout: DefaultAIRequestTimeout, AIRedact: true, MCPPort: MCPPortDefault, LocalKeys: true, Highlight: Highlight{On: true}, RenewalNotify: true}
 }
@@ -941,6 +956,9 @@ func (s *Settings) Normalize() {
 	s.RailHidden = cleanList(s.RailHidden)
 	if s.TabTitle != TabTitleProgram && s.TabTitle != TabTitleCwd {
 		s.TabTitle = ""
+	}
+	if !slices.Contains(CommandDoneMinOptions, s.CommandDoneMinSeconds) {
+		s.CommandDoneMinSeconds = CommandDoneMinDefault
 	}
 	if s.FilesEdge != FilesBelow {
 		s.FilesEdge = FilesRight

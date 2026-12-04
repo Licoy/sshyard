@@ -281,7 +281,7 @@ func (t *Terminal) dcsPush(b byte) {
 			// "ESC ] 52 BEL" has no body: what follows is the tail.
 			t.dcsEnded = b == 0x07
 			return
-		case "0", "2":
+		case "0", "2", "133":
 		default:
 			t.dcsSkip = true
 			t.dcs = nil
@@ -365,8 +365,8 @@ func (t *Terminal) finishDCS() {
 	t.feedPassthrough(inner)
 }
 
-// feedPassthrough parses a tmux passthrough payload. Only OSC 52 and
-// OSC 0/2 take effect; anything else is consumed and ignored.
+// feedPassthrough parses a tmux passthrough payload. Only OSC 52, OSC
+// 0/2 and OSC 133 take effect; anything else is consumed and ignored.
 func (t *Terminal) feedPassthrough(p []byte) {
 	t.onlyOSC = true
 	t.state = sGround

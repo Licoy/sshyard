@@ -284,6 +284,8 @@ type conn struct {
 	autoLog  bool
 	// xfer is a terminal's ZMODEM and trzsz transfers (armTransfers).
 	xfer *xferPane
+	// cmd tracks command execution and background completion (watchCommands).
+	cmd cmdWatch
 }
 
 func (c *conn) item() layout.Item { return layout.Item{Kind: c.kind, ID: c.id} }
@@ -609,6 +611,11 @@ type App struct {
 	newGate  func(mode func() policy.Mode, ask policy.Prompter) policy.Gate
 	newTools func(*conn) agent.Tools
 	newModel func(*conn) agent.Streamer
+	// cmdDoneMin is the selected index in settings.CommandDoneMinOptions.
+	cmdDoneMin int
+	// cmdProbe and cmdNow are test seams for watchCommands.
+	cmdProbe func(context.Context, *conn) (bool, error)
+	cmdNow   func() time.Time
 	// audit is one log for every pane, so concurrent writes share its lock.
 	audit *audit.Log
 	// aiRecent is the AI pane last used on a host, by host ID.
@@ -837,6 +844,7 @@ func (a *App) syncChoices() {
 	a.metOn = a.settings.MetricsEnabled
 	a.metEvery = intervalIndex(a.settings.MetricsInterval)
 	a.updEvery = max(slices.Index(settings.UpdateIntervals, a.settings.UpdateIntervalHours), 0)
+	a.cmdDoneMin = max(slices.Index(settings.CommandDoneMinOptions, a.settings.CommandDoneMinSeconds), 0)
 	a.metMount = a.settings.MetricsMount
 	a.upMode = a.settings.UploadFileMode
 	a.aiLines = float64(a.settings.AIContextLines)
@@ -957,6 +965,9 @@ func (a *App) ApplySettings(s settings.Settings) error {
 	}
 	if s.UpdateProxy != old.UpdateProxy {
 		a.routeUpdates()
+	}
+	if !s.CommandDoneNotify && old.CommandDoneNotify {
+		a.clearCmdWatch()
 	}
 	a.syncChoices()
 	return nil

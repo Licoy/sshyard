@@ -45,14 +45,27 @@ func (s *Session) Tag() (string, bool) {
 // It exits 1 when it finds none, and holds no single quote or newline.
 func cwdBody(tag string) string { return shellBody(tag, `readlink "$d/cwd"; exit 0`) }
 
+// idleBody prints whether the shell tagged tag waits at its prompt
+// ("idle") or runs a program in the foreground ("busy"), from Linux's
+// /proc: skipping tmux* daemons when matching by tag, it finds the shell
+// as cwdBody does and compares its terminal's foreground process group
+// ($6) with its own process group ($3). It exits 1 when it cannot tell,
+// and holds no single quote or newline.
+func idleBody(tag string) string {
+	return matchShell(tag, `c=$(cat "$d/comm" 2>/dev/null); [ "x${c#tmux}" != "x$c" ] && continue; `,
+		`set -- $(sed "s/.*) //" "$d/stat" 2>/dev/null); [ -n "$6" ] || exit 1; [ "$6" = "$3" ] && echo idle || echo busy; exit 0`)
+}
+
 // shellBody finds the shell as cwdBody does and runs then with d its
 // directory in /proc (p); it exits 1 when it finds none.
-func shellBody(tag, then string) string {
+func shellBody(tag, then string) string { return matchShell(tag, "", then) }
+
+func matchShell(tag, skip, then string) string {
 	head := `p=/proc; m=$$; pp() { sed "s/.*) //" "$1/stat" 2>/dev/null | cut -d" " -f2; }; `
 	if tag != "" {
 		return head + `t="` + TagEnv + `=` + tag + `"; ` +
 			`for f in $(grep -lzx "$t" $p/[0-9]*/environ 2>/dev/null); do ` +
-			`d=${f%/environ}; grep -qzx "$t" "$p/$(pp $d)/environ" 2>/dev/null || { ` + then + `; }; ` +
+			`d=${f%/environ}; ` + skip + `grep -qzx "$t" "$p/$(pp $d)/environ" 2>/dev/null || { ` + then + `; }; ` +
 			`done; exit 1`
 	}
 	return head + `s=$m; ` +

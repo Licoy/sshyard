@@ -86,6 +86,8 @@ var settingEntries = []settingEntry{
 	{prefTerminal, locales.Messages.TerminalTimestamps, locales.Messages.TerminalTimestampsNote},
 	{prefTerminal, locales.Messages.TerminalScrollOnKey, locales.Messages.TerminalScrollOnKeyNote},
 	{prefTerminal, locales.Messages.TabTitleSource, locales.Messages.TabTitleSourceNote},
+	{prefTerminal, locales.Messages.CommandDoneNotify, locales.Messages.CommandDoneNotifyNote},
+	{prefTerminal, locales.Messages.CommandDoneMinTime, locales.Messages.CommandDoneMinTimeNote},
 	{prefTerminal, locales.Messages.TerminalFont, nil},
 	{prefTerminal, locales.Messages.TerminalFallbackFont, locales.Messages.TerminalFallbackFontNote},
 	{prefTerminal, locales.Messages.MonospacedOnly, locales.Messages.MonospacedOnlyNote},

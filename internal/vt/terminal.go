@@ -44,6 +44,22 @@ type Modes struct {
 	BackspaceBS bool
 }
 
+// PromptSignal summarizes the prompt and command signals observed from
+// shell integration (OSC 133), primary-screen bracketed paste (?2004h/l)
+// and working-directory reports (OSC 7 / OSC 1337).
+type PromptSignal struct {
+	OSC133Seen   bool
+	PromptSeq    uint64 // OSC 133;A count
+	CmdStartSeq  uint64 // OSC 133;C count
+	CmdDoneSeq   uint64 // OSC 133;D count
+	HasExitCode  bool
+	ExitCode     int
+	PasteSeen    bool   // primary screen ever enabled ?2004h
+	PasteEnable  uint64 // primary screen ?2004h transitions (false -> true)
+	PasteDisable uint64 // primary screen ?2004l transitions (true -> false)
+	CwdReports   uint64 // mirrors cwdReports
+}
+
 type cursor struct {
 	x, y        int
 	pen         Cell
@@ -77,25 +93,34 @@ type Terminal struct {
 	// scrollback, which a later resize that makes room brings back.
 	pushed int
 
-	cur         cursor
-	saved       cursor
-	savedAlt    cursor
-	top, bot    int // scroll region, inclusive
-	tabs        []bool
-	modes       Modes
-	style       CursorStyle
-	styleSet    bool // the program explicitly selected a shape with DECSCUSR
-	cursorBlink bool
-	title       string
-	cwd         string
-	cwdHost     string // the host the cwd report named
-	cwdReports  uint64 // how many directory reports came, the same one too
-	remoteHost  string // OSC 1337 RemoteHost's host
-	g0Graphics  bool
-	g1Graphics  bool
-	shiftOut    bool
-	lastRune    rune
-	joinNext    bool // the last rune printed was ZWJ
+	cur          cursor
+	saved        cursor
+	savedAlt     cursor
+	top, bot     int // scroll region, inclusive
+	tabs         []bool
+	modes        Modes
+	style        CursorStyle
+	styleSet     bool // the program explicitly selected a shape with DECSCUSR
+	cursorBlink  bool
+	title        string
+	cwd          string
+	cwdHost      string // the host the cwd report named
+	cwdReports   uint64 // how many directory reports came, the same one too
+	remoteHost   string // OSC 1337 RemoteHost's host
+	osc133Seen   bool
+	promptSeq    uint64
+	cmdStartSeq  uint64
+	cmdDoneSeq   uint64
+	hasExitCode  bool
+	exitCode     int
+	pasteSeen    bool
+	pasteEnable  uint64
+	pasteDisable uint64
+	g0Graphics   bool
+	g1Graphics   bool
+	shiftOut     bool
+	lastRune     rune
+	joinNext     bool // the last rune printed was ZWJ
 
 	// parser
 	csiBytes int
@@ -117,8 +142,8 @@ type Terminal struct {
 	outputBuf      [4]byte
 	outputLen      int
 	outputDecoder  *encoding.Decoder
-	// onlyOSC is set while a tmux passthrough payload is parsed: OSC 52
-	// and OSC 0/2 apply, and nothing else changes the screen.
+	// onlyOSC is set while a tmux passthrough payload is parsed: OSC 52,
+	// OSC 0/2 and OSC 133 apply, and nothing else changes the screen.
 	onlyOSC bool
 	// DCS, for tmux passthrough (ESC P tmux ; … ST). Other DCS is ignored.
 	dcs        []byte
@@ -258,6 +283,24 @@ func (t *Terminal) CwdHost() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.cwdHost
+}
+
+// PromptSignal returns the shell prompt and command signals seen so far.
+func (t *Terminal) PromptSignal() PromptSignal {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return PromptSignal{
+		OSC133Seen:   t.osc133Seen,
+		PromptSeq:    t.promptSeq,
+		CmdStartSeq:  t.cmdStartSeq,
+		CmdDoneSeq:   t.cmdDoneSeq,
+		HasExitCode:  t.hasExitCode,
+		ExitCode:     t.exitCode,
+		PasteSeen:    t.pasteSeen,
+		PasteEnable:  t.pasteEnable,
+		PasteDisable: t.pasteDisable,
+		CwdReports:   t.cwdReports,
+	}
 }
 
 // Modes returns the terminal's modes.
@@ -873,6 +916,8 @@ func (t *Terminal) escape(b byte) {
 			t.tabs[t.cur.x] = true
 		}
 	case 'c':
+		// Monotonic prompt/cwd counters and seen flags are intentionally left
+		// untouched by reset() so callers never observe sequence rollbacks.
 		sb, dropped, title, cwd, cwdHost, remoteHost := t.scrollback, t.dropped, t.title, t.cwd, t.cwdHost, t.remoteHost
 		t.reset()
 		t.scrollback, t.dropped, t.title, t.cwd, t.cwdHost, t.remoteHost = sb, dropped, title, cwd, cwdHost, remoteHost

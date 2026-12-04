@@ -2432,5 +2432,13 @@
   "extCloseTitle": "アップロードされていない変更",
   "extCloseMessage": "{names} にサーバにない変更があります。閉じるとローカルのコピーとその変更が削除されます。",
   "extCloseAnyway": "閉じる",
-  "extNameSeparator": "、"
+  "extNameSeparator": "、",
+  "commandDoneNotify": "コマンド完了表示",
+  "commandDoneNotifyNote": "バックグラウンドのタブでコマンドが完了するとステータスドットを青く表示し、タブへ戻ると元に戻します",
+  "commandDoneMinTime": "最小実行時間",
+  "commandDoneMinTimeNote": "短いコマンドで頻繁に点滅しないよう、この時間以上実行されたコマンドのみを表示します",
+  "commandDoneAlways": "常に",
+  "tabCommandDone": "コマンド完了",
+  "tabCommandDoneExit": "コマンド完了（終了コード {code}）",
+  "tabCommandDoneTabs": "{count, plural, other {#件完了}}"
 }

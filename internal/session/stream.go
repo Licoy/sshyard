@@ -69,7 +69,7 @@ func (s *Session) connectStream(open func(cols, rows int) (Stream, error), lg *l
 		return context.Canceled
 	}
 	out := &streamOut{done: make(chan struct{})}
-	in := &serializedInput{WriteCloser: p, enters: &s.enters}
+	in := &serializedInput{WriteCloser: p, enters: &s.enters, userEnters: &s.userEnters}
 	if !s.opts.Local {
 		in.WriteCloser = &streamInput{Stream: p, newline: newline(s.opts.NewLine), echo: s.echoer()}
 		in.reply = p

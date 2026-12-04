@@ -88,6 +88,7 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 	a.fontToasts(c, m)
 
 	a.shortcuts(c)
+	a.watchCommands(c)
 	// The window: one title bar across the top, on the window's material
 	// (or its solid fill) as the sidebar under it, which holds the hosts,
 	// or the settings' pages while they show, beside the canvas of the

@@ -2432,5 +2432,13 @@
   "extCloseTitle": "有尚未上傳的變更",
   "extCloseMessage": "{names} 有尚未上傳到伺服器的變更。關閉後將刪除本機副本及這些變更。",
   "extCloseAnyway": "仍然關閉",
-  "extNameSeparator": "、"
+  "extNameSeparator": "、",
+  "commandDoneNotify": "背景命令完成提示",
+  "commandDoneNotifyNote": "背景分頁中的命令執行完畢時，將狀態圓點變為藍色，切回後恢復",
+  "commandDoneMinTime": "最短耗時門檻",
+  "commandDoneMinTimeNote": "僅當命令執行達到該時長時提示，避免短命令頻繁閃爍",
+  "commandDoneAlways": "始終",
+  "tabCommandDone": "命令已完成",
+  "tabCommandDoneExit": "命令已完成（結束代碼 {code}）",
+  "tabCommandDoneTabs": "{count, plural, other {# 個已完成}}"
 }
