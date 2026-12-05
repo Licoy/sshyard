@@ -2444,5 +2444,14 @@
   "commandDoneAlways": "常に",
   "tabCommandDone": "コマンド完了",
   "tabCommandDoneExit": "コマンド完了（終了コード {code}）",
-  "tabCommandDoneTabs": "{count, plural, other {#件完了}}"
+  "tabCommandDoneTabs": "{count, plural, other {#件完了}}",
+  "rdpClient": "RDP ホストを開く方法",
+  "rdpClientNote": "リモート デスクトップ接続は Windows に付属のクライアントです。プロキシや踏み台ホストを経由するホストには、このコンピューター上のトンネルで接続し、トンネルは SSHYard の実行中は開いたままです。",
+  "rdpClientBuiltIn": "SSHYard",
+  "rdpClientSystem": "リモート デスクトップ接続",
+  "rdpOpenInSystem": "リモート デスクトップ接続で開く",
+  "rdpOpenBuiltIn": "SSHYard で開く",
+  "rdpOpenedInSystem": "{name} をリモート デスクトップ接続で開きました",
+  "rdpSystemFailed": "リモート デスクトップ接続を起動できません: {error}",
+  "rdpSystemHint": "Windows のリモート デスクトップ接続で開きます。サーバー証明書の確認とデスクトップの表示はリモート デスクトップ接続が行います。設定 › ターミナルで変更できます。"
 }

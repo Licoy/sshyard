@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/fonts"
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/keymap"
+	"github.com/Licoy/sshyard/internal/rdplaunch"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
@@ -657,6 +658,21 @@ func (a *App) prefTerminal(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 				*changed = true
 			}
 		})
+		if rdplaunch.Supported {
+			g.row(m.RdpClient(), m.RdpClientNote(), func() {
+				choice := 0
+				if s.RDPClient == settings.RDPClientSystem {
+					choice = 1
+				}
+				if formSegmented(c.Key("rdpclient"), &choice, false, m.RdpClientBuiltIn(), m.RdpClientSystem()).Label(m.RdpClient()).Changed() {
+					s.RDPClient = ""
+					if choice == 1 {
+						s.RDPClient = settings.RDPClientSystem
+					}
+					*changed = true
+				}
+			})
+		}
 		g.row(m.ReturnToFolder(), m.ReturnToFolderNote(), func() {
 			on := s.ReturnToFolder
 			if formSwitch(c.Key("returndir"), &on).Label(m.ReturnToFolder()).Changed() {

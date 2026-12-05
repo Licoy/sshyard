@@ -2444,5 +2444,14 @@
   "commandDoneAlways": "始終",
   "tabCommandDone": "命令已完成",
   "tabCommandDoneExit": "命令已完成（結束代碼 {code}）",
-  "tabCommandDoneTabs": "{count, plural, other {# 個已完成}}"
+  "tabCommandDoneTabs": "{count, plural, other {# 個已完成}}",
+  "rdpClient": "RDP 主機開啟方式",
+  "rdpClientNote": "「遠端桌面連線」是 Windows 內建的用戶端。經 Proxy 或跳板機連線的主機，會透過本機上的通道連線，通道在 SSHYard 執行期間保持開啟。",
+  "rdpClientBuiltIn": "SSHYard",
+  "rdpClientSystem": "遠端桌面連線",
+  "rdpOpenInSystem": "在遠端桌面連線中開啟",
+  "rdpOpenBuiltIn": "在 SSHYard 中開啟",
+  "rdpOpenedInSystem": "已在遠端桌面連線中開啟 {name}",
+  "rdpSystemFailed": "無法啟動遠端桌面連線：{error}",
+  "rdpSystemHint": "將在 Windows 遠端桌面連線中開啟，由它檢查伺服器憑證並顯示桌面。可在「設定 › 終端機」中變更。"
 }

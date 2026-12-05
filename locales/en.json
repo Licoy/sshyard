@@ -3167,5 +3167,14 @@
   "commandDoneAlways": "Always",
   "tabCommandDone": "Command finished",
   "tabCommandDoneExit": "Command finished (exit {code})",
-  "tabCommandDoneTabs": "{count, plural, one {# finished} other {# finished}}"
+  "tabCommandDoneTabs": "{count, plural, one {# finished} other {# finished}}",
+  "rdpClient": "Open RDP hosts in",
+  "rdpClientNote": "Remote Desktop Connection is the client that comes with Windows. Hosts behind a proxy or jump hosts are reached through a tunnel on this computer, open while SSHYard runs.",
+  "rdpClientBuiltIn": "SSHYard",
+  "rdpClientSystem": "Remote Desktop Connection",
+  "rdpOpenInSystem": "Open in Remote Desktop Connection",
+  "rdpOpenBuiltIn": "Open in SSHYard",
+  "rdpOpenedInSystem": "{name} opened in Remote Desktop Connection",
+  "rdpSystemFailed": "Couldn't start Remote Desktop Connection: {error}",
+  "rdpSystemHint": "Opens in Windows Remote Desktop Connection, which checks the server's certificate and shows the desktop. Change this in Settings › Terminal."
 }
