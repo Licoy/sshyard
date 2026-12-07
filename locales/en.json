@@ -3178,5 +3178,16 @@
   "rdpSystemFailed": "Couldn't start Remote Desktop Connection: {error}",
   "rdpSystemHint": "Opens in Windows Remote Desktop Connection, which checks the server's certificate and shows the desktop. Change this in Settings › Terminal.",
   "numberDecrease": "Decrease",
-  "numberIncrease": "Increase"
+  "numberIncrease": "Increase",
+  "thisPC": "This PC",
+  "switchDrive": "Switch Drive",
+  "colFreeSpace": "Available",
+  "driveFree": "{free} free",
+  "driveLocal": "Local Disk",
+  "driveRemovable": "Removable Disk",
+  "driveNetwork": "Network Drive",
+  "driveOptical": "Optical Drive",
+  "driveRAM": "RAM Disk",
+  "driveUnknown": "Drive",
+  "noDrives": "No drives available"
 }

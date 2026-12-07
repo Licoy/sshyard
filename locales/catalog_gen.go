@@ -22906,3 +22906,113 @@ func NumberIncrease() string { return In(i18n.Locale()).NumberIncrease() }
 func (msgs Messages) NumberIncrease() string {
 	return Catalog.Format(msgs.locale, "numberIncrease", nil)
 }
+
+// ThisPC says "This PC"
+// in the language the app shows.
+func ThisPC() string { return In(i18n.Locale()).ThisPC() }
+
+// ThisPC says "This PC"
+// in the language of msgs.
+func (msgs Messages) ThisPC() string {
+	return Catalog.Format(msgs.locale, "thisPC", nil)
+}
+
+// SwitchDrive says "Switch Drive"
+// in the language the app shows.
+func SwitchDrive() string { return In(i18n.Locale()).SwitchDrive() }
+
+// SwitchDrive says "Switch Drive"
+// in the language of msgs.
+func (msgs Messages) SwitchDrive() string {
+	return Catalog.Format(msgs.locale, "switchDrive", nil)
+}
+
+// ColFreeSpace says "Available"
+// in the language the app shows.
+func ColFreeSpace() string { return In(i18n.Locale()).ColFreeSpace() }
+
+// ColFreeSpace says "Available"
+// in the language of msgs.
+func (msgs Messages) ColFreeSpace() string {
+	return Catalog.Format(msgs.locale, "colFreeSpace", nil)
+}
+
+// DriveFree says "{free} free"
+// in the language the app shows.
+func DriveFree(free string) string { return In(i18n.Locale()).DriveFree(free) }
+
+// DriveFree says "{free} free"
+// in the language of msgs.
+func (msgs Messages) DriveFree(free string) string {
+	return Catalog.Format(msgs.locale, "driveFree", map[string]any{"free": free})
+}
+
+// DriveLocal says "Local Disk"
+// in the language the app shows.
+func DriveLocal() string { return In(i18n.Locale()).DriveLocal() }
+
+// DriveLocal says "Local Disk"
+// in the language of msgs.
+func (msgs Messages) DriveLocal() string {
+	return Catalog.Format(msgs.locale, "driveLocal", nil)
+}
+
+// DriveRemovable says "Removable Disk"
+// in the language the app shows.
+func DriveRemovable() string { return In(i18n.Locale()).DriveRemovable() }
+
+// DriveRemovable says "Removable Disk"
+// in the language of msgs.
+func (msgs Messages) DriveRemovable() string {
+	return Catalog.Format(msgs.locale, "driveRemovable", nil)
+}
+
+// DriveNetwork says "Network Drive"
+// in the language the app shows.
+func DriveNetwork() string { return In(i18n.Locale()).DriveNetwork() }
+
+// DriveNetwork says "Network Drive"
+// in the language of msgs.
+func (msgs Messages) DriveNetwork() string {
+	return Catalog.Format(msgs.locale, "driveNetwork", nil)
+}
+
+// DriveOptical says "Optical Drive"
+// in the language the app shows.
+func DriveOptical() string { return In(i18n.Locale()).DriveOptical() }
+
+// DriveOptical says "Optical Drive"
+// in the language of msgs.
+func (msgs Messages) DriveOptical() string {
+	return Catalog.Format(msgs.locale, "driveOptical", nil)
+}
+
+// DriveRAM says "RAM Disk"
+// in the language the app shows.
+func DriveRAM() string { return In(i18n.Locale()).DriveRAM() }
+
+// DriveRAM says "RAM Disk"
+// in the language of msgs.
+func (msgs Messages) DriveRAM() string {
+	return Catalog.Format(msgs.locale, "driveRAM", nil)
+}
+
+// DriveUnknown says "Drive"
+// in the language the app shows.
+func DriveUnknown() string { return In(i18n.Locale()).DriveUnknown() }
+
+// DriveUnknown says "Drive"
+// in the language of msgs.
+func (msgs Messages) DriveUnknown() string {
+	return Catalog.Format(msgs.locale, "driveUnknown", nil)
+}
+
+// NoDrives says "No drives available"
+// in the language the app shows.
+func NoDrives() string { return In(i18n.Locale()).NoDrives() }
+
+// NoDrives says "No drives available"
+// in the language of msgs.
+func (msgs Messages) NoDrives() string {
+	return Catalog.Format(msgs.locale, "noDrives", nil)
+}

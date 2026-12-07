@@ -2455,5 +2455,16 @@
   "rdpSystemFailed": "无法启动远程桌面连接：{error}",
   "rdpSystemHint": "将在 Windows 远程桌面连接中打开，由它检查服务器证书并显示桌面。可在“设置 › 终端”中更改。",
   "numberDecrease": "减少",
-  "numberIncrease": "增加"
+  "numberIncrease": "增加",
+  "thisPC": "此电脑",
+  "switchDrive": "切换盘符",
+  "colFreeSpace": "可用空间",
+  "driveFree": "{free} 可用",
+  "driveLocal": "本地磁盘",
+  "driveRemovable": "可移动磁盘",
+  "driveNetwork": "网络驱动器",
+  "driveOptical": "光驱",
+  "driveRAM": "内存盘",
+  "driveUnknown": "驱动器",
+  "noDrives": "没有可用驱动器"
 }

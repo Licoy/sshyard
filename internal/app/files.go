@@ -337,6 +337,19 @@ type localSide struct {
 	// shortcut: it also stays across a later folder change, until the next plan, delete, or reconnect.
 	listErr bool
 	loaded  bool
+	// drivesView is set when the local side is at the Windows "This PC"
+	// logical drives list rather than inside a concrete folder.
+	drivesView    bool
+	drives        []sftpsvc.Drive
+	drivesAt      time.Time
+	drivesLoading bool
+	driveSeq      int
+	driveCancel   context.CancelFunc
+	driveSel      int
+	driveList     ui.ListState
+	driveRows     []driveRowMark
+	driveWidth    float32
+	driveCols     []string
 }
 
 // filesState is what a files pane keeps: both sides, its transfers and
@@ -438,6 +451,9 @@ func newFilesState(onChange func()) *filesState {
 		sd.list.DragSelect, sd.list.RoundRows = true, true
 		sd.list.Sort = &sd.sort
 	}
+	fs.local.driveSel = -1
+	fs.local.driveList.Selected = &fs.local.driveSel
+	fs.local.driveList.RoundRows = true
 	return fs
 }
 
@@ -461,6 +477,7 @@ func (fs *filesState) close() {
 	fs.closePreview()
 	fs.remote.dropSizes()
 	fs.local.dropSizes()
+	fs.local.stopDrives()
 	fs.remote.closeSearch()
 	fs.local.closeSearch()
 	fs.copies.close()
@@ -738,6 +755,7 @@ func (a *App) listLocal(l *localSide, dir string) {
 		l.err, l.listErr = err.Error(), true
 		return
 	}
+	l.drivesView, l.driveSel = false, -1
 	if l.listErr {
 		l.err, l.listErr = "", false
 	}
@@ -755,7 +773,11 @@ func (a *App) goTo(cn *conn, remote bool, dir string) {
 
 // listAgain lists a side's folder again.
 func (a *App) listAgain(cn *conn, remote bool) {
-	a.goTo(cn, remote, cn.fs.side(remote).dir)
+	if !remote {
+		a.refreshLocal(&cn.fs.local)
+		return
+	}
+	a.goTo(cn, true, cn.fs.remote.dir)
 }
 
 // Upload copies local files and folders into the remote folder dir,
@@ -964,7 +986,7 @@ func (a *App) refreshSides(cn *conn) {
 	}
 	fs := cn.fs
 	if fs.local.loaded {
-		a.listLocal(&fs.local, fs.local.dir)
+		a.refreshLocal(&fs.local)
 	}
 	if fs.remote.client != nil {
 		a.listRemote(&fs.remote, fs.remote.dir)
@@ -975,6 +997,9 @@ func (a *App) refreshSides(cn *conn) {
 func (a *App) Mkdir(cn *conn, remote bool, name string) error {
 	fs := cn.fs
 	if !remote {
+		if fs.local.drivesView || fs.local.dir == "" {
+			return errLocalDirNotDir
+		}
 		if _, err := sftpsvc.MkdirLocal(fs.local.dir, name); err != nil {
 			return err
 		}
@@ -1451,22 +1476,37 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 				local.Children(func() {
 					picked := l.picked()
 					a.sideHeader(c, "lhead:"+strconv.Itoa(cn.id), tok, icons.LocalDisk, m.Local(), []barAction{
-						{Key: "lup", Button: IconButton{Icon: icons.GoUp, Label: m.LocalUp(), Size: Tiny},
-							Do: func() { a.listLocal(l, filepath.Dir(l.dir)) }},
+						{Key: "lup", Button: IconButton{Icon: icons.GoUp, Label: m.LocalUp(), Disabled: l.drivesView, Size: Tiny},
+							Do: func() { a.localUp(l) }},
 						{Key: "lrefresh", Button: IconButton{Icon: icons.Refresh, Label: m.LocalRefresh(), Size: Tiny},
-							Do: func() { a.listLocal(l, l.dir) }},
-						{Key: "lsearch", Button: IconButton{Icon: icons.Search, Label: m.SearchLocalFiles(), Active: l.search != nil, Toggle: true, Size: Tiny},
-							Do: l.toggleSearch},
+							Do: func() { a.refreshLocal(l) }},
+						{Key: "lsearch", Button: IconButton{Icon: icons.Search, Label: m.SearchLocalFiles(), Active: !l.drivesView && l.search != nil, Toggle: true, Disabled: l.drivesView, Size: Tiny},
+							Do: func() {
+								if !l.drivesView {
+									l.toggleSearch()
+								}
+							}},
 						a.hiddenAction("lhidden", m),
-						{Key: "lmkdir", Button: IconButton{Icon: icons.NewFolder, Label: m.LocalNewFolder(), Size: Tiny},
-							Do: func() { fs.ask, fs.askOpen = &nameAsk{kind: askMkdir}, true }},
-						{Key: "upload", Button: IconButton{Icon: icons.Upload, Label: m.UploadSelected(), Disabled: s.client == nil || len(picked) == 0, Size: Tiny},
-							Do: func() { a.Upload(cn, l.paths(false, picked), s.dir) }},
+						{Key: "lmkdir", Button: IconButton{Icon: icons.NewFolder, Label: m.LocalNewFolder(), Disabled: l.drivesView, Size: Tiny},
+							Do: func() {
+								if !l.drivesView {
+									fs.ask, fs.askOpen = &nameAsk{kind: askMkdir}, true
+								}
+							}},
+						{Key: "upload", Button: IconButton{Icon: icons.Upload, Label: m.UploadSelected(), Disabled: s.client == nil || l.drivesView || len(picked) == 0, Size: Tiny},
+							Do: func() {
+								if !l.drivesView {
+									a.Upload(cn, l.paths(false, picked), s.dir)
+								}
+							}},
 					}, m)
 					a.crumbsBar(c, cn, false, tok, m)
-					if l.search != nil {
+					switch {
+					case l.drivesView:
+						a.driveTable(c, cn, m, tok)
+					case l.search != nil:
 						a.searchView(c, cn, false, tok, m)
-					} else {
+					default:
 						tb, opened := a.fileTable(c, cn, false, m, tok)
 						if e, ok := selected(l.sel, l.entries); (tb.Submitted() || opened) && ok {
 							a.openEntry(cn, false, e)
@@ -1478,12 +1518,13 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 				})
 				// remote rows download here, from this pane or another files
 				// pane (on its own connection, in its own queue)
-				if d, ok := ui.Drop[filesDrag](local); ok && d.remote {
+				canDropLocal := !l.drivesView && l.dir != ""
+				if d, ok := ui.Drop[filesDrag](local); ok && d.remote && canDropLocal {
 					if src := a.conns[d.pane]; src != nil && src.fs != nil {
 						a.Download(src, d.paths, l.dir)
 					}
 				}
-				if d, ok := ui.DragOver[filesDrag](local); ok && d.remote {
+				if d, ok := ui.DragOver[filesDrag](local); ok && d.remote && canDropLocal {
 					local.Background(tok.Accent.Alpha(0.08))
 				}
 			})
@@ -1518,7 +1559,7 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 						Do: func() { a.pickUpload(cn, s.dir, true, m) }})
 			}
 			label := m.DownloadSelected()
-			if !dual {
+			if !dual || l.drivesView {
 				label = m.DownloadTo()
 			}
 			return append(acts, barAction{Key: "download", Button: IconButton{Icon: icons.Download, Label: label, Disabled: off || len(picked) == 0, Size: Tiny},
@@ -1717,7 +1758,7 @@ func (a *App) downloadTo(cn *conn, paths []string, m locales.Messages) {
 	if len(paths) == 0 {
 		return
 	}
-	if a.settings.FilesDual && cn.fs.local.dir != "" {
+	if a.settings.FilesDual && !cn.fs.local.drivesView && cn.fs.local.dir != "" {
 		a.Download(cn, paths, cn.fs.local.dir)
 		return
 	}

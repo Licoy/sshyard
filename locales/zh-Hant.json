@@ -2455,5 +2455,16 @@
   "rdpSystemFailed": "無法啟動遠端桌面連線：{error}",
   "rdpSystemHint": "將在 Windows 遠端桌面連線中開啟，由它檢查伺服器憑證並顯示桌面。可在「設定 › 終端機」中變更。",
   "numberDecrease": "減少",
-  "numberIncrease": "增加"
+  "numberIncrease": "增加",
+  "thisPC": "本機",
+  "switchDrive": "切換磁碟機",
+  "colFreeSpace": "可用空間",
+  "driveFree": "{free} 可用",
+  "driveLocal": "本機磁碟",
+  "driveRemovable": "卸除式磁碟",
+  "driveNetwork": "網路磁碟機",
+  "driveOptical": "光碟機",
+  "driveRAM": "RAM 磁碟",
+  "driveUnknown": "磁碟機",
+  "noDrives": "沒有可用的磁碟機"
 }

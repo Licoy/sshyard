@@ -119,7 +119,7 @@ func (a *App) fileEntries(cn *conn, remote bool, m locales.Messages) []menuEntry
 		}
 		if remote {
 			label := m.Download()
-			if !a.settings.FilesDual {
+			if !a.settings.FilesDual || fs.local.drivesView {
 				label = m.DownloadTo()
 			}
 			out = append(out, menuEntry{Icon: icons.Download, Label: label, Disabled: off, Do: func() { a.downloadTo(cn, paths, m) }})
@@ -201,7 +201,7 @@ func (a *App) pasteFrom(cn *conn, remote bool) (*conn, bool) {
 	}
 	from := a.conns[k.pane]
 	switch {
-	case remote && cn.fs.remote.client == nil, !remote && cn.fs.local.dir == "":
+	case remote && cn.fs.remote.client == nil, !remote && (cn.fs.local.drivesView || cn.fs.local.dir == ""):
 		return nil, false
 	case !k.remote:
 		return from, true
@@ -265,6 +265,8 @@ func (a *App) doAsk(cn *conn, ask *nameAsk) error {
 	case askNewFile:
 		if ask.remote {
 			_, err = c.CreateFile(fs.remote.dir, ask.value)
+		} else if fs.local.drivesView || fs.local.dir == "" {
+			err = errLocalDirNotDir
 		} else {
 			_, err = sftpsvc.CreateLocalFile(fs.local.dir, ask.value)
 		}

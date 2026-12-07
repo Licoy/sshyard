@@ -2455,5 +2455,16 @@
   "rdpSystemFailed": "リモート デスクトップ接続を起動できません: {error}",
   "rdpSystemHint": "Windows のリモート デスクトップ接続で開きます。サーバー証明書の確認とデスクトップの表示はリモート デスクトップ接続が行います。設定 › ターミナルで変更できます。",
   "numberDecrease": "減らす",
-  "numberIncrease": "増やす"
+  "numberIncrease": "増やす",
+  "thisPC": "PC",
+  "switchDrive": "ドライブを切り替え",
+  "colFreeSpace": "空き容量",
+  "driveFree": "空き {free}",
+  "driveLocal": "ローカル ディスク",
+  "driveRemovable": "リムーバブル ディスク",
+  "driveNetwork": "ネットワーク ドライブ",
+  "driveOptical": "光学ドライブ",
+  "driveRAM": "RAM ディスク",
+  "driveUnknown": "ドライブ",
+  "noDrives": "利用可能なドライブがありません"
 }

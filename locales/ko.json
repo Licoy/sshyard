@@ -3178,5 +3178,16 @@
   "rdpSystemFailed": "원격 데스크톱 연결을 시작할 수 없습니다: {error}",
   "rdpSystemHint": "Windows 원격 데스크톱 연결에서 열리며, 서버 인증서 확인과 데스크톱 표시는 원격 데스크톱 연결이 담당합니다. 설정 › 터미널에서 바꿀 수 있습니다.",
   "numberDecrease": "감소",
-  "numberIncrease": "증가"
+  "numberIncrease": "증가",
+  "thisPC": "내 PC",
+  "switchDrive": "드라이브 전환",
+  "colFreeSpace": "사용 가능",
+  "driveFree": "{free} 사용 가능",
+  "driveLocal": "로컬 디스크",
+  "driveRemovable": "이동식 디스크",
+  "driveNetwork": "네트워크 드라이브",
+  "driveOptical": "광학 드라이브",
+  "driveRAM": "RAM 디스크",
+  "driveUnknown": "드라이브",
+  "noDrives": "사용 가능한 드라이브가 없습니다"
 }

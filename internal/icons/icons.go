@@ -238,6 +238,12 @@ var (
 	BackupFolder  = MoveTo
 )
 
+// Local drive kinds on Windows.
+var (
+	RemovableDrive = SerialHost
+	NetworkDrive   = Cloud
+)
+
 // HostIcon is an icon a host can be given, by the key it is saved under.
 type HostIcon struct {
 	Key  string
