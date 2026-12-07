@@ -683,10 +683,10 @@
   "aiReviewNone": "なし",
   "aiContextLines": "ターミナルのコンテキスト行数",
   "aiMaxToolCalls": "1 ターンあたりのツール呼び出し上限",
-  "aiMaxToolCallsNote": "上限に達すると確認のため一時停止します。0 で無制限、空欄で既定値",
+  "aiMaxToolCallsNote": "上限に達すると確認のため一時停止します（1〜10000）。0 で無制限、空欄で既定値",
   "aiAuditDays": "監査ログの保持期間（日）",
   "aiRequestTimeout": "リクエストのタイムアウト（秒）",
-  "aiRequestTimeoutNote": "応答の開始や次の部分を待つ最長時間。これを超えるとリクエストは失敗します",
+  "aiRequestTimeoutNote": "応答の開始や次の部分を待つ最長時間（10〜1800 秒）。これを超えるとリクエストは失敗します",
   "aiDismiss": "閉じる",
   "aiRedact": "秘密情報を伏せる",
   "aiRedactNote": "モデルに送信する前に、秘密鍵やトークンと疑われる内容をマスクします。",
@@ -2453,5 +2453,7 @@
   "rdpOpenBuiltIn": "SSHYard で開く",
   "rdpOpenedInSystem": "{name} をリモート デスクトップ接続で開きました",
   "rdpSystemFailed": "リモート デスクトップ接続を起動できません: {error}",
-  "rdpSystemHint": "Windows のリモート デスクトップ接続で開きます。サーバー証明書の確認とデスクトップの表示はリモート デスクトップ接続が行います。設定 › ターミナルで変更できます。"
+  "rdpSystemHint": "Windows のリモート デスクトップ接続で開きます。サーバー証明書の確認とデスクトップの表示はリモート デスクトップ接続が行います。設定 › ターミナルで変更できます。",
+  "numberDecrease": "減らす",
+  "numberIncrease": "増やす"
 }

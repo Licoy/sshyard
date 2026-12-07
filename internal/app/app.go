@@ -630,8 +630,9 @@ type App struct {
 	// aiWait is the AI request timeout field, in seconds.
 	aiWait float64
 	// aiCalls is the tool-call limit field, empty for the default.
-	aiCalls   string
-	aiModeIdx int
+	aiCalls      string
+	aiCallsFocus bool
+	aiModeIdx    int
 	// review is the review model's settings controls.
 	review   reviewControls
 	aiHold   focusHold

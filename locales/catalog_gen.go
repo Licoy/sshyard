@@ -6943,11 +6943,11 @@ func (msgs Messages) AiMaxToolCalls() string {
 	return Catalog.Format(msgs.locale, "aiMaxToolCalls", nil)
 }
 
-// AiMaxToolCallsNote says "Pauses for your go-ahead at the limit. Enter 0 for no limit; leave empty for the default"
+// AiMaxToolCallsNote says "Pauses for your go-ahead at the limit (1–10000). Enter 0 for no limit; leave empty for the default"
 // in the language the app shows.
 func AiMaxToolCallsNote() string { return In(i18n.Locale()).AiMaxToolCallsNote() }
 
-// AiMaxToolCallsNote says "Pauses for your go-ahead at the limit. Enter 0 for no limit; leave empty for the default"
+// AiMaxToolCallsNote says "Pauses for your go-ahead at the limit (1–10000). Enter 0 for no limit; leave empty for the default"
 // in the language of msgs.
 func (msgs Messages) AiMaxToolCallsNote() string {
 	return Catalog.Format(msgs.locale, "aiMaxToolCallsNote", nil)
@@ -6973,11 +6973,11 @@ func (msgs Messages) AiRequestTimeout() string {
 	return Catalog.Format(msgs.locale, "aiRequestTimeout", nil)
 }
 
-// AiRequestTimeoutNote says "How long to wait for a reply to start, or for its next part, before the request fails"
+// AiRequestTimeoutNote says "How long to wait for a reply to start, or for its next part, before the request fails (10–1800 s)"
 // in the language the app shows.
 func AiRequestTimeoutNote() string { return In(i18n.Locale()).AiRequestTimeoutNote() }
 
-// AiRequestTimeoutNote says "How long to wait for a reply to start, or for its next part, before the request fails"
+// AiRequestTimeoutNote says "How long to wait for a reply to start, or for its next part, before the request fails (10–1800 s)"
 // in the language of msgs.
 func (msgs Messages) AiRequestTimeoutNote() string {
 	return Catalog.Format(msgs.locale, "aiRequestTimeoutNote", nil)
@@ -22885,4 +22885,24 @@ func RdpSystemHint() string { return In(i18n.Locale()).RdpSystemHint() }
 // in the language of msgs.
 func (msgs Messages) RdpSystemHint() string {
 	return Catalog.Format(msgs.locale, "rdpSystemHint", nil)
+}
+
+// NumberDecrease says "Decrease"
+// in the language the app shows.
+func NumberDecrease() string { return In(i18n.Locale()).NumberDecrease() }
+
+// NumberDecrease says "Decrease"
+// in the language of msgs.
+func (msgs Messages) NumberDecrease() string {
+	return Catalog.Format(msgs.locale, "numberDecrease", nil)
+}
+
+// NumberIncrease says "Increase"
+// in the language the app shows.
+func NumberIncrease() string { return In(i18n.Locale()).NumberIncrease() }
+
+// NumberIncrease says "Increase"
+// in the language of msgs.
+func (msgs Messages) NumberIncrease() string {
+	return Catalog.Format(msgs.locale, "numberIncrease", nil)
 }
