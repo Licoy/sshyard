@@ -947,7 +947,7 @@ func (a *App) transfersField(c *ui.Context, m locales.Messages, tok theme.Tokens
 		ui.Column(c).Gap(4).FillWidth().Children(func() {
 			formCheckbox(c.Key("f:xfer"), &f.transfers, m.TermXferHost())
 			hint := m.TermXferHostHint()
-			if !a.settings.TerminalTransfers {
+			if !a.settings.AnyTerminalTransferEnabled() {
 				hint = m.TermXferDisabledGlobally()
 			}
 			ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)

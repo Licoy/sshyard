@@ -727,14 +727,95 @@ func (a *App) prefTerminal(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 			}
 		})
 	})
+	a.prefTerminalTransfers(c, m, tok, s, changed)
+}
+
+func (a *App) prefTerminalTransfers(c *ui.Context, m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
 	a.settingsSection(c, tok, icons.MoveTo, m.TermXferSection(), func(g *settingsGroup) {
-		g.row(m.TermXferSetting(), m.TermXferSettingNote(), func() {
-			on := s.TerminalTransfers
-			if formSwitch(c.Key("termxfer"), &on).Label(m.TermXferSetting()).Changed() {
-				s.TerminalTransfers, *changed = on, true
+		g.row(m.TermXferZmodem(), m.TermXferZmodemNote(), func() {
+			on := s.ZmodemEnabled()
+			if formSwitch(c.Key("termxfer:zmodem"), &on).Label(m.TermXferZmodem()).Changed() {
+				s.SetZmodemEnabled(on)
+				*changed = true
 			}
 		})
+		if s.ZmodemEnabled() {
+			g.row(m.TermXferRzArgs(), m.TermXferRzArgsNote(), func() {
+				a.transferArgsField(c, m, tok, "termxfer:rzargs", "rz", settings.DefaultRzArgs,
+					&a.rzArgs, &a.rzArgsFocus, &s.TerminalTransfer.RzArgs,
+					m.TermXferRzArgs(), m.TermXferRzArgsPlaceholder(), m.TermXferRzArgsReset(), changed)
+			})
+		}
+		g.row(m.TermXferTrzsz(), m.TermXferTrzszNote(), func() {
+			on := s.TrzszEnabled()
+			if formSwitch(c.Key("termxfer:trzsz"), &on).Label(m.TermXferTrzsz()).Changed() {
+				s.SetTrzszEnabled(on)
+				*changed = true
+			}
+		})
+		if s.TrzszEnabled() {
+			g.row(m.TermXferTrzArgs(), m.TermXferTrzArgsNote(), func() {
+				a.transferArgsField(c, m, tok, "termxfer:trzargs", "trz", "",
+					&a.trzArgs, &a.trzArgsFocus, &s.TerminalTransfer.TrzArgs,
+					m.TermXferTrzArgs(), m.TermXferTrzArgsPlaceholder(), m.TermXferTrzArgsReset(), changed)
+			})
+		}
+		if s.AnyTerminalTransferEnabled() {
+			g.row(m.TermXferDropProtocol(), m.TermXferDropProtocolNote(), func() {
+				codes := []string{settings.TermDropAsk}
+				labels := []string{m.TermXferDropAsk()}
+				if s.ZmodemEnabled() {
+					codes = append(codes, settings.TermDropZmodem)
+					labels = append(labels, m.TermXferDropProtoRz())
+				}
+				if s.TrzszEnabled() {
+					codes = append(codes, settings.TermDropTrzsz)
+					labels = append(labels, m.TermXferDropProtoTrz())
+				}
+				a.termDropChoice = max(slices.Index(codes, s.EffectiveDropProtocol()), 0)
+				if formSegmented(c.Key("termxfer:drop"), &a.termDropChoice, false, labels...).Label(m.TermXferDropProtocol()).Changed() {
+					if a.termDropChoice >= 0 && a.termDropChoice < len(codes) {
+						s.TerminalTransfer.DropProtocol, *changed = codes[a.termDropChoice], true
+					}
+				}
+			})
+			g.row(m.TermXferDownloadFolder(), m.TermXferDownloadFolderNote(), func() {
+				dir := a.termXferDownloadsDir()
+				ui.Text(c, dir).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().MaxWidth(180).Tooltip(dir)
+				if (IconButton{Icon: icons.Edit, Label: m.TermXferChangeDownloadFolder(), Disabled: a.p.PickFolder == nil, Size: Small}).Clicked(c, "termxfer-dir:choose") {
+					a.chooseTermXferDownloadDir(m, dir)
+				}
+				if (IconButton{Icon: icons.Reset, Label: m.TermXferResetDownloadFolder(), Disabled: s.TerminalTransfer.DownloadDir == "", Size: Small}).Clicked(c, "termxfer-dir:reset") {
+					s.TerminalTransfer.DownloadDir, *changed = "", true
+				}
+			})
+		}
 	})
+}
+
+func (a *App) transferArgsField(c *ui.Context, m locales.Messages, tok theme.Tokens, key, cmd, def string, buf *string, wasFocused *bool, target *string, label, placeholder, resetLabel string, changed *bool) {
+	ui.Text(c, cmd).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
+	in := formTextInput(c.Key(key), buf).Label(label).Placeholder(placeholder).Width(120)
+	focused := in.Focused()
+	focusLeft := in.FocusLeft()
+	switch {
+	case in.Submitted() || focusLeft || (*wasFocused && !focused):
+		if clean, ok := settings.ParseTransferArgs(cmd, *buf); !ok {
+			*buf = *target
+			a.toast(func(m locales.Messages) ui.Toast { return ui.Toast{Title: m.TermXferArgsInvalid(), Type: "error"} })
+		} else {
+			*buf = clean
+			if clean != *target {
+				*target, *changed = clean, true
+			}
+		}
+	case focused && *buf != *target && in.Shortcut(0, ui.KeyEscape):
+		*buf = *target
+	}
+	*wasFocused = focused
+	if (IconButton{Icon: icons.Reset, Label: resetLabel, Disabled: *target == def && *buf == def, Size: Small}).Clicked(c, key+":reset") {
+		*buf, *target, *changed = def, def, true
+	}
 }
 
 func (a *App) prefMonitoring(c *ui.Context, m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
@@ -841,6 +922,26 @@ func (a *App) chooseDownloadDir(m locales.Messages, start string) {
 			if dir != "" {
 				s := a.settings
 				s.DownloadDir = dir
+				if err := a.ApplySettings(s); err != nil {
+					a.toastError(m.ErrGeneric(err.Error()))
+				}
+			}
+		})
+	}()
+}
+
+func (a *App) chooseTermXferDownloadDir(m locales.Messages, start string) {
+	title := m.TermXferChangeDownloadFolder()
+	go func() {
+		dir, err := a.p.PickFolder(title, start)
+		a.post(func() {
+			if err != nil {
+				a.toastError(m.ErrGeneric(err.Error()))
+				return
+			}
+			if dir != "" {
+				s := a.settings
+				s.TerminalTransfer.DownloadDir = dir
 				if err := a.ApplySettings(s); err != nil {
 					a.toastError(m.ErrGeneric(err.Error()))
 				}

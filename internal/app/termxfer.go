@@ -16,6 +16,7 @@ import (
 
 	"github.com/Licoy/sshyard/internal/awake"
 	"github.com/Licoy/sshyard/internal/icons"
+	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/trzsz"
@@ -226,10 +227,11 @@ type xferAsk struct {
 
 // xferDrop asks how files dropped on a remote terminal go.
 type xferDrop struct {
-	open  bool
-	pane  int
-	files []string
-	dirs  bool
+	open      bool
+	pane      int
+	files     []string
+	dirs      bool
+	altScreen bool
 }
 
 // xferState is the questions of the terminals' transfers.
@@ -261,16 +263,24 @@ func (a *App) armTransfers(c *conn) {
 }
 
 // findTransfer finds in p the first transfer the shell starts, a ZMODEM
-// or a trzsz one, and where; none while the setting or the host turned
+// or a trzsz one, and where; none while the protocol or the host turned
 // them off. A trzsz transfer is found once.
 func (a *App) findTransfer(x *xferPane, hostID string, p []byte) (int, *zmodem.Offer, *trzsz.Offer) {
-	if !a.xferOn.Load() || a.transfersOff(hostID) {
+	zOn, tOn := a.xferZmodemOn.Load(), a.xferTrzszOn.Load()
+	if (!zOn && !tOn) || a.transfersOff(hostID) {
 		return -1, nil, nil
 	}
-	zat, zo := zmodem.Find(p)
-	tat, to := trzsz.Find(p)
-	if to != nil && to.ID != "" && x.seen[to.ID] {
-		to = nil
+	zat, tat := -1, -1
+	var zo *zmodem.Offer
+	var to *trzsz.Offer
+	if zOn {
+		zat, zo = zmodem.Find(p)
+	}
+	if tOn {
+		tat, to = trzsz.Find(p)
+		if to != nil && to.ID != "" && x.seen[to.ID] {
+			to = nil
+		}
 	}
 	switch {
 	case zo != nil && (to == nil || zat < tat):
@@ -427,7 +437,7 @@ func (a *App) answerXfer(ask *xferAsk, r xferReply) {
 func (a *App) pickXfer(ask *xferAsk, m locales.Messages, folder bool) {
 	var start string
 	if ask.mode == xferDownload {
-		start = a.downloadsDir()
+		start = a.termXferDownloadsDir()
 	}
 	pick := func() ([]string, error) {
 		switch {
@@ -552,7 +562,12 @@ func (a *App) xferAskView(c *ui.Context, m locales.Messages) {
 				ui.Text(c, m.TermXferSendBody(ask.host, ask.proto)).FontSize(theme.Body)
 			}
 			ui.Text(c, a.oscPaneName(m, ask.pane)).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+			var downloadDir string
 			if ask.mode == xferDownload {
+				downloadDir = a.termXferDownloadsDir()
+				if downloadDir != "" {
+					ui.Text(c, m.TermXferSavePath(downloadDir)).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Tooltip(downloadDir)
+				}
 				ui.Text(c, m.TermXferNoOverwrite()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 			}
 			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
@@ -567,7 +582,7 @@ func (a *App) xferAskView(c *ui.Context, m locales.Messages) {
 						a.pickXfer(ask, m, true)
 					}
 					if pill(c, m.TermXferSaveDownloads(), true, false, false) {
-						a.answerXfer(ask, xferReply{dir: a.downloadsDir(), m: m})
+						a.answerXfer(ask, xferReply{dir: downloadDir, m: m})
 					}
 				default:
 					if ask.mode == xferUploadDir {
@@ -642,9 +657,12 @@ func (a *App) xferBanner(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 	c.After(250 * time.Millisecond)
 }
 
-// dropOnRemote asks how files dropped on a remote terminal are sent.
+// dropOnRemote sends files dropped on a remote terminal right away when a
+// default drag-and-drop protocol is chosen (except in a full-screen program
+// or when folders require trz), otherwise asks the user.
 func (a *App) dropOnRemote(cn *conn, files []string) {
-	if cn.xfer == nil || !a.settings.TerminalTransfers || a.transfersOff(cn.host.ID) || cn.xfer.active() {
+	zOn, tOn := a.settings.ZmodemEnabled(), a.settings.TrzszEnabled()
+	if cn.xfer == nil || (!zOn && !tOn) || a.transfersOff(cn.host.ID) || cn.xfer.active() {
 		return
 	}
 	dirs := false
@@ -653,25 +671,45 @@ func (a *App) dropOnRemote(cn *conn, files []string) {
 			dirs = true
 		}
 	}
-	a.xfer.drop = &xferDrop{open: true, pane: cn.id, files: files, dirs: dirs}
+	if dirs && !tOn {
+		a.toast(func(m locales.Messages) ui.Toast {
+			return ui.Toast{Title: m.TermXferDropDirsNoTrz(), Type: "error"}
+		})
+		return
+	}
+	altScreen := cn.s != nil && cn.s.Term != nil && cn.s.Term.Modes().AltScreen
+	d := &xferDrop{open: true, pane: cn.id, files: files, dirs: dirs, altScreen: altScreen}
+	if !altScreen {
+		switch a.settings.EffectiveDropProtocol() {
+		case settings.TermDropZmodem:
+			if !dirs && zOn {
+				a.sendDropped(d, protoZmodem)
+				return
+			}
+		case settings.TermDropTrzsz:
+			if tOn {
+				a.sendDropped(d, protoTrzsz)
+				return
+			}
+		}
+	}
+	a.xfer.drop = d
 }
 
 // sendDropped types the command that receives the files dropped, which
 // then wait for the transfer it starts.
 func (a *App) sendDropped(d *xferDrop, proto string) {
 	d.open = false
-	a.xfer.drop = nil
+	if a.xfer.drop == d {
+		a.xfer.drop = nil
+	}
 	cn := a.conns[d.pane]
 	if cn == nil || cn.xfer == nil {
 		return
 	}
-	// rz renames a file whose name is taken (-E); so does trz.
-	cmd := "rz -E\r"
+	cmd := settings.BuildRzCommand(a.settings.TerminalTransfer.RzArgs) + "\r"
 	if proto == protoTrzsz {
-		cmd = "trz\r"
-		if d.dirs {
-			cmd = "trz -d\r"
-		}
+		cmd = settings.BuildTrzCommand(a.settings.TerminalTransfer.TrzArgs, d.dirs) + "\r"
 	}
 	cn.xfer.drop(d.files, proto, time.Now().Add(xferDropWait))
 	if err := cn.s.Send([]byte(cmd)); err != nil {
@@ -686,15 +724,39 @@ func (a *App) xferDropView(c *ui.Context, m locales.Messages) {
 	if d == nil {
 		return
 	}
+	zOn, tOn := a.settings.ZmodemEnabled(), a.settings.TrzszEnabled()
+	showRz := zOn && !d.dirs
+	showTrz := tOn
+	if !showRz && !showTrz {
+		a.xfer.drop = nil
+		return
+	}
 	tok := currentTokens(c)
 	host := ""
 	if cn := a.conns[d.pane]; cn != nil {
 		host = cn.host.Label()
 	}
+	rzCmd := settings.BuildRzCommand(a.settings.TerminalTransfer.RzArgs)
+	trzCmd := settings.BuildTrzCommand(a.settings.TerminalTransfer.TrzArgs, d.dirs)
+	var preview string
+	switch {
+	case showRz && showTrz:
+		preview = rzCmd + " / " + trzCmd
+	case showRz:
+		preview = rzCmd
+	default:
+		preview = trzCmd
+	}
+	rzPrimary := showRz && (!showTrz || a.settings.EffectiveDropProtocol() == settings.TermDropZmodem)
+	trzPrimary := showTrz && !rzPrimary
 	sheet(ui.Modal(c, &d.open, func() {
 		ui.Column(c).Gap(14).Width(440).Children(func() {
 			sheetTitle(c, m.TermXferDropTitle(strconv.Itoa(len(d.files)), host))
 			ui.Text(c, m.TermXferDropBody()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+			ui.Text(c, m.TermXferDropCmd(preview)).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			if d.altScreen {
+				notice(c, "xfer:alt", icons.Warning, tok.Warning, m.TermXferDropAltScreen())
+			}
 			if d.dirs {
 				ui.Text(c, m.TermXferDropDirs()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 			}
@@ -704,11 +766,15 @@ func (a *App) xferDropView(c *ui.Context, m locales.Messages) {
 					d.open = false
 				}
 				ui.Spacer(c)
-				if pill(c, m.TermXferDropRz(), false, false, d.dirs) {
-					a.sendDropped(d, protoZmodem)
+				if showRz {
+					if pill(c, m.TermXferDropRz(), rzPrimary, false, false) {
+						a.sendDropped(d, protoZmodem)
+					}
 				}
-				if pill(c, m.TermXferDropTrz(), true, false, false) {
-					a.sendDropped(d, protoTrzsz)
+				if showTrz {
+					if pill(c, m.TermXferDropTrz(), trzPrimary, false, false) {
+						a.sendDropped(d, protoTrzsz)
+					}
 				}
 			})
 		})

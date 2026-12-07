@@ -650,7 +650,7 @@ func (a *App) termElement(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn
 			t.Focus = n.ID
 			a.focusReq = cn.id
 		}
-	} else if a.settings.TerminalTransfers && cn.s.Status().State == session.Connected {
+	} else if a.settings.AnyTerminalTransferEnabled() && cn.s.Status().State == session.Connected {
 		if files := term.DroppedFiles(); len(files) > 0 {
 			a.dropOnRemote(cn, files)
 			t.Focus = n.ID

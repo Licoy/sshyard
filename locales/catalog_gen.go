@@ -20737,24 +20737,224 @@ func (msgs Messages) TermXferSection() string {
 	return Catalog.Format(msgs.locale, "termXferSection", nil)
 }
 
-// TermXferSetting says "rz/sz and trz/tsz"
+// TermXferZmodem says "ZMODEM (rz / sz)"
 // in the language the app shows.
-func TermXferSetting() string { return In(i18n.Locale()).TermXferSetting() }
+func TermXferZmodem() string { return In(i18n.Locale()).TermXferZmodem() }
 
-// TermXferSetting says "rz/sz and trz/tsz"
+// TermXferZmodem says "ZMODEM (rz / sz)"
 // in the language of msgs.
-func (msgs Messages) TermXferSetting() string {
-	return Catalog.Format(msgs.locale, "termXferSetting", nil)
+func (msgs Messages) TermXferZmodem() string {
+	return Catalog.Format(msgs.locale, "termXferZmodem", nil)
 }
 
-// TermXferSettingNote says "Lets a terminal take the ZMODEM (rz, sz) and trzsz (trz, tsz) transfers its shell starts. Each is confirmed first."
+// TermXferZmodemNote says "Lets a terminal take ZMODEM transfers its shell starts (confirmed first) and send dropped files with rz."
 // in the language the app shows.
-func TermXferSettingNote() string { return In(i18n.Locale()).TermXferSettingNote() }
+func TermXferZmodemNote() string { return In(i18n.Locale()).TermXferZmodemNote() }
 
-// TermXferSettingNote says "Lets a terminal take the ZMODEM (rz, sz) and trzsz (trz, tsz) transfers its shell starts. Each is confirmed first."
+// TermXferZmodemNote says "Lets a terminal take ZMODEM transfers its shell starts (confirmed first) and send dropped files with rz."
 // in the language of msgs.
-func (msgs Messages) TermXferSettingNote() string {
-	return Catalog.Format(msgs.locale, "termXferSettingNote", nil)
+func (msgs Messages) TermXferZmodemNote() string {
+	return Catalog.Format(msgs.locale, "termXferZmodemNote", nil)
+}
+
+// TermXferTrzsz says "trzsz (trz / tsz)"
+// in the language the app shows.
+func TermXferTrzsz() string { return In(i18n.Locale()).TermXferTrzsz() }
+
+// TermXferTrzsz says "trzsz (trz / tsz)"
+// in the language of msgs.
+func (msgs Messages) TermXferTrzsz() string {
+	return Catalog.Format(msgs.locale, "termXferTrzsz", nil)
+}
+
+// TermXferTrzszNote says "Lets a terminal take trzsz transfers its shell starts (confirmed first) and send dropped files or folders with trz."
+// in the language the app shows.
+func TermXferTrzszNote() string { return In(i18n.Locale()).TermXferTrzszNote() }
+
+// TermXferTrzszNote says "Lets a terminal take trzsz transfers its shell starts (confirmed first) and send dropped files or folders with trz."
+// in the language of msgs.
+func (msgs Messages) TermXferTrzszNote() string {
+	return Catalog.Format(msgs.locale, "termXferTrzszNote", nil)
+}
+
+// TermXferRzArgs says "rz upload flags"
+// in the language the app shows.
+func TermXferRzArgs() string { return In(i18n.Locale()).TermXferRzArgs() }
+
+// TermXferRzArgs says "rz upload flags"
+// in the language of msgs.
+func (msgs Messages) TermXferRzArgs() string {
+	return Catalog.Format(msgs.locale, "termXferRzArgs", nil)
+}
+
+// TermXferRzArgsNote says "Flags passed to rz when files are dropped, such as -E, -Ebe or -y. Clear to run plain rz."
+// in the language the app shows.
+func TermXferRzArgsNote() string { return In(i18n.Locale()).TermXferRzArgsNote() }
+
+// TermXferRzArgsNote says "Flags passed to rz when files are dropped, such as -E, -Ebe or -y. Clear to run plain rz."
+// in the language of msgs.
+func (msgs Messages) TermXferRzArgsNote() string {
+	return Catalog.Format(msgs.locale, "termXferRzArgsNote", nil)
+}
+
+// TermXferRzArgsPlaceholder says "e.g. -Ebe"
+// in the language the app shows.
+func TermXferRzArgsPlaceholder() string { return In(i18n.Locale()).TermXferRzArgsPlaceholder() }
+
+// TermXferRzArgsPlaceholder says "e.g. -Ebe"
+// in the language of msgs.
+func (msgs Messages) TermXferRzArgsPlaceholder() string {
+	return Catalog.Format(msgs.locale, "termXferRzArgsPlaceholder", nil)
+}
+
+// TermXferRzArgsReset says "Restore Default rz Flags"
+// in the language the app shows.
+func TermXferRzArgsReset() string { return In(i18n.Locale()).TermXferRzArgsReset() }
+
+// TermXferRzArgsReset says "Restore Default rz Flags"
+// in the language of msgs.
+func (msgs Messages) TermXferRzArgsReset() string {
+	return Catalog.Format(msgs.locale, "termXferRzArgsReset", nil)
+}
+
+// TermXferTrzArgs says "trz upload flags"
+// in the language the app shows.
+func TermXferTrzArgs() string { return In(i18n.Locale()).TermXferTrzArgs() }
+
+// TermXferTrzArgs says "trz upload flags"
+// in the language of msgs.
+func (msgs Messages) TermXferTrzArgs() string {
+	return Catalog.Format(msgs.locale, "termXferTrzArgs", nil)
+}
+
+// TermXferTrzArgsNote says "Flags passed to trz when files are dropped, such as -y or -b. Folders add -d automatically."
+// in the language the app shows.
+func TermXferTrzArgsNote() string { return In(i18n.Locale()).TermXferTrzArgsNote() }
+
+// TermXferTrzArgsNote says "Flags passed to trz when files are dropped, such as -y or -b. Folders add -d automatically."
+// in the language of msgs.
+func (msgs Messages) TermXferTrzArgsNote() string {
+	return Catalog.Format(msgs.locale, "termXferTrzArgsNote", nil)
+}
+
+// TermXferTrzArgsPlaceholder says "Optional, e.g. -y"
+// in the language the app shows.
+func TermXferTrzArgsPlaceholder() string { return In(i18n.Locale()).TermXferTrzArgsPlaceholder() }
+
+// TermXferTrzArgsPlaceholder says "Optional, e.g. -y"
+// in the language of msgs.
+func (msgs Messages) TermXferTrzArgsPlaceholder() string {
+	return Catalog.Format(msgs.locale, "termXferTrzArgsPlaceholder", nil)
+}
+
+// TermXferTrzArgsReset says "Clear trz Flags"
+// in the language the app shows.
+func TermXferTrzArgsReset() string { return In(i18n.Locale()).TermXferTrzArgsReset() }
+
+// TermXferTrzArgsReset says "Clear trz Flags"
+// in the language of msgs.
+func (msgs Messages) TermXferTrzArgsReset() string {
+	return Catalog.Format(msgs.locale, "termXferTrzArgsReset", nil)
+}
+
+// TermXferArgsInvalid says "Only safe command flags are allowed, without shell operators or control characters"
+// in the language the app shows.
+func TermXferArgsInvalid() string { return In(i18n.Locale()).TermXferArgsInvalid() }
+
+// TermXferArgsInvalid says "Only safe command flags are allowed, without shell operators or control characters"
+// in the language of msgs.
+func (msgs Messages) TermXferArgsInvalid() string {
+	return Catalog.Format(msgs.locale, "termXferArgsInvalid", nil)
+}
+
+// TermXferDropProtocol says "Files dropped on terminal"
+// in the language the app shows.
+func TermXferDropProtocol() string { return In(i18n.Locale()).TermXferDropProtocol() }
+
+// TermXferDropProtocol says "Files dropped on terminal"
+// in the language of msgs.
+func (msgs Messages) TermXferDropProtocol() string {
+	return Catalog.Format(msgs.locale, "termXferDropProtocol", nil)
+}
+
+// TermXferDropProtocolNote says "Choose whether dropping files asks first or sends right away with rz or trz. Full-screen programs still ask."
+// in the language the app shows.
+func TermXferDropProtocolNote() string { return In(i18n.Locale()).TermXferDropProtocolNote() }
+
+// TermXferDropProtocolNote says "Choose whether dropping files asks first or sends right away with rz or trz. Full-screen programs still ask."
+// in the language of msgs.
+func (msgs Messages) TermXferDropProtocolNote() string {
+	return Catalog.Format(msgs.locale, "termXferDropProtocolNote", nil)
+}
+
+// TermXferDropAsk says "Ask every time"
+// in the language the app shows.
+func TermXferDropAsk() string { return In(i18n.Locale()).TermXferDropAsk() }
+
+// TermXferDropAsk says "Ask every time"
+// in the language of msgs.
+func (msgs Messages) TermXferDropAsk() string {
+	return Catalog.Format(msgs.locale, "termXferDropAsk", nil)
+}
+
+// TermXferDropProtoRz says "ZMODEM (rz)"
+// in the language the app shows.
+func TermXferDropProtoRz() string { return In(i18n.Locale()).TermXferDropProtoRz() }
+
+// TermXferDropProtoRz says "ZMODEM (rz)"
+// in the language of msgs.
+func (msgs Messages) TermXferDropProtoRz() string {
+	return Catalog.Format(msgs.locale, "termXferDropProtoRz", nil)
+}
+
+// TermXferDropProtoTrz says "trzsz (trz)"
+// in the language the app shows.
+func TermXferDropProtoTrz() string { return In(i18n.Locale()).TermXferDropProtoTrz() }
+
+// TermXferDropProtoTrz says "trzsz (trz)"
+// in the language of msgs.
+func (msgs Messages) TermXferDropProtoTrz() string {
+	return Catalog.Format(msgs.locale, "termXferDropProtoTrz", nil)
+}
+
+// TermXferDownloadFolder says "Terminal download folder"
+// in the language the app shows.
+func TermXferDownloadFolder() string { return In(i18n.Locale()).TermXferDownloadFolder() }
+
+// TermXferDownloadFolder says "Terminal download folder"
+// in the language of msgs.
+func (msgs Messages) TermXferDownloadFolder() string {
+	return Catalog.Format(msgs.locale, "termXferDownloadFolder", nil)
+}
+
+// TermXferDownloadFolderNote says "Default folder for files received with sz or tsz. Follows Files › Default download folder when unset."
+// in the language the app shows.
+func TermXferDownloadFolderNote() string { return In(i18n.Locale()).TermXferDownloadFolderNote() }
+
+// TermXferDownloadFolderNote says "Default folder for files received with sz or tsz. Follows Files › Default download folder when unset."
+// in the language of msgs.
+func (msgs Messages) TermXferDownloadFolderNote() string {
+	return Catalog.Format(msgs.locale, "termXferDownloadFolderNote", nil)
+}
+
+// TermXferChangeDownloadFolder says "Change Terminal Download Folder"
+// in the language the app shows.
+func TermXferChangeDownloadFolder() string { return In(i18n.Locale()).TermXferChangeDownloadFolder() }
+
+// TermXferChangeDownloadFolder says "Change Terminal Download Folder"
+// in the language of msgs.
+func (msgs Messages) TermXferChangeDownloadFolder() string {
+	return Catalog.Format(msgs.locale, "termXferChangeDownloadFolder", nil)
+}
+
+// TermXferResetDownloadFolder says "Follow Default Download Folder"
+// in the language the app shows.
+func TermXferResetDownloadFolder() string { return In(i18n.Locale()).TermXferResetDownloadFolder() }
+
+// TermXferResetDownloadFolder says "Follow Default Download Folder"
+// in the language of msgs.
+func (msgs Messages) TermXferResetDownloadFolder() string {
+	return Catalog.Format(msgs.locale, "termXferResetDownloadFolder", nil)
 }
 
 // TermXferHost says "Take rz/sz and trz/tsz transfers"
@@ -20869,6 +21069,16 @@ func TermXferSaveDownloads() string { return In(i18n.Locale()).TermXferSaveDownl
 // in the language of msgs.
 func (msgs Messages) TermXferSaveDownloads() string {
 	return Catalog.Format(msgs.locale, "termXferSaveDownloads", nil)
+}
+
+// TermXferSavePath says "Default folder: {dir}"
+// in the language the app shows.
+func TermXferSavePath(dir string) string { return In(i18n.Locale()).TermXferSavePath(dir) }
+
+// TermXferSavePath says "Default folder: {dir}"
+// in the language of msgs.
+func (msgs Messages) TermXferSavePath(dir string) string {
+	return Catalog.Format(msgs.locale, "termXferSavePath", map[string]any{"dir": dir})
 }
 
 // TermXferWaiting says "Waiting for {protocol}…"
@@ -21029,6 +21239,36 @@ func TermXferDropDirs() string { return In(i18n.Locale()).TermXferDropDirs() }
 // in the language of msgs.
 func (msgs Messages) TermXferDropDirs() string {
 	return Catalog.Format(msgs.locale, "termXferDropDirs", nil)
+}
+
+// TermXferDropDirsNoTrz says "ZMODEM does not support folders. Enable trzsz in Settings › Terminal or use the Files pane"
+// in the language the app shows.
+func TermXferDropDirsNoTrz() string { return In(i18n.Locale()).TermXferDropDirsNoTrz() }
+
+// TermXferDropDirsNoTrz says "ZMODEM does not support folders. Enable trzsz in Settings › Terminal or use the Files pane"
+// in the language of msgs.
+func (msgs Messages) TermXferDropDirsNoTrz() string {
+	return Catalog.Format(msgs.locale, "termXferDropDirsNoTrz", nil)
+}
+
+// TermXferDropAltScreen says "A full-screen program appears to be running in this terminal; typing a command may interfere with it."
+// in the language the app shows.
+func TermXferDropAltScreen() string { return In(i18n.Locale()).TermXferDropAltScreen() }
+
+// TermXferDropAltScreen says "A full-screen program appears to be running in this terminal; typing a command may interfere with it."
+// in the language of msgs.
+func (msgs Messages) TermXferDropAltScreen() string {
+	return Catalog.Format(msgs.locale, "termXferDropAltScreen", nil)
+}
+
+// TermXferDropCmd says "Command: {cmd}"
+// in the language the app shows.
+func TermXferDropCmd(cmd string) string { return In(i18n.Locale()).TermXferDropCmd(cmd) }
+
+// TermXferDropCmd says "Command: {cmd}"
+// in the language of msgs.
+func (msgs Messages) TermXferDropCmd(cmd string) string {
+	return Catalog.Format(msgs.locale, "termXferDropCmd", map[string]any{"cmd": cmd})
 }
 
 // TermXferDropRz says "Send with rz"

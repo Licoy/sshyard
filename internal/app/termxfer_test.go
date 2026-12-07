@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Licoy/sshyard/internal/assets"
+	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/xfer"
 	"github.com/Licoy/sshyard/locales"
 )
@@ -301,15 +302,27 @@ func TestFindTransfer(t *testing.T) {
 	tsz := []byte("$ tsz f\r\n::TRZSZ:TRANSFER:S:1.1.6:1700000000100\r\n")
 	x := &xferPane{seen: map[string]bool{}}
 	if at, zo, to := a.findTransfer(x, on.ID, sz); at >= 0 || zo != nil || to != nil {
-		t.Fatal("taken with the setting off")
+		t.Fatal("taken with both protocols off")
 	}
-	a.xferOn.Store(true)
+	// ZMODEM only ignores trzsz.
+	a.xferZmodemOn.Store(true)
+	if at, _, to := a.findTransfer(x, on.ID, tsz); at >= 0 || to != nil {
+		t.Fatal("trzsz taken while only ZMODEM is on")
+	}
 	if at, zo, _ := a.findTransfer(x, off.ID, sz); at >= 0 || zo != nil {
 		t.Fatal("taken on a host that turned them off")
 	}
 	if at, zo, _ := a.findTransfer(x, on.ID, sz); at != 8 || zo == nil || zo.Upload {
 		t.Fatalf("sz: %d %v", at, zo)
 	}
+	// trzsz only ignores ZMODEM.
+	a.xferZmodemOn.Store(false)
+	a.xferTrzszOn.Store(true)
+	if at, zo, _ := a.findTransfer(x, on.ID, sz); at >= 0 || zo != nil {
+		t.Fatal("ZMODEM taken while only trzsz is on")
+	}
+	// Both enabled: first in stream wins.
+	a.xferZmodemOn.Store(true)
 	both := append(append([]byte(nil), tsz...), sz...)
 	at, zo, to := a.findTransfer(x, on.ID, both)
 	if zo != nil || to == nil || at != len(tsz) {
@@ -323,4 +336,128 @@ func TestFindTransfer(t *testing.T) {
 	if at, zo, _ := a.findTransfer(x, "local", sz); at < 0 || zo == nil {
 		t.Fatal("not taken on a local terminal")
 	}
+}
+
+// TestDropOnRemoteBehavior verifies default drag-and-drop protocol dispatch,
+// custom rz/trz arguments, folder handling when trzsz is disabled or default
+// is ZMODEM, and AltScreen fallback to confirmation.
+func TestDropOnRemoteBehavior(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "app.log")
+	writeFile(t, file, "log")
+	sub := filepath.Join(dir, "bundle")
+	writeFile(t, filepath.Join(sub, "a.txt"), "a")
+
+	t.Run("default zmodem sends custom rz args immediately", func(t *testing.T) {
+		srv, shell := startScript(t, "ready")
+		a, tt := newTestApp(t)
+		c := connected(t, a, tt, srv)
+		shell.take()
+		s := a.Settings()
+		s.SetTrzszEnabled(false)
+		s.TerminalTransfer.DropProtocol = settings.TermDropZmodem
+		s.TerminalTransfer.RzArgs = "-Ebe"
+		if err := a.ApplySettings(s); err != nil {
+			t.Fatal(err)
+		}
+		a.dropOnRemote(c, []string{file})
+		if a.xfer.drop != nil {
+			t.Fatal("drop opened modal instead of sending directly")
+		}
+		var got string
+		want := "rz -Ebe\r"
+		waitFor(t, tt, "rz command", func() bool { got += shell.take(); return len(got) >= len(want) })
+		if got != want {
+			t.Fatalf("sent %q, want %q", got, want)
+		}
+		if queued := c.xfer.takeDropped(protoZmodem, time.Now()); !slices.Equal(queued, []string{file}) {
+			t.Fatalf("queued dropped files = %v, want [%s]", queued, file)
+		}
+	})
+
+	t.Run("folder with trzsz disabled shows toast instead of modal", func(t *testing.T) {
+		srv, shell := startScript(t, "ready")
+		a, tt := newTestApp(t)
+		c := connected(t, a, tt, srv)
+		shell.take()
+		s := a.Settings()
+		s.SetTrzszEnabled(false)
+		s.TerminalTransfer.DropProtocol = settings.TermDropZmodem
+		if err := a.ApplySettings(s); err != nil {
+			t.Fatal(err)
+		}
+		a.toasts = nil
+		a.dropOnRemote(c, []string{sub})
+		if a.xfer.drop != nil {
+			t.Fatal("folder drop opened modal while trzsz is disabled")
+		}
+		if len(a.toasts) == 0 {
+			t.Fatal("expected error toast for folder when trzsz is disabled")
+		}
+		if got := shell.take(); got != "" {
+			t.Fatalf("unexpected shell input %q", got)
+		}
+	})
+
+	t.Run("default trzsz sends folder with -d and custom args", func(t *testing.T) {
+		srv, shell := startScript(t, "ready")
+		a, tt := newTestApp(t)
+		c := connected(t, a, tt, srv)
+		shell.take()
+		s := a.Settings()
+		s.TerminalTransfer.DropProtocol = settings.TermDropTrzsz
+		s.TerminalTransfer.TrzArgs = "-y"
+		if err := a.ApplySettings(s); err != nil {
+			t.Fatal(err)
+		}
+		a.dropOnRemote(c, []string{sub})
+		if a.xfer.drop != nil {
+			t.Fatal("drop opened modal instead of sending directly")
+		}
+		var got string
+		want := "trz -d -y\r"
+		waitFor(t, tt, "trz command", func() bool { got += shell.take(); return len(got) >= len(want) })
+		if got != want {
+			t.Fatalf("sent %q, want %q", got, want)
+		}
+	})
+
+	t.Run("default zmodem with folder asks before falling back to trz", func(t *testing.T) {
+		srv, shell := startScript(t, "ready")
+		a, tt := newTestApp(t)
+		c := connected(t, a, tt, srv)
+		shell.take()
+		s := a.Settings()
+		s.TerminalTransfer.DropProtocol = settings.TermDropZmodem
+		if err := a.ApplySettings(s); err != nil {
+			t.Fatal(err)
+		}
+		a.dropOnRemote(c, []string{sub})
+		if a.xfer.drop == nil || !a.xfer.drop.dirs {
+			t.Fatalf("expected folder confirmation modal, got %+v", a.xfer.drop)
+		}
+		if got := shell.take(); got != "" {
+			t.Fatalf("unexpected shell input %q", got)
+		}
+	})
+
+	t.Run("alt screen falls back to confirmation modal", func(t *testing.T) {
+		srv, shell := startScript(t, "\x1b[?1049hvim")
+		a, tt := newTestApp(t)
+		c := connected(t, a, tt, srv)
+		waitFor(t, tt, "alt screen", func() bool { return c.s.Term.Modes().AltScreen })
+		shell.take()
+		s := a.Settings()
+		s.TerminalTransfer.DropProtocol = settings.TermDropZmodem
+		if err := a.ApplySettings(s); err != nil {
+			t.Fatal(err)
+		}
+		a.dropOnRemote(c, []string{file})
+		if a.xfer.drop == nil || !a.xfer.drop.altScreen {
+			t.Fatalf("expected AltScreen confirmation modal, got %+v", a.xfer.drop)
+		}
+		if got := shell.take(); got != "" {
+			t.Fatalf("unexpected shell input %q", got)
+		}
+	})
 }
