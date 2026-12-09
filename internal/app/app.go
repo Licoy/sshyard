@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -26,6 +27,7 @@ import (
 	"github.com/Licoy/sshyard/internal/ai/audit"
 	"github.com/Licoy/sshyard/internal/ai/history"
 	"github.com/Licoy/sshyard/internal/ai/policy"
+	"github.com/Licoy/sshyard/internal/applog"
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/awake"
 	"github.com/Licoy/sshyard/internal/backup/folder"
@@ -85,7 +87,12 @@ type Platform struct {
 	// DataDir holds application metadata and encrypted credentials; it is required
 	// unless ResolveStorage supplies the persistent storage paths.
 	DataDir string
-	Version string
+	// LogsDir holds the local runtime diagnostic log when non-empty.
+	LogsDir string
+	// InstallStdLog routes Go's default logger to LogsDir as well as stderr
+	// while the app is open. Tests leave it false.
+	InstallStdLog bool
+	Version       string
 	// Secrets stores only the random master key; failures keep the app locked.
 	Secrets        keychain.Backend
 	SecretLockPath string
@@ -630,6 +637,10 @@ type App struct {
 	cmdNow   func() time.Time
 	// audit is one log for every pane, so concurrent writes share its lock.
 	audit *audit.Log
+	// appLog is SSHYard's local runtime diagnostic log when LogsDir is set.
+	appLogMu        sync.Mutex
+	appLog          *applog.Logger
+	stdLogInstalled bool
 	// aiRecent is the AI pane last used on a host, by host ID.
 	aiRecent map[string]int
 	aiLines  float64
@@ -1147,6 +1158,52 @@ func (a *App) Close() {
 		a.closeSecrets(a.kc)
 	}
 	a.unlock.ready.Store(false)
+	a.closeAppLog()
+}
+
+func (a *App) openAppLog() {
+	if a.p.LogsDir == "" {
+		return
+	}
+	a.appLogMu.Lock()
+	defer a.appLogMu.Unlock()
+	if a.appLog != nil {
+		return
+	}
+	lg, err := applog.Open(a.p.LogsDir, applog.Options{})
+	if err != nil {
+		log.Printf("sshyard: runtime log unavailable: %v", err)
+		return
+	}
+	a.appLog = lg
+	if a.p.InstallStdLog {
+		log.SetOutput(applog.Tee(lg, os.Stderr))
+		a.stdLogInstalled = true
+	}
+}
+
+func (a *App) closeAppLog() {
+	a.appLogMu.Lock()
+	lg := a.appLog
+	installed := a.stdLogInstalled
+	a.appLog = nil
+	a.stdLogInstalled = false
+	a.appLogMu.Unlock()
+	if installed {
+		log.SetOutput(os.Stderr)
+	}
+	if lg != nil {
+		_ = lg.Close()
+	}
+}
+
+func (a *App) logEvent(level, component, message string, fields map[string]any) {
+	a.appLogMu.Lock()
+	lg := a.appLog
+	a.appLogMu.Unlock()
+	if lg != nil {
+		lg.Event(level, component, message, fields)
+	}
 }
 
 // Open where a new session goes.

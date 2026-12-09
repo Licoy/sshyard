@@ -42,6 +42,7 @@ func platform() app.Platform {
 	return app.Platform{
 		Post:           postUI,
 		ResolveStorage: storagePaths,
+		InstallStdLog:  true,
 		Version:        mygo.App.Version(),
 		Storage:        storage,
 		CacheDir:       cacheDir,
@@ -149,10 +150,18 @@ func storagePaths() (app.StoragePaths, error) {
 		return app.StoragePaths{}, err
 	}
 	dir := os.Getenv("SSHYARD_DATA_DIR")
+	var logsDir string
 	if dir == "" {
 		dir = canonical
+		if p, lerr := mygo.App.Path(mygo.PathLogs); lerr == nil && p != "" {
+			logsDir = p
+		} else {
+			logsDir = filepath.Join(canonical, "logs")
+		}
+	} else {
+		logsDir = filepath.Join(dir, "logs")
 	}
-	return app.StoragePaths{DataDir: dir, LockPath: filepath.Join(canonical, "secrets.lock"), Scope: mygo.App.Name()}, nil
+	return app.StoragePaths{DataDir: dir, LogsDir: logsDir, LockPath: filepath.Join(canonical, "secrets.lock"), Scope: mygo.App.Name()}, nil
 }
 
 // updatePlugin is the update window, which checks soon after launch and

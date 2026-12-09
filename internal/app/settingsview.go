@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"runtime"
 	"slices"
 	"strconv"
@@ -1174,6 +1175,22 @@ func (a *App) aboutPage(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		g.row(m.AboutDataFolder(), note, func() {
 			if dir != "" && a.p.OpenPath != nil && iconButton(c, "datadir", icons.OpenFile, m.OpenDataFolder()) {
 				if err := a.p.OpenPath(dir); err != nil {
+					c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
+				}
+			}
+		})
+		logDir := a.p.LogsDir
+		logNote := logDir
+		if logDir == "" {
+			logNote = m.AboutDataInMemory()
+		}
+		g.row(m.AboutLogsFolder(), logNote, func() {
+			if logDir != "" && a.p.OpenPath != nil && iconButton(c, "logsdir", icons.OpenFile, m.OpenLogsFolder()) {
+				if err := os.MkdirAll(logDir, 0o700); err != nil {
+					c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
+					return
+				}
+				if err := a.p.OpenPath(logDir); err != nil {
 					c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
 				}
 			}

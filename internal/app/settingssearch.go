@@ -186,6 +186,7 @@ var settingEntries = []settingEntry{
 	{prefAbout, locales.Messages.AboutVersion, nil},
 	{prefAbout, locales.Messages.AboutPlatform, nil},
 	{prefAbout, locales.Messages.AboutDataFolder, nil},
+	{prefAbout, locales.Messages.AboutLogsFolder, nil},
 	{prefAbout, locales.Messages.AboutSecrets, nil},
 	{prefAbout, locales.Messages.AboutLinks, nil},
 	{prefAbout, locales.Messages.SourceCode, nil},

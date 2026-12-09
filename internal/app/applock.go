@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Licoy/sshyard/internal/applock"
+	"github.com/Licoy/sshyard/internal/applog"
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/rdp"
 	"github.com/Licoy/sshyard/internal/settings"
@@ -597,14 +598,15 @@ const resetFile = ".sshyard-reset"
 // windows' places. resetTemps are the prefixes of the files written
 // beside them before they replace them.
 var (
-	resetFiles = []string{"hosts.json", "settings.json", "layout.json", "known_hosts", rdp.KnownCertsFile, "localkeys.json", cloudFile, applock.File, "secrets.enc", "master.enc", "ai-history", "ai-audit", "backgrounds"}
+	resetFiles = []string{"hosts.json", "settings.json", "layout.json", "known_hosts", rdp.KnownCertsFile, "localkeys.json", cloudFile, applock.File, "secrets.enc", "master.enc", "ai-history", "ai-audit", "backgrounds", "logs"}
 	resetTemps = []string{".tmp-", ".secrets-", ".known_hosts-"}
 )
 
 // finishReset empties dir of what resetFiles name when a reset asked
-// for it, and reports whether it did. A failure keeps the request, so the
-// next start tries again.
-func finishReset(dir string) (bool, error) {
+// for it, and reports whether it did. Any separate logs directories passed
+// via extraLogsDirs have SSHYard's own log files removed as well. A failure
+// keeps the request, so the next start tries again.
+func finishReset(dir string, extraLogsDirs ...string) (bool, error) {
 	marker := filepath.Join(dir, resetFile)
 	if _, err := os.Stat(marker); errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -614,6 +616,11 @@ func finishReset(dir string) (bool, error) {
 	var errs []error
 	for _, name := range resetFiles {
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	for _, logDir := range extraLogsDirs {
+		if err := applog.Clear(logDir); err != nil {
 			errs = append(errs, err)
 		}
 	}

@@ -7733,6 +7733,26 @@ func (msgs Messages) OpenDataFolder() string {
 	return Catalog.Format(msgs.locale, "openDataFolder", nil)
 }
 
+// AboutLogsFolder says "Runtime logs"
+// in the language the app shows.
+func AboutLogsFolder() string { return In(i18n.Locale()).AboutLogsFolder() }
+
+// AboutLogsFolder says "Runtime logs"
+// in the language of msgs.
+func (msgs Messages) AboutLogsFolder() string {
+	return Catalog.Format(msgs.locale, "aboutLogsFolder", nil)
+}
+
+// OpenLogsFolder says "Open Logs Folder"
+// in the language the app shows.
+func OpenLogsFolder() string { return In(i18n.Locale()).OpenLogsFolder() }
+
+// OpenLogsFolder says "Open Logs Folder"
+// in the language of msgs.
+func (msgs Messages) OpenLogsFolder() string {
+	return Catalog.Format(msgs.locale, "openLogsFolder", nil)
+}
+
 // StorageLocation says "Data location"
 // in the language the app shows.
 func StorageLocation() string { return In(i18n.Locale()).StorageLocation() }
@@ -14191,6 +14211,178 @@ func AiFailureProtocol() string { return In(i18n.Locale()).AiFailureProtocol() }
 // in the language of msgs.
 func (msgs Messages) AiFailureProtocol() string {
 	return Catalog.Format(msgs.locale, "aiFailureProtocol", nil)
+}
+
+// AiFailureProtocolDetail says "Provider response has an invalid protocol format: {detail}"
+// in the language the app shows.
+func AiFailureProtocolDetail(detail string) string {
+	return In(i18n.Locale()).AiFailureProtocolDetail(detail)
+}
+
+// AiFailureProtocolDetail says "Provider response has an invalid protocol format: {detail}"
+// in the language of msgs.
+func (msgs Messages) AiFailureProtocolDetail(detail string) string {
+	return Catalog.Format(msgs.locale, "aiFailureProtocolDetail", map[string]any{"detail": detail})
+}
+
+// AiProtoMissingDelta says "stream chunk has no delta"
+// in the language the app shows.
+func AiProtoMissingDelta() string { return In(i18n.Locale()).AiProtoMissingDelta() }
+
+// AiProtoMissingDelta says "stream chunk has no delta"
+// in the language of msgs.
+func (msgs Messages) AiProtoMissingDelta() string {
+	return Catalog.Format(msgs.locale, "aiProtoMissingDelta", nil)
+}
+
+// AiProtoMissingMessage says "response choice has no message"
+// in the language the app shows.
+func AiProtoMissingMessage() string { return In(i18n.Locale()).AiProtoMissingMessage() }
+
+// AiProtoMissingMessage says "response choice has no message"
+// in the language of msgs.
+func (msgs Messages) AiProtoMissingMessage() string {
+	return Catalog.Format(msgs.locale, "aiProtoMissingMessage", nil)
+}
+
+// AiProtoDataAfterCompletion says "received more data after completion"
+// in the language the app shows.
+func AiProtoDataAfterCompletion() string { return In(i18n.Locale()).AiProtoDataAfterCompletion() }
+
+// AiProtoDataAfterCompletion says "received more data after completion"
+// in the language of msgs.
+func (msgs Messages) AiProtoDataAfterCompletion() string {
+	return Catalog.Format(msgs.locale, "aiProtoDataAfterCompletion", nil)
+}
+
+// AiProtoToolsWithStop says "tool calls arrived with a stop finish reason"
+// in the language the app shows.
+func AiProtoToolsWithStop() string { return In(i18n.Locale()).AiProtoToolsWithStop() }
+
+// AiProtoToolsWithStop says "tool calls arrived with a stop finish reason"
+// in the language of msgs.
+func (msgs Messages) AiProtoToolsWithStop() string {
+	return Catalog.Format(msgs.locale, "aiProtoToolsWithStop", nil)
+}
+
+// AiProtoNoCompletedTools says "tool_calls finish reason without any tool calls"
+// in the language the app shows.
+func AiProtoNoCompletedTools() string { return In(i18n.Locale()).AiProtoNoCompletedTools() }
+
+// AiProtoNoCompletedTools says "tool_calls finish reason without any tool calls"
+// in the language of msgs.
+func (msgs Messages) AiProtoNoCompletedTools() string {
+	return Catalog.Format(msgs.locale, "aiProtoNoCompletedTools", nil)
+}
+
+// AiProtoNegativeToolIndex says "tool call index is negative"
+// in the language the app shows.
+func AiProtoNegativeToolIndex() string { return In(i18n.Locale()).AiProtoNegativeToolIndex() }
+
+// AiProtoNegativeToolIndex says "tool call index is negative"
+// in the language of msgs.
+func (msgs Messages) AiProtoNegativeToolIndex() string {
+	return Catalog.Format(msgs.locale, "aiProtoNegativeToolIndex", nil)
+}
+
+// AiProtoConflictingToolID says "conflicting tool call IDs at the same index"
+// in the language the app shows.
+func AiProtoConflictingToolID() string { return In(i18n.Locale()).AiProtoConflictingToolID() }
+
+// AiProtoConflictingToolID says "conflicting tool call IDs at the same index"
+// in the language of msgs.
+func (msgs Messages) AiProtoConflictingToolID() string {
+	return Catalog.Format(msgs.locale, "aiProtoConflictingToolID", nil)
+}
+
+// AiProtoConflictingToolName says "conflicting tool names at the same index"
+// in the language the app shows.
+func AiProtoConflictingToolName() string { return In(i18n.Locale()).AiProtoConflictingToolName() }
+
+// AiProtoConflictingToolName says "conflicting tool names at the same index"
+// in the language of msgs.
+func (msgs Messages) AiProtoConflictingToolName() string {
+	return Catalog.Format(msgs.locale, "aiProtoConflictingToolName", nil)
+}
+
+// AiProtoToolCallMissingID says "tool call is missing an ID"
+// in the language the app shows.
+func AiProtoToolCallMissingID() string { return In(i18n.Locale()).AiProtoToolCallMissingID() }
+
+// AiProtoToolCallMissingID says "tool call is missing an ID"
+// in the language of msgs.
+func (msgs Messages) AiProtoToolCallMissingID() string {
+	return Catalog.Format(msgs.locale, "aiProtoToolCallMissingID", nil)
+}
+
+// AiProtoToolCallMissingName says "tool call is missing a tool name"
+// in the language the app shows.
+func AiProtoToolCallMissingName() string { return In(i18n.Locale()).AiProtoToolCallMissingName() }
+
+// AiProtoToolCallMissingName says "tool call is missing a tool name"
+// in the language of msgs.
+func (msgs Messages) AiProtoToolCallMissingName() string {
+	return Catalog.Format(msgs.locale, "aiProtoToolCallMissingName", nil)
+}
+
+// AiProtoToolCallDuplicateID says "duplicate tool call IDs in one response"
+// in the language the app shows.
+func AiProtoToolCallDuplicateID() string { return In(i18n.Locale()).AiProtoToolCallDuplicateID() }
+
+// AiProtoToolCallDuplicateID says "duplicate tool call IDs in one response"
+// in the language of msgs.
+func (msgs Messages) AiProtoToolCallDuplicateID() string {
+	return Catalog.Format(msgs.locale, "aiProtoToolCallDuplicateID", nil)
+}
+
+// AiProtoToolCallEmptyArgs says "tool call arguments are empty"
+// in the language the app shows.
+func AiProtoToolCallEmptyArgs() string { return In(i18n.Locale()).AiProtoToolCallEmptyArgs() }
+
+// AiProtoToolCallEmptyArgs says "tool call arguments are empty"
+// in the language of msgs.
+func (msgs Messages) AiProtoToolCallEmptyArgs() string {
+	return Catalog.Format(msgs.locale, "aiProtoToolCallEmptyArgs", nil)
+}
+
+// AiProtoToolCallInvalidArgs says "tool call arguments are not a valid JSON object"
+// in the language the app shows.
+func AiProtoToolCallInvalidArgs() string { return In(i18n.Locale()).AiProtoToolCallInvalidArgs() }
+
+// AiProtoToolCallInvalidArgs says "tool call arguments are not a valid JSON object"
+// in the language of msgs.
+func (msgs Messages) AiProtoToolCallInvalidArgs() string {
+	return Catalog.Format(msgs.locale, "aiProtoToolCallInvalidArgs", nil)
+}
+
+// AiProtoBadContentBlock says "invalid or duplicate content block"
+// in the language the app shows.
+func AiProtoBadContentBlock() string { return In(i18n.Locale()).AiProtoBadContentBlock() }
+
+// AiProtoBadContentBlock says "invalid or duplicate content block"
+// in the language of msgs.
+func (msgs Messages) AiProtoBadContentBlock() string {
+	return Catalog.Format(msgs.locale, "aiProtoBadContentBlock", nil)
+}
+
+// AiProtoDeltaWithoutBlock says "received a delta for an unopened content block"
+// in the language the app shows.
+func AiProtoDeltaWithoutBlock() string { return In(i18n.Locale()).AiProtoDeltaWithoutBlock() }
+
+// AiProtoDeltaWithoutBlock says "received a delta for an unopened content block"
+// in the language of msgs.
+func (msgs Messages) AiProtoDeltaWithoutBlock() string {
+	return Catalog.Format(msgs.locale, "aiProtoDeltaWithoutBlock", nil)
+}
+
+// AiProtoCompletionWithoutResp says "completion event is missing its response object"
+// in the language the app shows.
+func AiProtoCompletionWithoutResp() string { return In(i18n.Locale()).AiProtoCompletionWithoutResp() }
+
+// AiProtoCompletionWithoutResp says "completion event is missing its response object"
+// in the language of msgs.
+func (msgs Messages) AiProtoCompletionWithoutResp() string {
+	return Catalog.Format(msgs.locale, "aiProtoCompletionWithoutResp", nil)
 }
 
 // AiFailureIncomplete says "Provider response ended before completion"
