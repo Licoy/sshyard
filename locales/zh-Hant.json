@@ -592,6 +592,8 @@
   "metricsReasonExec": "伺服器拒絕了指標命令。",
   "metricsReasonShell": "遠端沒有可用的 shell 來執行指標命令。",
   "metricsReasonParse": "指標輸出無法讀取。",
+  "metricsReasonTimeout": "指標命令長時間無回應，可在指標列選單中重試。",
+  "metricsRetry": "重試指標擷取",
   "metricsDash": "—",
   "metricsCPU": "CPU {pct}",
   "metricsMemory": "記憶體 {used}/{total}，交換 {swapUsed}/{swapTotal}",

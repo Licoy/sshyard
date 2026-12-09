@@ -592,6 +592,8 @@
   "metricsReasonExec": "서버가 지표 명령을 거부했습니다.",
   "metricsReasonShell": "원격 셸이 지표 명령을 실행할 수 없습니다.",
   "metricsReasonParse": "지표 출력을 읽을 수 없습니다.",
+  "metricsReasonTimeout": "지표 명령이 응답하지 않습니다. 지표 표시줄 메뉴에서 다시 시도하세요.",
+  "metricsRetry": "지표 수집 다시 시도",
   "metricsDash": "—",
   "metricsCPU": "CPU {pct}",
   "metricsMemory": "메모리 {used}/{total}, 스왑 {swapUsed}/{swapTotal}",

@@ -592,6 +592,8 @@
   "metricsReasonExec": "The server refused the metrics command.",
   "metricsReasonShell": "The remote shell could not run the metrics command.",
   "metricsReasonParse": "The metrics output could not be read.",
+  "metricsReasonTimeout": "The metrics command stopped responding. Retry from the bar's menu.",
+  "metricsRetry": "Retry metrics",
   "metricsDash": "—",
   "metricsCPU": "CPU {pct}",
   "metricsMemory": "Memory {used}/{total}, swap {swapUsed}/{swapTotal}",

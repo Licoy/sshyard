@@ -346,6 +346,8 @@ func metricsReason(m locales.Messages, code string) string {
 		return m.MetricsReasonShell()
 	case session.ReasonParse:
 		return m.MetricsReasonParse()
+	case session.ReasonTimeout:
+		return m.MetricsReasonTimeout()
 	default:
 		return ""
 	}
@@ -412,11 +414,24 @@ func maxGPU(gs []session.GPU) (float64, bool) {
 
 func (a *App) metricsItemMenu(el ui.Element, cn *conn, m locales.Messages) {
 	a.contextMenu(el, func() []menuEntry {
-		return []menuEntry{
-			{Icon: icons.Privacy, Label: m.MetricsHide(), Do: func() { a.hideMetrics(cn.host.ID) }},
-			{Icon: icons.Settings, Label: m.OpenSettings(), Do: func() { a.openSettings(prefMonitoring) }},
+		var out []menuEntry
+		if col := a.metricsCollector(cn); col != nil {
+			if _, reason := col.View(); reason != "" {
+				out = append(out, menuEntry{Icon: icons.Refresh, Label: m.MetricsRetry(), Do: func() { a.retryMetrics(col) }})
+			}
 		}
+		return append(out,
+			menuEntry{Icon: icons.Privacy, Label: m.MetricsHide(), Do: func() { a.hideMetrics(cn.host.ID) }},
+			menuEntry{Icon: icons.Settings, Label: m.OpenSettings(), Do: func() { a.openSettings(prefMonitoring) }},
+		)
 	})
+}
+
+// retryMetrics runs a failed collector's command again, a timed-out one
+// included. Call it on the UI thread.
+func (a *App) retryMetrics(col *session.Collector) {
+	col.Retry()
+	a.syncMetrics()
 }
 
 // metricPart is a figure of the metrics bar: its icon, its word (muted)

@@ -431,7 +431,14 @@ func (a *App) monitorPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 		if why == "" {
 			why = m.MetricsUnavailable()
 		}
-		panelNote(c, tok, why)
+		ui.Column(c).Gap(8).Children(func() {
+			panelNote(c, tok, why)
+			if pill(c, m.MetricsRetry(), false, false, false) {
+				if col := a.metricsCollector(tc); col != nil {
+					a.retryMetrics(col)
+				}
+			}
+		})
 		return
 	case !rd.CPUOK && !rd.MemOK && !rd.NetOK && len(rd.Vols) == 0:
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

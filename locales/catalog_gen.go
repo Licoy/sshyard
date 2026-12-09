@@ -6017,6 +6017,26 @@ func (msgs Messages) MetricsReasonParse() string {
 	return Catalog.Format(msgs.locale, "metricsReasonParse", nil)
 }
 
+// MetricsReasonTimeout says "The metrics command stopped responding. Retry from the bar's menu."
+// in the language the app shows.
+func MetricsReasonTimeout() string { return In(i18n.Locale()).MetricsReasonTimeout() }
+
+// MetricsReasonTimeout says "The metrics command stopped responding. Retry from the bar's menu."
+// in the language of msgs.
+func (msgs Messages) MetricsReasonTimeout() string {
+	return Catalog.Format(msgs.locale, "metricsReasonTimeout", nil)
+}
+
+// MetricsRetry says "Retry metrics"
+// in the language the app shows.
+func MetricsRetry() string { return In(i18n.Locale()).MetricsRetry() }
+
+// MetricsRetry says "Retry metrics"
+// in the language of msgs.
+func (msgs Messages) MetricsRetry() string {
+	return Catalog.Format(msgs.locale, "metricsRetry", nil)
+}
+
 // MetricsDash says "—"
 // in the language the app shows.
 func MetricsDash() string { return In(i18n.Locale()).MetricsDash() }

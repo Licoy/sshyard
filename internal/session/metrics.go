@@ -20,7 +20,18 @@ const (
 	ReasonExec  = "exec"  // the server refused the exec channel
 	ReasonShell = "shell" // sh was not found
 	ReasonParse = "parse" // the output was not a metrics frame
+	// ReasonTimeout is a command that printed nothing, not even a
+	// heartbeat, for metricsQuiet. It sticks across reconnects until Retry.
+	ReasonTimeout = "timeout"
 )
+
+// metricsQuiet is how long the command may print nothing before it is
+// given up. Between frames the scripts print a heartbeat every second.
+// It stays well under the keepalive timeout of a visible bar (three
+// unanswered 5-second probes), so a command that stalls the server's
+// whole connection is marked before that connection is dropped, and the
+// reconnect does not run it again.
+var metricsQuiet = 15 * time.Second
 
 // ErrTruncated is a frame that was cut off or longer than 4 KB.
 // ErrGarbage is output that is not a metrics frame.
@@ -745,7 +756,8 @@ func byteRate(cur, prev uint64, sec float64) float64 {
 // Collector runs one metrics command on a client it does not own and does
 // not dial. One host's panes share one Collector. A failure sticks to
 // that client; a later Start with a different client (a reconnect) tries
-// once more.
+// once more, except after a timeout, which sticks until Retry. On a
+// Windows OpenSSH server it runs Windows PowerShell instead of sh.
 type Collector struct {
 	gate sync.Mutex
 	mu   sync.Mutex
@@ -755,6 +767,8 @@ type Collector struct {
 	mount    string
 	running  bool
 	failed   bool
+	stuck    bool          // a timeout: a new client does not run the command again
+	quiet    time.Duration // metricsQuiet when made
 	reason   string
 	reading  Reading
 	prev     Sample
@@ -766,7 +780,7 @@ type Collector struct {
 }
 
 // NewCollector returns a collector that is not running.
-func NewCollector() *Collector { return &Collector{} }
+func NewCollector() *Collector { return &Collector{quiet: metricsQuiet} }
 
 // Start runs the metrics command on client. It does nothing when client
 // is nil, when this client already failed, or when the same command is
@@ -786,6 +800,11 @@ func (c *Collector) Start(client *ssh.Client, interval int, mount string) {
 
 	c.mu.Lock()
 	same := c.client == client
+	if c.stuck {
+		c.client, c.interval, c.mount = client, interval, mount
+		c.mu.Unlock()
+		return
+	}
 	if same && c.failed {
 		c.interval, c.mount = interval, mount
 		c.mu.Unlock()
@@ -830,6 +849,19 @@ func (c *Collector) Stop() {
 	}
 }
 
+// Retry forgets a failure, a timeout included, so that the next Start
+// runs the command again, on the same client too.
+func (c *Collector) Retry() {
+	c.gate.Lock()
+	defer c.gate.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.failed {
+		return
+	}
+	c.failed, c.stuck, c.reason, c.client = false, false, "", nil
+}
+
 // Wait blocks until the latest command has finished or ctx ends.
 // A nil ctx waits until the command finishes.
 func (c *Collector) Wait(ctx context.Context) error {
@@ -868,6 +900,7 @@ func (c *Collector) fail(gen int, reason string) {
 		return
 	}
 	c.failed = true
+	c.stuck = reason == ReasonTimeout
 	c.reason = reason
 	c.running = false
 	c.reading = Reading{}
@@ -901,9 +934,14 @@ type frameWriter struct {
 	cancel context.CancelFunc
 	dec    Decoder
 	gen    int
+	beat   chan struct{} // a value for each write, dropped while one waits
 }
 
 func (w *frameWriter) Write(p []byte) (int, error) {
+	select {
+	case w.beat <- struct{}{}:
+	default:
+	}
 	samples, err := w.dec.Write(p)
 	for _, s := range samples {
 		w.c.observe(w.gen, s)
@@ -941,10 +979,17 @@ func (c *Collector) launch(ctx context.Context, cancel context.CancelFunc, clien
 	if !ok {
 		return
 	}
-	fw := &frameWriter{c: c, cancel: cancel, gen: gen}
-	err := execStarted(ctx, client, MetricsCommand(interval, mount), execStreams{
-		stdin: strings.NewReader(metricsScript), stdout: fw,
+	command, script := MetricsCommand(interval, mount), metricsScript
+	if WindowsServer(client) {
+		command, script = WindowsMetricsCommand(interval), windowsMetricsScript
+	}
+	fw := &frameWriter{c: c, cancel: cancel, gen: gen, beat: make(chan struct{}, 1)}
+	quiet := make(chan struct{})
+	go c.watch(ctx, cancel, gen, fw.beat, quiet)
+	err := execStarted(ctx, client, command, execStreams{
+		stdin: strings.NewReader(script), stdout: fw,
 	}, nil)
+	close(quiet)
 	if c.failedNow() || ctx.Err() != nil {
 		return
 	}
@@ -955,10 +1000,34 @@ func (c *Collector) launch(ctx context.Context, cancel context.CancelFunc, clien
 	c.fail(gen, execReason(err))
 }
 
+// watch gives the command up when it prints nothing for c.quiet,
+// counted from before its channel opens, until done closes.
+func (c *Collector) watch(ctx context.Context, cancel context.CancelFunc, gen int, beat <-chan struct{}, done <-chan struct{}) {
+	t := time.NewTimer(c.quiet)
+	defer t.Stop()
+	for {
+		select {
+		case <-beat:
+			t.Reset(c.quiet)
+		case <-t.C:
+			// Failed before the cancel, so launch does not take the
+			// cancel for a Stop.
+			c.fail(gen, ReasonTimeout)
+			cancel()
+			return
+		case <-ctx.Done():
+			return
+		case <-done:
+			return
+		}
+	}
+}
+
 func execReason(err error) string {
 	var exit *ssh.ExitError
 	if errors.As(err, &exit) {
-		if exit.ExitStatus() == 127 {
+		// 127: sh's command not found; 9009: cmd.exe's.
+		if exit.ExitStatus() == 127 || exit.ExitStatus() == 9009 {
 			return ReasonShell
 		}
 		return ReasonParse

@@ -592,6 +592,8 @@
   "metricsReasonExec": "サーバーがメトリクス取得コマンドを拒否しました。",
   "metricsReasonShell": "リモートシェルがメトリクス取得コマンドを実行できません。",
   "metricsReasonParse": "メトリクスの出力を読み取れません。",
+  "metricsReasonTimeout": "メトリクスのコマンドが応答しません。メトリクスバーのメニューから再試行できます。",
+  "metricsRetry": "メトリクスの取得を再試行",
   "metricsDash": "—",
   "metricsCPU": "CPU {pct}",
   "metricsMemory": "メモリ {used}/{total}、スワップ {swapUsed}/{swapTotal}",
