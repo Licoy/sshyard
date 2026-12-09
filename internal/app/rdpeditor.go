@@ -12,7 +12,7 @@ import (
 
 // rdpSecurities are the security choices of an RDP host, in the editor's
 // order.
-var rdpSecurities = []string{"", "nla", "tls"}
+var rdpSecurities = []string{"", "nla", "tls", "rdp"}
 
 // rdpForm is the editor's fields for an RDP host.
 type rdpForm struct {
@@ -81,8 +81,12 @@ func (a *App) rdpFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *
 	})
 	ui.Field(c, m.FieldRdpSecurity(), func() {
 		ui.Column(c).Gap(4).FillWidth().Children(func() {
-			formSegmented(c.Key("f:rdpsec"), &f.rdpSecurity, false, m.RdpSecurityAuto(), "NLA", "TLS").Label(m.FieldRdpSecurity())
-			ui.Text(c, m.RdpSecurityHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			formSegmented(c.Key("f:rdpsec"), &f.rdpSecurity, false, m.RdpSecurityAuto(), "NLA", "TLS", "RDP").Label(m.FieldRdpSecurity())
+			hint := m.RdpSecurityHint()
+			if f.rdpSecurity >= 0 && f.rdpSecurity < len(rdpSecurities) && rdpSecurities[f.rdpSecurity] == "rdp" {
+				hint = m.RdpSecurityStandardHint()
+			}
+			ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)
 		})
 	})
 	ui.Field(c, m.FieldRdpResolution(), func() {

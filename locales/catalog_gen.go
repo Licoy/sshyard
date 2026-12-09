@@ -18573,6 +18573,16 @@ func (msgs Messages) RdpSecurityHint() string {
 	return Catalog.Format(msgs.locale, "rdpSecurityHint", nil)
 }
 
+// RdpSecurityStandardHint says "Standard RDP Security uses legacy encryption without TLS or NLA. Use it only when the server does not allow TLS or NLA."
+// in the language the app shows.
+func RdpSecurityStandardHint() string { return In(i18n.Locale()).RdpSecurityStandardHint() }
+
+// RdpSecurityStandardHint says "Standard RDP Security uses legacy encryption without TLS or NLA. Use it only when the server does not allow TLS or NLA."
+// in the language of msgs.
+func (msgs Messages) RdpSecurityStandardHint() string {
+	return Catalog.Format(msgs.locale, "rdpSecurityStandardHint", nil)
+}
+
 // FieldRdpResolution says "Resolution"
 // in the language the app shows.
 func FieldRdpResolution() string { return In(i18n.Locale()).FieldRdpResolution() }
@@ -18673,11 +18683,11 @@ func (msgs Messages) RdpAdminSessionHint() string {
 	return Catalog.Format(msgs.locale, "rdpAdminSessionHint", nil)
 }
 
-// RdpManualLoginHint says "You sign in on the server's sign-in screen. Requires TLS security: Network Level Authentication needs a password here."
+// RdpManualLoginHint says "You sign in on the server's sign-in screen. Requires TLS or RDP security: Network Level Authentication needs a passwo…"
 // in the language the app shows.
 func RdpManualLoginHint() string { return In(i18n.Locale()).RdpManualLoginHint() }
 
-// RdpManualLoginHint says "You sign in on the server's sign-in screen. Requires TLS security: Network Level Authentication needs a password here."
+// RdpManualLoginHint says "You sign in on the server's sign-in screen. Requires TLS or RDP security: Network Level Authentication needs a passwo…"
 // in the language of msgs.
 func (msgs Messages) RdpManualLoginHint() string {
 	return Catalog.Format(msgs.locale, "rdpManualLoginHint", nil)
@@ -18931,6 +18941,36 @@ func RdpSecurityFailed() string { return In(i18n.Locale()).RdpSecurityFailed() }
 // in the language of msgs.
 func (msgs Messages) RdpSecurityFailed() string {
 	return Catalog.Format(msgs.locale, "rdpSecurityFailed", nil)
+}
+
+// RdpStandardRequired says "The server permits only Standard RDP Security. Choose RDP in the host's security settings, or enable TLS or NLA on th…"
+// in the language the app shows.
+func RdpStandardRequired() string { return In(i18n.Locale()).RdpStandardRequired() }
+
+// RdpStandardRequired says "The server permits only Standard RDP Security. Choose RDP in the host's security settings, or enable TLS or NLA on th…"
+// in the language of msgs.
+func (msgs Messages) RdpStandardRequired() string {
+	return Catalog.Format(msgs.locale, "rdpStandardRequired", nil)
+}
+
+// RdpNlaRequired says "The server requires Network Level Authentication (NLA). Choose Automatic or NLA in the host's security settings."
+// in the language the app shows.
+func RdpNlaRequired() string { return In(i18n.Locale()).RdpNlaRequired() }
+
+// RdpNlaRequired says "The server requires Network Level Authentication (NLA). Choose Automatic or NLA in the host's security settings."
+// in the language of msgs.
+func (msgs Messages) RdpNlaRequired() string {
+	return Catalog.Format(msgs.locale, "rdpNlaRequired", nil)
+}
+
+// RdpServerNoCert says "The server has no TLS certificate configured for RDP. Configure a certificate on the server, or choose RDP security."
+// in the language the app shows.
+func RdpServerNoCert() string { return In(i18n.Locale()).RdpServerNoCert() }
+
+// RdpServerNoCert says "The server has no TLS certificate configured for RDP. Configure a certificate on the server, or choose RDP security."
+// in the language of msgs.
+func (msgs Messages) RdpServerNoCert() string {
+	return Catalog.Format(msgs.locale, "rdpServerNoCert", nil)
 }
 
 // RdpLicenseFailed says "The server could not grant a remote desktop license."
