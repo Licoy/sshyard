@@ -188,6 +188,7 @@
   "noTransfers": "転送はまだありません。ここにファイルをドロップしてアップロードします。",
   "hideSidebar": "サイドバーを非表示",
   "showSidebar": "サイドバーを表示",
+  "toggleSidebar": "サイドバーの表示/非表示",
   "connectionCount": "{count, plural, other {#件の接続}}",
   "hostCount": "{count, plural, other {#台のホスト}}",
   "theme": "テーマ",

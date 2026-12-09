@@ -1927,6 +1927,16 @@ func (msgs Messages) ShowSidebar() string {
 	return Catalog.Format(msgs.locale, "showSidebar", nil)
 }
 
+// ToggleSidebar says "Toggle Sidebar"
+// in the language the app shows.
+func ToggleSidebar() string { return In(i18n.Locale()).ToggleSidebar() }
+
+// ToggleSidebar says "Toggle Sidebar"
+// in the language of msgs.
+func (msgs Messages) ToggleSidebar() string {
+	return Catalog.Format(msgs.locale, "toggleSidebar", nil)
+}
+
 // ConnectionCount says "{count, plural, one {# connection} other {# connections}}"
 // in the language the app shows.
 func ConnectionCount(count int) string { return In(i18n.Locale()).ConnectionCount(count) }

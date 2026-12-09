@@ -47,6 +47,7 @@ const (
 	actCompletePath = "completePath"
 	actLock         = "lockApp"
 	actToggleHidden = "toggleHiddenFiles"
+	actSidebar      = "toggleSidebar"
 )
 
 // tabJumps is how many tabs have a shortcut of their own: the first
@@ -158,6 +159,7 @@ var actions = append([]action{
 	{actZoomIn, locales.Messages.ZoomIn, icons.ZoomIn, keymap.Combo{Mods: appMods, Key: ui.KeyEqual}, scopeMain},
 	{actZoomOut, locales.Messages.ZoomOut, icons.ZoomOut, keymap.Combo{Mods: appMods, Key: ui.KeyMinus}, scopeMain},
 	{actZoomReset, locales.Messages.ZoomReset, icons.Reset, keymap.Combo{Mods: appMods, Key: ui.Key0}, scopeMain},
+	{actSidebar, locales.Messages.ToggleSidebar, icons.HideSidebar, keymap.Combo{Mods: aiMods, Key: ui.KeyS}, scopeMain},
 	{actSendBreak, locales.Messages.SendBreak, icons.SendBreak, keymap.Combo{Mods: appMods, Key: ui.KeyB}, scopeMain},
 	{actBroadcast, locales.Messages.Broadcast, icons.Broadcast, keymap.Combo{Mods: aiMods, Key: ui.KeyM}, scopeMain},
 	{actSessionLogs, locales.Messages.SessionLogs, icons.FileText, keymap.Combo{Mods: aiMods, Key: ui.KeyL}, scopeMain},
@@ -475,6 +477,12 @@ func (a *App) runAction(id string) {
 		a.askPathList()
 	case actToggleHidden:
 		a.toggleHidden()
+	case actSidebar:
+		// Only the main window has the sidebar, and the settings always
+		// show theirs: elsewhere it would change what cannot be seen.
+		if a.winState == a.main && a.page != pageSettings {
+			a.setSidebarHidden(!a.settings.SidebarHidden)
+		}
 	default:
 		if n := tabNumber(id); n > 0 {
 			a.selectTabNumber(n)

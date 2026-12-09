@@ -188,6 +188,7 @@
   "noTransfers": "暫無傳輸。將檔案拖到此處即可上傳。",
   "hideSidebar": "隱藏側邊欄",
   "showSidebar": "顯示側邊欄",
+  "toggleSidebar": "顯示/隱藏側邊欄",
   "connectionCount": "{count, plural, other {# 個連線}}",
   "hostCount": "{count, plural, other {# 臺主機}}",
   "theme": "主題",
