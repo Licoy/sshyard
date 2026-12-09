@@ -684,7 +684,7 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 				})
 			})
 		}), tok)
-		if !a.editing && (a.credForm == nil || a.credForm.back != f) && !a.proxyKeeps(f) {
+		if !a.editing && (a.credForm == nil || a.credForm.back != f) && !a.proxyKeeps(f) && !a.snippetVarsKeep(f) {
 			a.form = nil
 		}
 	}
@@ -881,16 +881,27 @@ func (a *App) addStartupSnippet(m locales.Messages, f *hostForm, id string) {
 		})
 		return
 	}
-	text, err := a.snippetContent(id)
-	if err != nil {
+	n, ok := a.store.Snippet(id)
+	body, err := a.snippetContent(id)
+	if err != nil || !ok {
 		f.err = m.StartupSnippetUnreadable()
 		return
 	}
-	if strings.TrimSpace(f.startup) != "" {
-		text = strings.TrimRight(f.startup, "\r\n") + "\n" + text
+	// The commands run with no one to ask, so the variables are filled in
+	// as the snippet is added, in a sheet in place of the editor's.
+	to := snippetVarsFor{submit: locales.Messages.SnippetVarsAdd, owner: f,
+		leave: func() { a.editing = false },
+		back:  func() { a.form, a.editing = f, true }}
+	if err := a.fillSnippet(n.Name, body, to, func(text string) error {
+		if strings.TrimSpace(f.startup) != "" {
+			text = strings.TrimRight(f.startup, "\r\n") + "\n" + text
+		}
+		f.startup = text
+		f.startupGen++
+		return nil
+	}); err != nil {
+		f.err = m.StartupSnippetUnreadable()
 	}
-	f.startup = text
-	f.startupGen++
 }
 
 // startupText is the editor's startup commands as saved: one per line,

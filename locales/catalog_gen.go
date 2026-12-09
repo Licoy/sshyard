@@ -15311,6 +15311,128 @@ func (msgs Messages) SnippetSendAction(name string) string {
 	return Catalog.Format(msgs.locale, "snippetSendAction", map[string]any{"name": name})
 }
 
+// SnippetVarsTitle says "Fill In Variables"
+// in the language the app shows.
+func SnippetVarsTitle() string { return In(i18n.Locale()).SnippetVarsTitle() }
+
+// SnippetVarsTitle says "Fill In Variables"
+// in the language of msgs.
+func (msgs Messages) SnippetVarsTitle() string {
+	return Catalog.Format(msgs.locale, "snippetVarsTitle", nil)
+}
+
+// SnippetVarsPreview says "Preview"
+// in the language the app shows.
+func SnippetVarsPreview() string { return In(i18n.Locale()).SnippetVarsPreview() }
+
+// SnippetVarsPreview says "Preview"
+// in the language of msgs.
+func (msgs Messages) SnippetVarsPreview() string {
+	return Catalog.Format(msgs.locale, "snippetVarsPreview", nil)
+}
+
+// SnippetVarRequired says "Required"
+// in the language the app shows.
+func SnippetVarRequired() string { return In(i18n.Locale()).SnippetVarRequired() }
+
+// SnippetVarRequired says "Required"
+// in the language of msgs.
+func (msgs Messages) SnippetVarRequired() string {
+	return Catalog.Format(msgs.locale, "snippetVarRequired", nil)
+}
+
+// SnippetVarInvalid says "{name} can't contain line breaks or control characters"
+// in the language the app shows.
+func SnippetVarInvalid(name string) string { return In(i18n.Locale()).SnippetVarInvalid(name) }
+
+// SnippetVarInvalid says "{name} can't contain line breaks or control characters"
+// in the language of msgs.
+func (msgs Messages) SnippetVarInvalid(name string) string {
+	return Catalog.Format(msgs.locale, "snippetVarInvalid", map[string]any{"name": name})
+}
+
+// SnippetVarsFound says "Variables: {names}"
+// in the language the app shows.
+func SnippetVarsFound(names string) string { return In(i18n.Locale()).SnippetVarsFound(names) }
+
+// SnippetVarsFound says "Variables: {names}"
+// in the language of msgs.
+func (msgs Messages) SnippetVarsFound(names string) string {
+	return Catalog.Format(msgs.locale, "snippetVarsFound", map[string]any{"names": names})
+}
+
+// SnippetVarsHint says "{required} asks for a value each time it's sent, {optional} comes with a default and {escape} types the braces as the…"
+// in the language the app shows.
+func SnippetVarsHint(required string, optional string, escape string) string {
+	return In(i18n.Locale()).SnippetVarsHint(required, optional, escape)
+}
+
+// SnippetVarsHint says "{required} asks for a value each time it's sent, {optional} comes with a default and {escape} types the braces as the…"
+// in the language of msgs.
+func (msgs Messages) SnippetVarsHint(required string, optional string, escape string) string {
+	return Catalog.Format(msgs.locale, "snippetVarsHint", map[string]any{"required": required, "optional": optional, "escape": escape})
+}
+
+// SnippetVarsAdd says "Add"
+// in the language the app shows.
+func SnippetVarsAdd() string { return In(i18n.Locale()).SnippetVarsAdd() }
+
+// SnippetVarsAdd says "Add"
+// in the language of msgs.
+func (msgs Messages) SnippetVarsAdd() string {
+	return Catalog.Format(msgs.locale, "snippetVarsAdd", nil)
+}
+
+// SnippetMoveUp says "Move Up"
+// in the language the app shows.
+func SnippetMoveUp() string { return In(i18n.Locale()).SnippetMoveUp() }
+
+// SnippetMoveUp says "Move Up"
+// in the language of msgs.
+func (msgs Messages) SnippetMoveUp() string {
+	return Catalog.Format(msgs.locale, "snippetMoveUp", nil)
+}
+
+// SnippetMoveDown says "Move Down"
+// in the language the app shows.
+func SnippetMoveDown() string { return In(i18n.Locale()).SnippetMoveDown() }
+
+// SnippetMoveDown says "Move Down"
+// in the language of msgs.
+func (msgs Messages) SnippetMoveDown() string {
+	return Catalog.Format(msgs.locale, "snippetMoveDown", nil)
+}
+
+// SnippetGroupMoveUp says "Move Group Up"
+// in the language the app shows.
+func SnippetGroupMoveUp() string { return In(i18n.Locale()).SnippetGroupMoveUp() }
+
+// SnippetGroupMoveUp says "Move Group Up"
+// in the language of msgs.
+func (msgs Messages) SnippetGroupMoveUp() string {
+	return Catalog.Format(msgs.locale, "snippetGroupMoveUp", nil)
+}
+
+// SnippetGroupMoveDown says "Move Group Down"
+// in the language the app shows.
+func SnippetGroupMoveDown() string { return In(i18n.Locale()).SnippetGroupMoveDown() }
+
+// SnippetGroupMoveDown says "Move Group Down"
+// in the language of msgs.
+func (msgs Messages) SnippetGroupMoveDown() string {
+	return Catalog.Format(msgs.locale, "snippetGroupMoveDown", nil)
+}
+
+// SnippetMoveFailed says "Couldn't move: {reason}"
+// in the language the app shows.
+func SnippetMoveFailed(reason string) string { return In(i18n.Locale()).SnippetMoveFailed(reason) }
+
+// SnippetMoveFailed says "Couldn't move: {reason}"
+// in the language of msgs.
+func (msgs Messages) SnippetMoveFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "snippetMoveFailed", map[string]any{"reason": reason})
+}
+
 // AiFormat says "API format"
 // in the language the app shows.
 func AiFormat() string { return In(i18n.Locale()).AiFormat() }

@@ -111,6 +111,8 @@ func (a *App) LockApp() {
 	l.password, l.code, l.err, l.hold = "", "", "", focusHold{}
 	l.gen++
 	a.closeLockForm()
+	// What was typed for a snippet's variables is not kept behind the lock.
+	a.closeSnippetVars()
 	// Only an unlock of the store may show over the lock screen.
 	if a.masterPw != nil && !a.masterPw.unlocks() {
 		a.closeMasterPassword()

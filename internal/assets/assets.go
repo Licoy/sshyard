@@ -420,6 +420,9 @@ type Store struct {
 	groupOrder []string
 	// groupLooks are the looks of the groups given one.
 	groupLooks map[string]GroupLook
+	// snippetOrder (entry IDs) and snippetGroupOrder (named groups) are
+	// the snippets' manual order, empty until one is moved.
+	snippetOrder, snippetGroupOrder []string
 	// discarded are the host IDs of an older file Open threw away.
 	discarded []string
 	// at is where each host was in hosts as last looked up, a hint index
@@ -439,6 +442,9 @@ type file struct {
 	GroupOrder  []string             `json:"groupOrder,omitempty"`
 	GroupLooks  map[string]GroupLook `json:"groupLooks,omitempty"`
 	Snippets    []Snippet            `json:"snippets,omitempty"`
+	// SnippetOrder and SnippetGroupOrder are the snippets' manual order.
+	SnippetOrder      []string `json:"snippetOrder,omitempty"`
+	SnippetGroupOrder []string `json:"snippetGroupOrder,omitempty"`
 }
 
 // Open reads the store at path; a missing file is an empty store. A file
@@ -483,6 +489,7 @@ func Open(path string) (*Store, error) {
 	}
 	s.hosts, s.creds, s.proxies, s.forwards, s.groups, s.snippets = f.Hosts, f.Credentials, f.Proxies, f.Forwards, f.Groups, f.Snippets
 	s.groupOrder, s.groupLooks = f.GroupOrder, f.GroupLooks
+	s.snippetOrder, s.snippetGroupOrder = f.SnippetOrder, f.SnippetGroupOrder
 	return s, nil
 }
 
@@ -494,7 +501,8 @@ func (s *Store) save() error {
 	if s.path == "" {
 		return nil
 	}
-	f := file{Version: SchemaVersion, Hosts: s.hosts, Credentials: s.creds, Proxies: s.proxies, Forwards: s.forwards, Groups: s.groups, GroupOrder: s.groupOrder, GroupLooks: s.groupLooks, Snippets: s.snippets}
+	f := file{Version: SchemaVersion, Hosts: s.hosts, Credentials: s.creds, Proxies: s.proxies, Forwards: s.forwards, Groups: s.groups, GroupOrder: s.groupOrder, GroupLooks: s.groupLooks, Snippets: s.snippets,
+		SnippetOrder: s.snippetOrder, SnippetGroupOrder: s.snippetGroupOrder}
 	// Empty lists are written as [], not null.
 	if f.Hosts == nil {
 		f.Hosts = []Host{}
@@ -520,14 +528,17 @@ func (s *Store) commit(fn func()) error {
 	h, c, p, f, g := slices.Clone(s.hosts), slices.Clone(s.creds), slices.Clone(s.proxies), slices.Clone(s.forwards), slices.Clone(s.groups)
 	n := slices.Clone(s.snippets)
 	order, looks := slices.Clone(s.groupOrder), maps.Clone(s.groupLooks)
+	nOrder, nGroups := slices.Clone(s.snippetOrder), slices.Clone(s.snippetGroupOrder)
 	s.rev++
 	fn()
 	if len(s.groupOrder) > 0 {
 		s.groupOrder = s.groupNames()
 	}
+	s.tidySnippetOrder()
 	if err := s.save(); err != nil {
 		s.hosts, s.creds, s.proxies, s.forwards, s.groups, s.snippets = h, c, p, f, g, n
 		s.groupOrder, s.groupLooks = order, looks
+		s.snippetOrder, s.snippetGroupOrder = nOrder, nGroups
 		return err
 	}
 	return nil
