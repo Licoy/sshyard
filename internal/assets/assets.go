@@ -62,9 +62,10 @@ const (
 	AuthNone AuthMethod = "none"
 )
 
-// Host is a saved SSH, Telnet or RDP server or a serial device:
-// where it is and how to reach it. It holds no secret; host-owned and
-// reusable secrets live in the encrypted store.
+// Host is a saved SSH, Telnet or RDP server, a serial device or an
+// Android device reached with ADB: where it is and how to reach it. It
+// holds no secret; host-owned and reusable secrets live in the encrypted
+// store.
 type Host struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -194,8 +195,8 @@ func (h Host) Label() string {
 	return h.Address
 }
 
-// Target is an SSH destination, a Telnet or RDP URL, or a serial port
-// with its speed and frame.
+// Target is an SSH destination, a Telnet, RDP or ADB URL, or a serial
+// port with its speed and frame.
 func (h Host) Target() string {
 	if !h.SSH() {
 		return h.streamTarget()

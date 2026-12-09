@@ -18443,11 +18443,11 @@ func (msgs Messages) ErrSerialSettings(device string) string {
 	return Catalog.Format(msgs.locale, "errSerialSettings", map[string]any{"device": device})
 }
 
-// MonitorStream says "Metrics need SSH. This pane is a Telnet or serial terminal."
+// MonitorStream says "Metrics need SSH. This pane is a Telnet, serial or ADB terminal."
 // in the language the app shows.
 func MonitorStream() string { return In(i18n.Locale()).MonitorStream() }
 
-// MonitorStream says "Metrics need SSH. This pane is a Telnet or serial terminal."
+// MonitorStream says "Metrics need SSH. This pane is a Telnet, serial or ADB terminal."
 // in the language of msgs.
 func (msgs Messages) MonitorStream() string {
 	return Catalog.Format(msgs.locale, "monitorStream", nil)
@@ -18521,6 +18521,158 @@ func ProtocolRdp() string { return In(i18n.Locale()).ProtocolRdp() }
 // in the language of msgs.
 func (msgs Messages) ProtocolRdp() string {
 	return Catalog.Format(msgs.locale, "protocolRdp", nil)
+}
+
+// ProtocolAdb says "ADB"
+// in the language the app shows.
+func ProtocolAdb() string { return In(i18n.Locale()).ProtocolAdb() }
+
+// ProtocolAdb says "ADB"
+// in the language of msgs.
+func (msgs Messages) ProtocolAdb() string {
+	return Catalog.Format(msgs.locale, "protocolAdb", nil)
+}
+
+// AdbHostHint says "An Android device's shell, through this computer's adb. Install Android SDK Platform-Tools first; files, metrics and …"
+// in the language the app shows.
+func AdbHostHint() string { return In(i18n.Locale()).AdbHostHint() }
+
+// AdbHostHint says "An Android device's shell, through this computer's adb. Install Android SDK Platform-Tools first; files, metrics and …"
+// in the language of msgs.
+func (msgs Messages) AdbHostHint() string {
+	return Catalog.Format(msgs.locale, "adbHostHint", nil)
+}
+
+// FieldAdbDevice says "Device"
+// in the language the app shows.
+func FieldAdbDevice() string { return In(i18n.Locale()).FieldAdbDevice() }
+
+// FieldAdbDevice says "Device"
+// in the language of msgs.
+func (msgs Messages) FieldAdbDevice() string {
+	return Catalog.Format(msgs.locale, "fieldAdbDevice", nil)
+}
+
+// AdbDeviceHint says "A USB device's serial number, or IP:port for wireless debugging. On Android 11 and later, pair the device once with a…"
+// in the language the app shows.
+func AdbDeviceHint() string { return In(i18n.Locale()).AdbDeviceHint() }
+
+// AdbDeviceHint says "A USB device's serial number, or IP:port for wireless debugging. On Android 11 and later, pair the device once with a…"
+// in the language of msgs.
+func (msgs Messages) AdbDeviceHint() string {
+	return Catalog.Format(msgs.locale, "adbDeviceHint", nil)
+}
+
+// RefreshAdbDevices says "Refresh devices"
+// in the language the app shows.
+func RefreshAdbDevices() string { return In(i18n.Locale()).RefreshAdbDevices() }
+
+// RefreshAdbDevices says "Refresh devices"
+// in the language of msgs.
+func (msgs Messages) RefreshAdbDevices() string {
+	return Catalog.Format(msgs.locale, "refreshAdbDevices", nil)
+}
+
+// AdbSearching says "Looking for devices…"
+// in the language the app shows.
+func AdbSearching() string { return In(i18n.Locale()).AdbSearching() }
+
+// AdbSearching says "Looking for devices…"
+// in the language of msgs.
+func (msgs Messages) AdbSearching() string {
+	return Catalog.Format(msgs.locale, "adbSearching", nil)
+}
+
+// NoAdbDevices says "No devices found. Connect one with USB debugging on, or type its address."
+// in the language the app shows.
+func NoAdbDevices() string { return In(i18n.Locale()).NoAdbDevices() }
+
+// NoAdbDevices says "No devices found. Connect one with USB debugging on, or type its address."
+// in the language of msgs.
+func (msgs Messages) NoAdbDevices() string {
+	return Catalog.Format(msgs.locale, "noAdbDevices", nil)
+}
+
+// AdbStateUnauthorized says "not authorized"
+// in the language the app shows.
+func AdbStateUnauthorized() string { return In(i18n.Locale()).AdbStateUnauthorized() }
+
+// AdbStateUnauthorized says "not authorized"
+// in the language of msgs.
+func (msgs Messages) AdbStateUnauthorized() string {
+	return Catalog.Format(msgs.locale, "adbStateUnauthorized", nil)
+}
+
+// AdbStateUnavailable says "unavailable"
+// in the language the app shows.
+func AdbStateUnavailable() string { return In(i18n.Locale()).AdbStateUnavailable() }
+
+// AdbStateUnavailable says "unavailable"
+// in the language of msgs.
+func (msgs Messages) AdbStateUnavailable() string {
+	return Catalog.Format(msgs.locale, "adbStateUnavailable", nil)
+}
+
+// ErrAdbMissing says "adb wasn’t found. Install Android SDK Platform-Tools and add adb to your PATH."
+// in the language the app shows.
+func ErrAdbMissing() string { return In(i18n.Locale()).ErrAdbMissing() }
+
+// ErrAdbMissing says "adb wasn’t found. Install Android SDK Platform-Tools and add adb to your PATH."
+// in the language of msgs.
+func (msgs Messages) ErrAdbMissing() string {
+	return Catalog.Format(msgs.locale, "errAdbMissing", nil)
+}
+
+// ErrAdbServer says "The adb server couldn’t be started. Run adb start-server in a terminal to see why."
+// in the language the app shows.
+func ErrAdbServer() string { return In(i18n.Locale()).ErrAdbServer() }
+
+// ErrAdbServer says "The adb server couldn’t be started. Run adb start-server in a terminal to see why."
+// in the language of msgs.
+func (msgs Messages) ErrAdbServer() string {
+	return Catalog.Format(msgs.locale, "errAdbServer", nil)
+}
+
+// ErrAdbNoDevice says "{device} isn’t connected. Check the cable and that USB debugging is on, or for wireless debugging that the address …"
+// in the language the app shows.
+func ErrAdbNoDevice(device string) string { return In(i18n.Locale()).ErrAdbNoDevice(device) }
+
+// ErrAdbNoDevice says "{device} isn’t connected. Check the cable and that USB debugging is on, or for wireless debugging that the address …"
+// in the language of msgs.
+func (msgs Messages) ErrAdbNoDevice(device string) string {
+	return Catalog.Format(msgs.locale, "errAdbNoDevice", map[string]any{"device": device})
+}
+
+// ErrAdbUnauthorized says "{device} hasn’t allowed debugging from this computer. Unlock it and tap Allow, then try again."
+// in the language the app shows.
+func ErrAdbUnauthorized(device string) string { return In(i18n.Locale()).ErrAdbUnauthorized(device) }
+
+// ErrAdbUnauthorized says "{device} hasn’t allowed debugging from this computer. Unlock it and tap Allow, then try again."
+// in the language of msgs.
+func (msgs Messages) ErrAdbUnauthorized(device string) string {
+	return Catalog.Format(msgs.locale, "errAdbUnauthorized", map[string]any{"device": device})
+}
+
+// ErrAdbOffline says "{device} is offline. Reconnect it and try again."
+// in the language the app shows.
+func ErrAdbOffline(device string) string { return In(i18n.Locale()).ErrAdbOffline(device) }
+
+// ErrAdbOffline says "{device} is offline. Reconnect it and try again."
+// in the language of msgs.
+func (msgs Messages) ErrAdbOffline(device string) string {
+	return Catalog.Format(msgs.locale, "errAdbOffline", map[string]any{"device": device})
+}
+
+// ErrAdbConnect says "Couldn’t connect to {device}: {detail}. On Android 11 and later, pair it first with adb pair."
+// in the language the app shows.
+func ErrAdbConnect(device string, detail string) string {
+	return In(i18n.Locale()).ErrAdbConnect(device, detail)
+}
+
+// ErrAdbConnect says "Couldn’t connect to {device}: {detail}. On Android 11 and later, pair it first with adb pair."
+// in the language of msgs.
+func (msgs Messages) ErrAdbConnect(device string, detail string) string {
+	return Catalog.Format(msgs.locale, "errAdbConnect", map[string]any{"device": device, "detail": detail})
 }
 
 // RemoteDesktop says "Remote Desktop"
@@ -19343,21 +19495,21 @@ func (msgs Messages) CredentialKeepPassword() string {
 	return Catalog.Format(msgs.locale, "credentialKeepPassword", nil)
 }
 
-// QuickStreamHint says "Also telnet://host:23 or serial://COM3?baud=9600"
+// QuickStreamHint says "Also telnet://host:23, serial://COM3?baud=9600 or adb://SERIAL"
 // in the language the app shows.
 func QuickStreamHint() string { return In(i18n.Locale()).QuickStreamHint() }
 
-// QuickStreamHint says "Also telnet://host:23 or serial://COM3?baud=9600"
+// QuickStreamHint says "Also telnet://host:23, serial://COM3?baud=9600 or adb://SERIAL"
 // in the language of msgs.
 func (msgs Messages) QuickStreamHint() string {
 	return Catalog.Format(msgs.locale, "quickStreamHint", nil)
 }
 
-// QuickStreamInvalid says "Type telnet://[user@]host[:port], or serial://DEVICE with baud, data, parity and stop settings."
+// QuickStreamInvalid says "Type telnet://[user@]host[:port], serial://DEVICE with baud, data, parity and stop settings, or adb://SERIAL or adb:/…"
 // in the language the app shows.
 func QuickStreamInvalid() string { return In(i18n.Locale()).QuickStreamInvalid() }
 
-// QuickStreamInvalid says "Type telnet://[user@]host[:port], or serial://DEVICE with baud, data, parity and stop settings."
+// QuickStreamInvalid says "Type telnet://[user@]host[:port], serial://DEVICE with baud, data, parity and stop settings, or adb://SERIAL or adb:/…"
 // in the language of msgs.
 func (msgs Messages) QuickStreamInvalid() string {
 	return Catalog.Format(msgs.locale, "quickStreamInvalid", nil)
@@ -20527,11 +20679,11 @@ func (msgs Messages) HistoryNoSession() string {
 	return Catalog.Format(msgs.locale, "historyNoSession", nil)
 }
 
-// HistoryStream says "Command history needs SSH or a local shell. This pane is a Telnet or serial terminal."
+// HistoryStream says "Command history needs SSH or a local shell. This pane is a Telnet, serial or ADB terminal."
 // in the language the app shows.
 func HistoryStream() string { return In(i18n.Locale()).HistoryStream() }
 
-// HistoryStream says "Command history needs SSH or a local shell. This pane is a Telnet or serial terminal."
+// HistoryStream says "Command history needs SSH or a local shell. This pane is a Telnet, serial or ADB terminal."
 // in the language of msgs.
 func (msgs Messages) HistoryStream() string {
 	return Catalog.Format(msgs.locale, "historyStream", nil)

@@ -159,6 +159,57 @@ func TestStreamHostRefs(t *testing.T) {
 	}
 }
 
+// TestADBHost: an ADB host is its device alone: the adb server reaches
+// it, so it keeps no port, proxy, login or line settings, and its
+// network address keeps its port in the address.
+func TestADBHost(t *testing.T) {
+	h := Host{Protocol: ProtoADB, Address: " 192.168.1.20:5555 ", Port: 5555, User: "shell", ProxyID: "p", Auth: AuthPassword,
+		CredentialID: "c", JumpChain: []string{"x"}, NewLine: NewLineLF, LocalEcho: true, Backspace: BackspaceBS,
+		Serial: &SerialLine{Device: "COM1"}, Tmux: "main", Metrics: MetricsOn}
+	h.Normalize()
+	if h.Address != "192.168.1.20:5555" || h.Port != 0 || h.User != "" || h.ProxyID != "" || h.Auth != AuthNone || h.CredentialID != "" ||
+		h.JumpChain != nil || h.NewLine != "" || h.LocalEcho || h.Backspace != "" || h.Serial != nil || h.Tmux != "" || h.Metrics != MetricsFollow {
+		t.Fatalf("adb %+v", h)
+	}
+	if err := h.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if h.SSH() || h.IsRDP() || h.LogsIn() {
+		t.Fatal("an ADB host is SSH, a desktop or logs in")
+	}
+	if got := h.Target(); got != "adb://192.168.1.20:5555" {
+		t.Fatalf("target %q", got)
+	}
+	if got := h.Label(); got != "192.168.1.20:5555" {
+		t.Fatalf("label %q", got)
+	}
+	for _, bad := range []Host{{Protocol: ProtoADB}, {Protocol: ProtoADB, Address: "R58M 123"}, {Protocol: ProtoADB, Address: "a/b"}} {
+		bad.Normalize()
+		if err := bad.Validate(); !fieldIs(err, "adbDevice", "") {
+			t.Errorf("%q: %v", bad.Address, err)
+		}
+	}
+
+	s, err := Open(filepath.Join(t.TempDir(), "hosts.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	usb, err := s.Add(Host{Protocol: ProtoADB, Address: "R58M123ABC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(Host{Address: "web", User: "u", JumpChain: []string{usb.ID}}); !fieldIs(err, "jump", "not ssh") {
+		t.Fatalf("jump through adb: %v", err)
+	}
+	s2, err := Open(s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := s2.Get(usb.ID); !ok || got.Protocol != ProtoADB || got.Address != "R58M123ABC" || got.Port != 0 {
+		t.Fatalf("reopened %+v", got)
+	}
+}
+
 // TestParseStreamURL: telnet:// and serial:// destinations, and the
 // rest left to SSH.
 func TestParseStreamURL(t *testing.T) {
@@ -181,8 +232,19 @@ func TestParseStreamURL(t *testing.T) {
 	if err != nil || h.Serial.Device != "/dev/ttyUSB0" || h.Serial.Baud != serial.DefaultBaud {
 		t.Fatalf("serial path %+v %v", h, err)
 	}
+	h, ok, err = ParseStreamURL("adb://192.168.1.20:5555/")
+	if !ok || err != nil || h.Protocol != ProtoADB || h.Address != "192.168.1.20:5555" || h.Name != h.Address || h.Auth != AuthNone {
+		t.Fatalf("adb %+v %v %v", h, ok, err)
+	}
+	if h.Normalize(); h.Validate() != nil {
+		t.Fatalf("adb host invalid: %v", h.Validate())
+	}
+	h, _, err = ParseStreamURL("ADB://emulator-5554")
+	if err != nil || h.Address != "emulator-5554" {
+		t.Fatalf("adb serial %+v %v", h, err)
+	}
 	for _, bad := range []string{"telnet://", "telnet://u:pw@h", "telnet://h:0", "telnet://h/x", "serial://", "serial://COM1?baud=x",
-		"serial://COM1?parity=q", "serial://COM1?speed=9600", "serial://COM1?data=9"} {
+		"serial://COM1?parity=q", "serial://COM1?speed=9600", "serial://COM1?data=9", "adb://", "adb://a/b", "adb://u@h", "adb://h?x=1"} {
 		if _, ok, err := ParseStreamURL(bad); !ok || !errors.Is(err, ErrStreamURL) {
 			t.Errorf("%q: %v %v", bad, ok, err)
 		}

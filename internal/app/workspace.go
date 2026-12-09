@@ -753,7 +753,7 @@ func (a *App) termEntries(t *layout.Tab, n *layout.Node, cn *conn, tv *termView,
 	if a.canReconnect(cn) {
 		entries = append(entries, a.bound(actReconnect, menuEntry{Icon: icons.Reconnect, Label: m.Reconnect(), Do: focus(func() { a.reconnectPane(cn) })}))
 	}
-	if isStream(cn.host) {
+	if hasBreak(cn.host) {
 		entries = append(entries, a.bound(actSendBreak, menuEntry{Icon: icons.SendBreak, Label: m.SendBreak(), Disabled: !canBreak(cn), Do: func() { a.sendBreak(cn) }}))
 	}
 	return append(append(entries, []menuEntry{

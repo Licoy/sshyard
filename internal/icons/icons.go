@@ -151,7 +151,9 @@ var (
 	TelnetHost   = load("terminal-line")
 	SerialHost   = load("usb-line")
 	// RDPHost is a remote desktop (RDP) host; Desktop its pane.
-	RDPHost   = load("computer-line")
+	RDPHost = load("computer-line")
+	// ADBHost is an Android device reached with ADB.
+	ADBHost   = load("android-line")
 	Desktop   = load("computer-line")
 	DesktopOn = load("computer-fill")
 	// SendKeys sends a key combination the local system keeps, such as Ctrl+Alt+Del.

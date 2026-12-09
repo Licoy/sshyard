@@ -41,7 +41,7 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
   - Ten built-in colour schemes plus `.itermcolors` import, keyword highlighting, line numbers and timestamps, and adjustable cursor, line height and character width
   - Many output encodings, set per host; ⌘ / Ctrl-click to open links in the terminal, ⌥ / Alt-drag for block selection
   - Command suggestions from the host's shell history as you type, accepted with → or End, and a list of the folder's files to complete paths from
-  - Telnet, serial ports and local terminals besides SSH (PowerShell, CMD, Git Bash and WSL on Windows)
+  - Telnet, RDP remote desktop, Android devices over ADB, serial ports and local terminals besides SSH (PowerShell, CMD, Git Bash and WSL on Windows)
   - Windows remote desktops (RDP) in a tab or pane, at the pane's size, with clipboard text, TLS or Network Level Authentication, through a proxy or SSH jump hosts
   - On Windows, RDP hosts can open in the system's Remote Desktop Connection instead, with the saved password and through the same proxy or jump hosts
   - Open a local terminal in a folder with `sshyard --path <folder>`, or choose SSHYard in Finder's Open With for a folder; running it again while the app is open uses the existing window
@@ -63,7 +63,7 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
   - Transfer queue with pause, resume and retry, keeping the computer awake while files transfer
 
 - **AI assistant**
-  - Run commands and edit files through a dedicated assistant for each host, over SSH, Telnet, serial or a local terminal, with conversations saved per host
+  - Run commands and edit files through a dedicated assistant for each host, over SSH, Telnet, ADB, serial or a local terminal, with conversations saved per host
   - Connect AI providers, or use ACP agents detected on this computer (Claude Code, Codex, Grok, Gemini CLI and more), several at once, each with the models and thinking levels it offers; their work stays on the remote host
   - Paste images and files as attachments
   - Choose Ask, Review or Full access mode, with a configurable review model, tool-call limit per turn and request timeout

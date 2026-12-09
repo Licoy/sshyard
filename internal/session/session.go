@@ -61,9 +61,10 @@ type Options struct {
 	// Shells.
 	Shell Shell
 	// Open, when set, opens the terminal's stream instead of an SSH
-	// shell: a Telnet connection or a serial port. The session has no
-	// Client; it ends, Exited, when the other end closes the stream, and
-	// is reconnected when the stream is lost.
+	// shell: a Telnet connection, a serial port or an Android device's
+	// shell (ADB). The session has no Client; it ends, Exited, when the
+	// other end closes the stream, and is reconnected when the stream is
+	// lost.
 	Open func(ctx context.Context, cols, rows int, term string) (Stream, error)
 	// Login answers an opened stream's login and password prompts with
 	// the Config's User and Credentials, read before it is opened.

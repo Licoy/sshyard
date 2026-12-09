@@ -299,7 +299,8 @@ func fieldError(m locales.Messages, err error) string {
 		return m.ErrGeneric(secretStoreErrorText(m, err))
 	}
 	label := map[string]string{"name": m.FieldName(), "address": m.FieldHost(), "port": m.FieldPort(),
-		"user": m.FieldUser(), "auth": m.FieldAuth(), "credential": m.FieldAuth(), "device": m.FieldDevice()}[fe.Field]
+		"user": m.FieldUser(), "auth": m.FieldAuth(), "credential": m.FieldAuth(), "device": m.FieldDevice(),
+		"adbDevice": m.FieldAdbDevice()}[fe.Field]
 	switch {
 	case fe.Field == "port":
 		return m.InvalidPort()
@@ -337,9 +338,10 @@ func (a *App) SaveForm(m locales.Messages) bool {
 	if f.addingGroup && !a.addHostGroup(m, f) {
 		return false
 	}
-	// A serial host has no port: its line is its address.
+	// A serial host has no port: its line is its address. An ADB host's
+	// device names its port, if it has one.
 	port, err := 0, error(nil)
-	if f.protocol() != assets.ProtoSerial {
+	if p := f.protocol(); p != assets.ProtoSerial && p != assets.ProtoADB {
 		port, err = strconv.Atoi(strings.TrimSpace(f.port))
 		if err != nil || port < 1 || port > 65535 {
 			f.err = m.InvalidPort()
@@ -561,9 +563,18 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 						if proto == assets.ProtoRDP {
 							ui.Field(c, "", func() { ui.Text(c, m.RdpHostHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
 						}
-						if proto == assets.ProtoSerial {
+						if proto == assets.ProtoADB {
+							ui.Field(c, "", func() { ui.Text(c, m.AdbHostHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
+						}
+						// An Android device's shell is reached through the adb
+						// server: no user, login or network of its own.
+						isADB := proto == assets.ProtoADB
+						switch proto {
+						case assets.ProtoSerial:
 							a.serialFields(c, m, tok, f)
-						} else {
+						case assets.ProtoADB:
+							a.adbFields(c, m, tok, f)
+						default:
 							ui.Field(c, m.FieldHost(), func() { formTextInput(c.Key("f:addr"), &f.address).Placeholder("example.com") })
 							ui.Field(c, m.FieldPort(), func() { formTextInput(c.Key("f:port"), &f.port).Width(90) })
 						}
@@ -571,34 +582,15 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 						if proto == assets.ProtoRDP {
 							userHint = "Administrator"
 						}
-						ui.Field(c, m.FieldUser(), func() { formTextInput(c.Key("f:user"), &f.user).Placeholder(userHint) })
+						if !isADB {
+							ui.Field(c, m.FieldUser(), func() { formTextInput(c.Key("f:user"), &f.user).Placeholder(userHint) })
+						}
 						ui.Field(c, m.FieldGroup(), func() { a.hostGroupField(c, m, f) })
 						ui.Field(c, m.FieldAppearance(), func() { a.lookFields(c, m, tok, &f.icon, &f.emoji, &f.color, m.AutoIcon(), m.AutoColor()) })
-						ui.Field(c, m.FieldAuth(), func() {
-							if f.auth == "" {
-								f.auth = a.authLabel(m, f.orig)
-							}
-							var labels []string
-							for _, ch := range a.protoAuthChoices(m, proto) {
-								labels = append(labels, ch.label)
-							}
-							labels = append(labels, m.NewCredentialChoice())
-							prev := f.auth
-							if formSelect(c.Key("f:auth"), &f.auth, labels).Label(m.FieldAuth()).Changed() && f.auth == m.NewCredentialChoice() {
-								// The credential sheet replaces the editor, then
-								// comes back with the new credential chosen.
-								f.auth = prev
-								a.openCredForm(nil, f)
-								a.editing = false
-							}
-						})
-						a.hostSecretFields(c, m, tok, f)
-						if proto == assets.ProtoRDP && f.auth == m.AuthManual() {
-							ui.Field(c, "", func() { ui.Text(c, m.RdpManualLoginHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
-						} else if proto != assets.ProtoSSH && proto != assets.ProtoRDP && f.auth != m.AuthManual() {
-							ui.Field(c, "", func() { ui.Text(c, m.AutoLoginHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
+						if !isADB {
+							a.hostLoginFields(c, m, tok, f, proto)
 						}
-						if proto != assets.ProtoSerial {
+						if proto != assets.ProtoSerial && !isADB {
 							ui.Field(c, "", func() {
 								ui.Collapsible(c.Key("f:net"), m.Network(), &f.netOpen, func() {
 									a.networkFields(c, m, tok, f)
@@ -632,7 +624,7 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 							})
 						} else if proto == assets.ProtoRDP {
 							a.rdpFields(c, m, tok, f)
-						} else {
+						} else if !isADB {
 							a.streamTermFields(c, m, tok, f)
 						}
 						if proto != assets.ProtoRDP {
@@ -706,6 +698,35 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 			id := a.deleteID
 			a.runSecretAction(func() error { return a.DeleteHost(id) }, func(err error) { a.toastError(a.inUseText(m, err)) })
 		}
+	}
+}
+
+// hostLoginFields are the editor's login: how the host of proto logs in,
+// the secrets saved for it and what that login does.
+func (a *App) hostLoginFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm, proto assets.Protocol) {
+	ui.Field(c, m.FieldAuth(), func() {
+		if f.auth == "" {
+			f.auth = a.authLabel(m, f.orig)
+		}
+		var labels []string
+		for _, ch := range a.protoAuthChoices(m, proto) {
+			labels = append(labels, ch.label)
+		}
+		labels = append(labels, m.NewCredentialChoice())
+		prev := f.auth
+		if formSelect(c.Key("f:auth"), &f.auth, labels).Label(m.FieldAuth()).Changed() && f.auth == m.NewCredentialChoice() {
+			// The credential sheet replaces the editor, then
+			// comes back with the new credential chosen.
+			f.auth = prev
+			a.openCredForm(nil, f)
+			a.editing = false
+		}
+	})
+	a.hostSecretFields(c, m, tok, f)
+	if proto == assets.ProtoRDP && f.auth == m.AuthManual() {
+		ui.Field(c, "", func() { ui.Text(c, m.RdpManualLoginHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
+	} else if proto != assets.ProtoSSH && proto != assets.ProtoRDP && f.auth != m.AuthManual() {
+		ui.Field(c, "", func() { ui.Text(c, m.AutoLoginHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
 	}
 }
 
