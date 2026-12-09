@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -213,5 +214,101 @@ func TestWindowsServerSkipsShProbes(t *testing.T) {
 	}
 	if n := execs.Load(); n != 0 {
 		t.Fatalf("%d exec channels opened on a Windows server", n)
+	}
+}
+
+// windowsMetricsMocks stands in for the counters windowsMetricsScript
+// reads, so the script itself runs on any PowerShell.
+const windowsMetricsMocks = `
+function Get-CimInstance {
+  param([string]$ClassName, [string]$Filter)
+  switch ($ClassName) {
+    'Win32_OperatingSystem' { [pscustomobject]@{ Caption = 'Microsoft Windows 11 Pro'; Version = '10.0.22631'; TotalVisibleMemorySize = 16777216; FreePhysicalMemory = 8388608 } }
+    'Win32_PerfRawData_PerfOS_Processor' {
+      [pscustomobject]@{ Name = '_Total'; PercentUserTime = 2000000000; PercentPrivilegedTime = 1000000000; PercentIdleTime = 7000000000 }
+      [pscustomobject]@{ Name = '0'; PercentUserTime = 1000000000; PercentPrivilegedTime = 500000000; PercentIdleTime = 3500000000 }
+    }
+    'Win32_PageFileUsage' { [pscustomobject]@{ AllocatedBaseSize = 2048; CurrentUsage = 512 } }
+    'Win32_PerfRawData_Tcpip_NetworkInterface' { [pscustomobject]@{ Name = 'Intel(R) Ethernet'; BytesReceivedPersec = 1000; BytesSentPersec = 2000 } }
+    'Win32_LogicalDisk' {
+      [pscustomobject]@{ DeviceID = 'D:'; Size = 1099511627776; FreeSpace = 549755813888 }
+      [pscustomobject]@{ DeviceID = 'C:'; Size = 549755813888; FreeSpace = 137438953472 }
+    }
+  }
+}
+function nvidia-smi { '45, 1024, 8192, 60' }
+`
+
+// TestWindowsMetricsScriptFrame runs windowsMetricsScript on a local
+// PowerShell, as WindowsMetricsCommand starts it, over mocked counters:
+// its first frame must carry every record, since the script silences its
+// own errors and a broken line would only go missing.
+func TestWindowsMetricsScriptFrame(t *testing.T) {
+	bin, err := exec.LookPath("powershell")
+	if err != nil {
+		if bin, err = exec.LookPath("pwsh"); err != nil {
+			t.Skip("no PowerShell")
+		}
+	}
+	boot := decodeEncodedCommand(t, WindowsMetricsCommand(1))
+	wrapper := windowsMetricsMocks + boot
+	u := utf16.Encode([]rune(wrapper))
+	b := make([]byte, 0, 2*len(u))
+	for _, c := range u {
+		b = append(b, byte(c), byte(c>>8))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(b))
+	cmd.Stdin = strings.NewReader(windowsMetricsScript)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cancel()
+		cmd.Wait()
+	}()
+	var d Decoder
+	var s Sample
+	buf := make([]byte, 4096)
+	for got := false; !got; {
+		n, rerr := out.Read(buf)
+		samples, derr := d.Write(buf[:n])
+		if derr != nil {
+			t.Fatalf("decode: %v", derr)
+		}
+		if len(samples) > 0 {
+			s, got = samples[0], true
+			break
+		}
+		if rerr != nil {
+			t.Fatalf("no frame: %v", rerr)
+		}
+	}
+	if s.OS != "windows" || s.OSName != "Microsoft Windows 11 Pro" || s.Kernel != "10.0.22631" || s.CPUCount <= 0 {
+		t.Fatalf("host %q %q %q cpus %d", s.OS, s.OSName, s.Kernel, s.CPUCount)
+	}
+	if !s.CPUOK || s.CPU != (CPU{User: 20000, System: 10000, Idle: 70000}) {
+		t.Fatalf("cpu %v %+v", s.CPUOK, s.CPU)
+	}
+	if len(s.Cores) != 1 || s.Cores[0] != (CPU{User: 10000, System: 5000, Idle: 35000}) {
+		t.Fatalf("cores %+v", s.Cores)
+	}
+	if !s.MemOK || s.MemTotal != 16777216 || s.MemAvail != 8388608 || s.SwapTotal != 2097152 || s.SwapFree != 1572864 {
+		t.Fatalf("mem %v %d %d %d %d", s.MemOK, s.MemTotal, s.MemAvail, s.SwapTotal, s.SwapFree)
+	}
+	if len(s.NICs) != 1 || s.NICs[0] != (NIC{Name: "Intel(R)_Ethernet", RX: 1000, TX: 2000}) {
+		t.Fatalf("nics %+v", s.NICs)
+	}
+	wantVols := []Vol{{TotalKB: 536870912, UsedKB: 402653184, Mount: "C:"}, {TotalKB: 1073741824, UsedKB: 536870912, Mount: "D:"}}
+	if len(s.Vols) != 2 || s.Vols[0] != wantVols[0] || s.Vols[1] != wantVols[1] {
+		t.Fatalf("vols %+v", s.Vols)
+	}
+	if len(s.GPUs) != 1 || s.GPUs[0] != (GPU{Util: 45, MemUsed: 1024, MemTotal: 8192, Temp: 60, UtilOK: true, MemOK: true, TempOK: true}) {
+		t.Fatalf("gpus %+v", s.GPUs)
 	}
 }

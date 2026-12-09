@@ -38,7 +38,9 @@ func WindowsMetricsCommand(interval int) string {
 // (the system drive first) and NVIDIA GPUs. Windows has no load average
 // and no sessions list fit to parse, so those stay absent. It writes
 // UTF-8 to the raw output stream, away from the console code page, and
-// ends when that stream closes. Keep it ASCII.
+// ends when that stream closes. Keep it ASCII. Inside a method call's
+// parentheses a comma separates the method's arguments, so a -f there is
+// wrapped in its own parentheses.
 //
 // shortcut: per-core lines are dropped once a frame nears 4 KB, so a host with many cores and long adapter names shows only its total CPU.
 const windowsMetricsScript = `
@@ -96,17 +98,17 @@ function Frame {
       $swT += $a * 1024
       if ($a -gt $u) { $swF += ($a - $u) * 1024 }
     }
-    $l.Add('mem {0} {1} {2} {3}' -f [uint64]$os.TotalVisibleMemorySize, [uint64]$os.FreePhysicalMemory, $swT, $swF)
+    $l.Add(('mem {0} {1} {2} {3}' -f [uint64]$os.TotalVisibleMemorySize, [uint64]$os.FreePhysicalMemory, $swT, $swF))
   }
   foreach ($n in @(Get-CimInstance Win32_PerfRawData_Tcpip_NetworkInterface | Select-Object -First 16)) {
     $name = Word $n.Name
-    if ($name) { $l.Add('nic {0} {1} {2}' -f $name, [uint64]$n.BytesReceivedPersec, [uint64]$n.BytesSentPersec) }
+    if ($name) { $l.Add(('nic {0} {1} {2}' -f $name, [uint64]$n.BytesReceivedPersec, [uint64]$n.BytesSentPersec)) }
   }
   $disks = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Sort-Object { $_.DeviceID -ne $sysDrive }, DeviceID | Select-Object -First 8)
   foreach ($d in $disks) {
     $size = [uint64]$d.Size
     $free = [uint64]$d.FreeSpace
-    if ($size -gt 0 -and $size -ge $free) { $l.Add('vol {0} {1} {2}' -f ($size -shr 10), (($size - $free) -shr 10), (Clean $d.DeviceID)) }
+    if ($size -gt 0 -and $size -ge $free) { $l.Add(('vol {0} {1} {2}' -f ($size -shr 10), (($size - $free) -shr 10), (Clean $d.DeviceID))) }
   }
   if ($hasGpu) {
     $rows = @(& nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>$null)
