@@ -78,6 +78,18 @@ type conflictAsk struct {
 	// client), fromName its host's name.
 	from     func(context.Context) (*sftpsvc.Client, error)
 	fromName string
+	// allowAllUnsafe and allowUnsafeDirs record remote folders approved
+	// for writing despite being world-writable without the sticky bit.
+	allowAllUnsafe  bool
+	allowUnsafeDirs map[string]bool
+}
+
+// unsafeDstAsk confirms a planned upload or relay whose destination includes
+// world-writable non-sticky remote folders (such as 0777).
+type unsafeDstAsk struct {
+	ask      *conflictAsk
+	dirs     []string
+	remember bool
 }
 
 // left is how many files already there are not yet answered for.
@@ -399,6 +411,72 @@ func (a *App) deleteView(c *ui.Context, cn *conn, m locales.Messages) {
 	}
 	if !fs.delOpen {
 		fs.del = nil
+	}
+}
+
+func (a *App) approveUnsafeDst(cn *conn, u *unsafeDstAsk) {
+	fs := cn.fs
+	next := u.ask
+	if next.allowUnsafeDirs == nil {
+		next.allowUnsafeDirs = map[string]bool{}
+	}
+	if u.remember && fs.trustedUnsafeDirs == nil {
+		fs.trustedUnsafeDirs = map[string]bool{}
+	}
+	for _, d := range u.dirs {
+		next.allowUnsafeDirs[d] = true
+		if u.remember {
+			fs.trustedUnsafeDirs[d] = true
+		}
+	}
+	fs.unsafeDst, fs.unsafeDstOpen = nil, false
+	a.resolveConflicts(cn, next)
+}
+
+func (a *App) unsafeDstView(c *ui.Context, cn *conn, m locales.Messages) {
+	fs := cn.fs
+	u := fs.unsafeDst
+	if u == nil {
+		return
+	}
+	tok := currentTokens(c)
+	confirmed := false
+	sheet(ui.Modal(c.Key("unsafedst"), &fs.unsafeDstOpen, func() {
+		ui.Column(c).Gap(14).Width(440).Children(func() {
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				softTile(c, icons.Warning, tok.Warning, 30)
+				ui.Text(c, m.UnsafeUploadTitle()).FontSize(theme.Title3).FontWeight(600).Shrink(1)
+			})
+			msg := m.UnsafeUploadMessage(shownName(u.dirs[0]))
+			rememberLabel := m.UnsafeUploadRememberOne()
+			if len(u.dirs) > 1 {
+				msg = m.UnsafeUploadMessageMany(shownName(u.dirs[0]), strconv.Itoa(len(u.dirs)-1))
+				rememberLabel = m.UnsafeUploadRememberMany()
+			}
+			ui.Text(c, msg).Wrap()
+			ui.Text(c, m.UnsafeUploadAdvice()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Wrap()
+			formCheckbox(c.Key("remember"), &u.remember, rememberLabel)
+			proceed := m.UnsafeUploadProceed()
+			if u.ask.dir == sftpsvc.Relay {
+				proceed = m.UnsafeCopyProceed()
+			}
+			ui.Row(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
+				ui.Spacer(c)
+				if pill(c, m.Cancel(), false, false, false) {
+					fs.unsafeDstOpen = false
+				}
+				if pill(c, proceed, true, false, false) {
+					confirmed = true
+					a.approveUnsafeDst(cn, u)
+				}
+			})
+		})
+	}), tok)
+	if !fs.unsafeDstOpen && !confirmed {
+		fs.unsafeDst = nil
+		if u.ask.dir != sftpsvc.Upload {
+			fs.skipped = nil
+		}
 	}
 }
 

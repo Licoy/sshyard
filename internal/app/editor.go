@@ -658,6 +658,7 @@ func (a *App) editorWindowView(c *ui.Context, cn *conn) {
 	}
 	a.askView(c, cn, m)
 	a.deleteView(c, cn, m)
+	a.unsafeDstView(c, cn, m)
 	a.conflictView(c, cn, m)
 	a.openAskView(c, cn, m)
 	a.withView(c, cn, tok, m)

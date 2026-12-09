@@ -19,6 +19,7 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/session"
+	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
@@ -368,6 +369,12 @@ type filesState struct {
 	delOpen      bool
 	conflict     *conflictAsk
 	conflictOpen bool
+	// unsafeDst confirms uploading or copying into world-writable non-sticky
+	// remote folders (such as 0777); trustedUnsafeDirs remembers folders
+	// approved for this pane's session.
+	unsafeDst         *unsafeDstAsk
+	unsafeDstOpen     bool
+	trustedUnsafeDirs map[string]bool
 	// open confirms opening a large file in the editor
 	open     *openAsk
 	openOpen bool
@@ -846,6 +853,7 @@ func (a *App) plan(cn, from *conn, d sftpsvc.Direction, paths []string, dir stri
 		defer cancel()
 		var items []sftpsvc.Item
 		var skips []sftpsvc.Skip
+		var unsafeDirs []string
 		var err error
 		switch d {
 		case sftpsvc.Upload:
@@ -854,6 +862,9 @@ func (a *App) plan(cn, from *conn, d sftpsvc.Direction, paths []string, dir stri
 			items, skips, err = src.PlanRelay(ctx, paths, c, dir)
 		default:
 			items, skips, err = c.PlanDownload(ctx, paths, dir)
+		}
+		if err == nil && d != sftpsvc.Download {
+			unsafeDirs, err = c.UnsafeDestinations(ctx, items)
 		}
 		a.post(func() {
 			if cn.fs.planning != run {
@@ -871,6 +882,36 @@ func (a *App) plan(cn, from *conn, d sftpsvc.Direction, paths []string, dir stri
 			ask := &conflictAsk{dir: d, items: items, choice: make([]resolution, len(items))}
 			if d == sftpsvc.Relay {
 				ask.from, ask.fromName = a.transferClient(from), from.host.Label()
+			}
+			if d != sftpsvc.Download {
+				policy := a.settings.EffectiveUnsafeUploadDir()
+				switch {
+				case policy == settings.UnsafeUploadAllow:
+					ask.allowAllUnsafe = true
+				case len(unsafeDirs) > 0 && policy == settings.UnsafeUploadDeny:
+					if d != sftpsvc.Upload {
+						cn.fs.skipped = nil
+					}
+					a.filesErr(cn, true, sftpsvc.ErrUnsafeDestination)
+					return
+				case len(unsafeDirs) > 0:
+					var need []string
+					approved := map[string]bool{}
+					for _, ud := range unsafeDirs {
+						if cn.fs.trustedUnsafeDirs[ud] {
+							approved[ud] = true
+						} else {
+							need = append(need, ud)
+						}
+					}
+					if len(approved) > 0 {
+						ask.allowUnsafeDirs = approved
+					}
+					if len(need) > 0 {
+						cn.fs.unsafeDst, cn.fs.unsafeDstOpen = &unsafeDstAsk{ask: ask, dirs: need}, true
+						return
+					}
+				}
 			}
 			a.resolveConflicts(cn, ask)
 		})
@@ -962,9 +1003,15 @@ func (a *App) enqueue(cn *conn, ask *conflictAsk) {
 					dst = sftpsvc.UniqueName(dst, up, taken)
 				}
 				chosen[dst] = true
-				if ask.dir == sftpsvc.Relay {
+				allowUnsafe := ask.allowAllUnsafe || ask.allowUnsafeDirs[path.Clean(path.Dir(dst))]
+				switch {
+				case ask.dir == sftpsvc.Relay && allowUnsafe:
+					ts.AddRelayAllowUnsafe(ask.from, ask.fromName, it.Src, dst, it.Rel)
+				case ask.dir == sftpsvc.Relay:
 					ts.AddRelay(ask.from, ask.fromName, it.Src, dst, it.Rel)
-				} else {
+				case ask.dir == sftpsvc.Upload && allowUnsafe:
+					ts.AddAllowUnsafe(ask.dir, it.Src, dst, it.Rel)
+				default:
 					ts.Add(ask.dir, it.Src, dst, it.Rel)
 				}
 			}
@@ -1216,7 +1263,7 @@ func (a *App) fileTable(c *ui.Context, cn *conn, remote bool, m locales.Messages
 		// The menu closed: the keys go back to the rows, unless a dialog
 		// it opened takes them.
 		sd.refocus = false
-		if !fs.askOpen && !fs.delOpen && !fs.compressOpen && !fs.infoOpen && !fs.previewOpen {
+		if !fs.askOpen && !fs.delOpen && !fs.compressOpen && !fs.infoOpen && !fs.previewOpen && !fs.unsafeDstOpen {
 			tb.Focus()
 		}
 	}
@@ -1664,6 +1711,7 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 	}
 	a.askView(c, cn, m)
 	a.deleteView(c, cn, m)
+	a.unsafeDstView(c, cn, m)
 	a.conflictView(c, cn, m)
 	a.openAskView(c, cn, m)
 	a.withView(c, cn, tok, m)

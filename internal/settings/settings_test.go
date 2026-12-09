@@ -102,6 +102,49 @@ func TestExternalEditorSettingsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestUnsafeUploadDirPolicy(t *testing.T) {
+	if got := (Settings{}).EffectiveUnsafeUploadDir(); got != UnsafeUploadAsk {
+		t.Fatalf("zero settings effective policy = %q, want %q", got, UnsafeUploadAsk)
+	}
+	if got := Default().UnsafeUploadDir; got != UnsafeUploadAsk {
+		t.Fatalf("default policy = %q, want %q", got, UnsafeUploadAsk)
+	}
+	p := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(p, []byte(`{"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := Load(p)
+	if err != nil || legacy.UnsafeUploadDir != UnsafeUploadAsk {
+		t.Fatalf("legacy load = %q, %v", legacy.UnsafeUploadDir, err)
+	}
+	s := Default()
+	s.UnsafeUploadDir = "invalid"
+	s.Normalize()
+	if s.UnsafeUploadDir != UnsafeUploadAsk {
+		t.Fatalf("invalid normalized to %q", s.UnsafeUploadDir)
+	}
+	for _, tc := range []struct {
+		raw, want string
+	}{
+		{" allow ", UnsafeUploadAllow},
+		{" deny ", UnsafeUploadDeny},
+		{" ask ", UnsafeUploadAsk},
+	} {
+		s.UnsafeUploadDir = tc.raw
+		s.Normalize()
+		if s.UnsafeUploadDir != tc.want || s.EffectiveUnsafeUploadDir() != tc.want {
+			t.Fatalf("%q normalized to %q (effective %q), want %q", tc.raw, s.UnsafeUploadDir, s.EffectiveUnsafeUploadDir(), tc.want)
+		}
+		if err := Save(p, s); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Load(p)
+		if err != nil || got.UnsafeUploadDir != tc.want {
+			t.Fatalf("round-trip %q => %q, %v", tc.want, got.UnsafeUploadDir, err)
+		}
+	}
+}
+
 func TestFontsPersist(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	s := Default()

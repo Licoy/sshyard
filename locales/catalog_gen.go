@@ -22593,6 +22593,138 @@ func (msgs Messages) UploadFileModeInvalid() string {
 	return Catalog.Format(msgs.locale, "uploadFileModeInvalid", nil)
 }
 
+// UnsafeUploadDir says "World-writable upload folders"
+// in the language the app shows.
+func UnsafeUploadDir() string { return In(i18n.Locale()).UnsafeUploadDir() }
+
+// UnsafeUploadDir says "World-writable upload folders"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadDir() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadDir", nil)
+}
+
+// UnsafeUploadDirNote says "How to handle remote folders writable by everyone without the sticky bit (such as 777). Allowed uploads create fresh …"
+// in the language the app shows.
+func UnsafeUploadDirNote() string { return In(i18n.Locale()).UnsafeUploadDirNote() }
+
+// UnsafeUploadDirNote says "How to handle remote folders writable by everyone without the sticky bit (such as 777). Allowed uploads create fresh …"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadDirNote() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadDirNote", nil)
+}
+
+// UnsafeUploadAsk says "Ask"
+// in the language the app shows.
+func UnsafeUploadAsk() string { return In(i18n.Locale()).UnsafeUploadAsk() }
+
+// UnsafeUploadAsk says "Ask"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadAsk() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadAsk", nil)
+}
+
+// UnsafeUploadAllow says "Allow"
+// in the language the app shows.
+func UnsafeUploadAllow() string { return In(i18n.Locale()).UnsafeUploadAllow() }
+
+// UnsafeUploadAllow says "Allow"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadAllow() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadAllow", nil)
+}
+
+// UnsafeUploadDeny says "Deny"
+// in the language the app shows.
+func UnsafeUploadDeny() string { return In(i18n.Locale()).UnsafeUploadDeny() }
+
+// UnsafeUploadDeny says "Deny"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadDeny() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadDeny", nil)
+}
+
+// UnsafeUploadTitle says "Folder is writable by everyone"
+// in the language the app shows.
+func UnsafeUploadTitle() string { return In(i18n.Locale()).UnsafeUploadTitle() }
+
+// UnsafeUploadTitle says "Folder is writable by everyone"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadTitle() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadTitle", nil)
+}
+
+// UnsafeUploadMessage says "“{folder}” is writable by everyone without the sticky bit (such as 777). Other local users on this server may rep…"
+// in the language the app shows.
+func UnsafeUploadMessage(folder string) string { return In(i18n.Locale()).UnsafeUploadMessage(folder) }
+
+// UnsafeUploadMessage says "“{folder}” is writable by everyone without the sticky bit (such as 777). Other local users on this server may rep…"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadMessage(folder string) string {
+	return Catalog.Format(msgs.locale, "unsafeUploadMessage", map[string]any{"folder": folder})
+}
+
+// UnsafeUploadMessageMany says "“{folder}” and {more} other folders are writable by everyone without the sticky bit (such as 777). Other local us…"
+// in the language the app shows.
+func UnsafeUploadMessageMany(folder string, more string) string {
+	return In(i18n.Locale()).UnsafeUploadMessageMany(folder, more)
+}
+
+// UnsafeUploadMessageMany says "“{folder}” and {more} other folders are writable by everyone without the sticky bit (such as 777). Other local us…"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadMessageMany(folder string, more string) string {
+	return Catalog.Format(msgs.locale, "unsafeUploadMessageMany", map[string]any{"folder": folder, "more": more})
+}
+
+// UnsafeUploadAdvice says "If others do not need write access, run chmod o-w or add the sticky bit (chmod +t). Continuing uploads with a fresh e…"
+// in the language the app shows.
+func UnsafeUploadAdvice() string { return In(i18n.Locale()).UnsafeUploadAdvice() }
+
+// UnsafeUploadAdvice says "If others do not need write access, run chmod o-w or add the sticky bit (chmod +t). Continuing uploads with a fresh e…"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadAdvice() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadAdvice", nil)
+}
+
+// UnsafeUploadRememberOne says "Don’t ask again for this folder during this session"
+// in the language the app shows.
+func UnsafeUploadRememberOne() string { return In(i18n.Locale()).UnsafeUploadRememberOne() }
+
+// UnsafeUploadRememberOne says "Don’t ask again for this folder during this session"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadRememberOne() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadRememberOne", nil)
+}
+
+// UnsafeUploadRememberMany says "Don’t ask again for these folders during this session"
+// in the language the app shows.
+func UnsafeUploadRememberMany() string { return In(i18n.Locale()).UnsafeUploadRememberMany() }
+
+// UnsafeUploadRememberMany says "Don’t ask again for these folders during this session"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadRememberMany() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadRememberMany", nil)
+}
+
+// UnsafeUploadProceed says "Upload Anyway"
+// in the language the app shows.
+func UnsafeUploadProceed() string { return In(i18n.Locale()).UnsafeUploadProceed() }
+
+// UnsafeUploadProceed says "Upload Anyway"
+// in the language of msgs.
+func (msgs Messages) UnsafeUploadProceed() string {
+	return Catalog.Format(msgs.locale, "unsafeUploadProceed", nil)
+}
+
+// UnsafeCopyProceed says "Copy Anyway"
+// in the language the app shows.
+func UnsafeCopyProceed() string { return In(i18n.Locale()).UnsafeCopyProceed() }
+
+// UnsafeCopyProceed says "Copy Anyway"
+// in the language of msgs.
+func (msgs Messages) UnsafeCopyProceed() string {
+	return Catalog.Format(msgs.locale, "unsafeCopyProceed", nil)
+}
+
 // ExternalEditorsSheetNote says "A file opens in the first editor whose files match its name, even one the app takes for binary; an editor with no fil…"
 // in the language the app shows.
 func ExternalEditorsSheetNote() string { return In(i18n.Locale()).ExternalEditorsSheetNote() }

@@ -168,6 +168,10 @@ type Settings struct {
 	HideHiddenFiles bool `json:"hideHiddenFiles,omitempty"`
 	// UploadFileMode sets octal permissions for ordinary uploads when nonempty.
 	UploadFileMode string `json:"uploadFileMode,omitempty"`
+	// UnsafeUploadDir controls uploads and server-to-server copies into
+	// world-writable non-sticky remote folders (such as 0777): ask (the
+	// default), allow or deny.
+	UnsafeUploadDir string `json:"unsafeUploadDir,omitempty"`
 	// FilesDual shows this computer's files beside the server's in a
 	// files pane; off, the default, shows the server's alone. A new pane
 	// follows the last choice.
@@ -304,13 +308,16 @@ type Settings struct {
 	SessionLog SessionLog `json:"sessionLog"`
 }
 
-// File opening and external edit upload policies.
+// File opening, external edit and unsafe upload folder policies.
 const (
 	FileEditorBuiltin  = "builtin"
 	FileEditorSystem   = "system"
 	FileEditorExternal = "external"
 	ExternalUploadAuto = "auto"
 	ExternalUploadAsk  = "ask"
+	UnsafeUploadAsk    = "ask"
+	UnsafeUploadAllow  = "allow"
+	UnsafeUploadDeny   = "deny"
 )
 
 // ExternalEditor is an editor to launch locally, with optional arguments and
@@ -337,6 +344,16 @@ func (s Settings) UploadMode() (fs.FileMode, bool) {
 	return ParseUploadFileMode(s.UploadFileMode)
 }
 
+// EffectiveUnsafeUploadDir returns the upload policy for world-writable
+// non-sticky remote folders, defaulting to UnsafeUploadAsk.
+func (s Settings) EffectiveUnsafeUploadDir() string {
+	switch s.UnsafeUploadDir {
+	case UnsafeUploadAllow, UnsafeUploadDeny:
+		return s.UnsafeUploadDir
+	}
+	return UnsafeUploadAsk
+}
+
 func (s *Settings) normalizeFileEditing() {
 	s.FileEditor = strings.TrimSpace(s.FileEditor)
 	switch s.FileEditor {
@@ -359,6 +376,11 @@ func (s *Settings) normalizeFileEditing() {
 	s.UploadFileMode = strings.TrimSpace(s.UploadFileMode)
 	if _, ok := s.UploadMode(); !ok {
 		s.UploadFileMode = ""
+	}
+	switch s.UnsafeUploadDir = strings.TrimSpace(s.UnsafeUploadDir); s.UnsafeUploadDir {
+	case UnsafeUploadAllow, UnsafeUploadDeny:
+	default:
+		s.UnsafeUploadDir = UnsafeUploadAsk
 	}
 }
 
@@ -1098,7 +1120,7 @@ const (
 // Default returns the defaults.
 func Default() Settings {
 	return Settings{Background: DefaultBackground(), Theme: theme.Auto, CloseBehavior: CloseToTray, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayMaterial: MaterialTranslucent, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, CommandDoneNotify: true, CommandDoneMinSeconds: CommandDoneMinDefault, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, ChromeMaterial: MaterialTranslucent, ContentMaterial: MaterialOpaque, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, TerminalTransfer: TerminalTransfer{DropProtocol: TermDropAsk, RzArgs: DefaultRzArgs}, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
-		FileEditor: FileEditorBuiltin, ExternalUpload: ExternalUploadAuto, ExternalNotify: true,
+		FileEditor: FileEditorBuiltin, ExternalUpload: ExternalUploadAuto, ExternalNotify: true, UnsafeUploadDir: UnsafeUploadAsk,
 		AIDefaultAgent: "builtin", AIDefaultMode: "ask", AIReviewStrictness: AIReviewStandard, AIContextLines: 200, AIAuditRetentionDays: 90, AIRequestTimeout: DefaultAIRequestTimeout, AIRedact: true, MCPPort: MCPPortDefault, LocalKeys: true, Highlight: Highlight{On: true}, RenewalNotify: true}
 }
 

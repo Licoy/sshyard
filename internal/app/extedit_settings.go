@@ -100,6 +100,15 @@ func (a *App) prefFilesMore(c *ui.Context, g *settingsGroup, m locales.Messages,
 		}
 		a.upModeFocus = focused
 	})
+	g.row(m.UnsafeUploadDir(), m.UnsafeUploadDirNote(), func() {
+		policies := []string{settings.UnsafeUploadAsk, settings.UnsafeUploadAllow, settings.UnsafeUploadDeny}
+		at := max(slices.Index(policies, s.EffectiveUnsafeUploadDir()), 0)
+		if formSegmented(c.Key("unsafeupload"), &at, false, m.UnsafeUploadAsk(), m.UnsafeUploadAllow(), m.UnsafeUploadDeny()).Label(m.UnsafeUploadDir()).Changed() {
+			if at >= 0 && at < len(policies) {
+				s.UnsafeUploadDir, *changed = policies[at], true
+			}
+		}
+	})
 }
 
 // uploadModeText is the mode typed, as UploadFileMode keeps it: "" to
