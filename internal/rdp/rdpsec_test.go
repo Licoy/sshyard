@@ -318,6 +318,9 @@ func TestStandardRDPSessionEndToEnd(t *testing.T) {
 				Password:   func(context.Context) (string, error) { return password, nil },
 			}
 
+			finished, finish := context.WithCancel(context.Background())
+			defer finish()
+
 			var dials atomic.Int32
 			serverErr := make(chan error, 2)
 			inputCount := make(chan int, 2)
@@ -328,7 +331,7 @@ func TestStandardRDPSessionEndToEnd(t *testing.T) {
 				client, server := net.Pipe()
 				go func() {
 					defer server.Close()
-					serverErr <- serveStandardRDPDesktop(server, key, certBlob, cfg, tc.method, tc.level, tc.shortCC, tc.salted, tc.encryptLic, attempt == 1, password, inputCount)
+					serverErr <- serveStandardRDPDesktop(server, key, certBlob, cfg, tc.method, tc.level, tc.shortCC, tc.salted, tc.encryptLic, attempt == 1, password, inputCount, finished.Done())
 				}()
 				return client, nil
 			}
@@ -391,6 +394,7 @@ func TestStandardRDPSessionEndToEnd(t *testing.T) {
 				t.Fatal("timed out waiting for clipboard")
 			}
 
+			finish()
 			awaitSession(t, s, changes, func(st Status) bool { return st.State == Disconnected })
 			if err := <-serverErr; err != nil {
 				t.Fatalf("attempt 2 server error: %v", err)
@@ -584,7 +588,7 @@ func testStandardGCCResponse(requested uint32, skip bool, ids []uint16, secBody 
 func serveStandardRDPDesktop(
 	raw net.Conn, key *rsa.PrivateKey, certBlob []byte, cfg Config,
 	method, level uint32, shortCC, salted, encryptLic, expectCertReject bool,
-	wantPassword string, inputCount chan<- int,
+	wantPassword string, inputCount chan<- int, finish <-chan struct{},
 ) error {
 	if err := raw.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return err
@@ -780,7 +784,11 @@ func serveStandardRDPDesktop(
 			return fmt.Errorf("encrypted fast-path input event count %d out of 1..15", n)
 		}
 		gotEvents += n
-		inputCount <- n
+		select {
+		case inputCount <- n:
+		case <-finish:
+			return nil
+		}
 	}
 
 	// Exercise encrypted static virtual channel (cliprdr: monitor ready + format list + text response).
@@ -810,6 +818,14 @@ func serveStandardRDPDesktop(
 	resp = append(resp, textUTF16...)
 	if err := testSendServerStandardVC(t, srvSec, 1005, resp, salted); err != nil {
 		return err
+	}
+
+	// Wait until the client observes the clipboard callback before ending the session,
+	// so serverErr does not race with asynchronous OnClipboard delivery.
+	select {
+	case <-finish:
+	case <-time.After(5 * time.Second):
+		return errors.New("timed out waiting for client clipboard delivery")
 	}
 
 	// End session cleanly via Error Info LoggedOff.
