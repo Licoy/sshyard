@@ -132,14 +132,15 @@ func (c Config) timeout() time.Duration {
 }
 
 // authMethods are how cr logs in, answering keyboard-interactive
-// questions with kbd, the agent's connection to close once it did, and
-// the keys offered with TryAgent and LocalKeys, nil for none.
-func authMethods(cr Credentials, kbd ssh.KeyboardInteractiveChallenge) ([]ssh.AuthMethod, io.Closer, *keyOffer, error) {
+// questions with kbd, the agent's connection to close once it did (or
+// once ctx is), and the keys offered with TryAgent and LocalKeys, nil
+// for none.
+func authMethods(ctx context.Context, cr Credentials, kbd ssh.KeyboardInteractiveChallenge) ([]ssh.AuthMethod, io.Closer, *keyOffer, error) {
 	var ms []ssh.AuthMethod
 	var closer io.Closer
 	var offer *keyOffer
 	if cr.Agent {
-		signers, c, err := agentSigners()
+		signers, c, err := agentSigners(ctx)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -148,7 +149,7 @@ func authMethods(cr Credentials, kbd ssh.KeyboardInteractiveChallenge) ([]ssh.Au
 		var signers []ssh.Signer
 		if cr.TryAgent {
 			// No agent, or none that answers, is no error here.
-			signers, closer, _ = agentSigners()
+			signers, closer, _ = agentSigners(ctx)
 		}
 		if offer = offerKeys(cr, signers); len(offer.signers) > 0 {
 			ms = append(ms, ssh.PublicKeys(offer.signers...))
@@ -314,7 +315,7 @@ func dialHop(ctx context.Context, hop Hop, dial func(ctx context.Context, networ
 		user = cr.User
 	}
 	kbd := &responder{password: cr.Password, declinePassword: cr.Password != "" || cr.PasswordPrompt, ask: ask, hop: hop.Name, user: user}
-	methods, closer, offer, err := authMethods(cr, kbd.answer)
+	methods, closer, offer, err := authMethods(ctx, cr, kbd.answer)
 	if err != nil {
 		return nil, err
 	}
