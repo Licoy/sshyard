@@ -42,7 +42,18 @@ type Modes struct {
 	// the other way round from xterm. It is the terminal's, set with
 	// SetBackspaceBS, which no program changes.
 	BackspaceBS bool
+	// KittyKeys are the kitty keyboard protocol flags in effect on the
+	// screen shown (CSI > flags u), only those the terminal supports
+	// (KittyDisambiguate).
+	KittyKeys int
+	// ModifyOtherKeys is xterm's modifyOtherKeys level (CSI > 4 ; n m).
+	ModifyOtherKeys int
 }
+
+// KittyDisambiguate is the kitty keyboard protocol flag that sends keys
+// with modifiers, and Esc, as CSI u, so Shift+Enter differs from Enter.
+// It is the only one supported.
+const KittyDisambiguate = 1
 
 // PromptSignal summarizes the prompt and command signals observed from
 // shell integration (OSC 133), primary-screen bracketed paste (?2004h/l)
@@ -70,6 +81,8 @@ type cursor struct {
 
 type screen struct {
 	lines []Line
+	// keys is the screen's kitty keyboard flags stack, the top in effect.
+	keys []int
 }
 
 // Terminal is a terminal emulator. Write feeds it the output of a
@@ -309,6 +322,7 @@ func (t *Terminal) Modes() Modes {
 	defer t.mu.Unlock()
 	m := t.modes
 	m.AltScreen = t.altActive
+	m.KittyKeys = t.kittyKeys()
 	m.LinuxKeys = t.linuxKeys
 	m.BackspaceBS = t.bsKey
 	return m
