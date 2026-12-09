@@ -1089,6 +1089,8 @@
   "preConnectHint": "接続のたび（再接続を含む）に、このコンピュータの既定のローカルシェルで実行し、終了コードが 0 のときだけ接続を続けます。環境変数 SSHYARD_HOST、SSHYARD_PORT、SSHYARD_USER、SSHYARD_HOST_NAME にホストの情報が入ります。バックアップには含まれません。",
   "preConnectInvalid": "接続前に実行するコマンドは最大 32 行・4 KB で、タブなどの制御文字は使えません。",
   "preConnectTimeoutInvalid": "接続前コマンドのタイムアウトは 1〜{max} 秒にしてください。",
+  "connectTimeout": "接続タイムアウト（秒）",
+  "connectTimeoutInvalid": "接続タイムアウトは 1〜{max} 秒にしてください。",
   "statePreConnect": "接続前コマンドを実行中…",
   "errPreConnectExit": "{host}の接続前コマンドが終了コード {code} で終了しました。",
   "errPreConnectExitOutput": "{host}の接続前コマンドが終了コード {code} で終了しました: {output}",

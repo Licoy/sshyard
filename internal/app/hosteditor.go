@@ -68,6 +68,9 @@ type hostForm struct {
 	// preConnectTimeout its time in seconds as typed, "" the default
 	preConnect, preConnectOrig string
 	preConnectTimeout          string
+	// connectTimeout is how long, in seconds as typed, dialing an SSH or
+	// Telnet host may take (Host.ConnectTimeout), "" the default
+	connectTimeout string
 	// encoding is the output encoding of the host's new terminals
 	// (Host.Encoding)
 	encoding vt.OutputEncoding
@@ -174,7 +177,10 @@ func (a *App) openEditor(h *assets.Host) {
 		f.metricsIdx = metricsIndex(h.Metrics)
 		f.jumps = slices.Clone(h.JumpChain)
 		f.proxy = h.ProxyID
-		f.netOpen = f.proxy != "" || len(f.jumps) > 0
+		if h.ConnectTimeout > 0 {
+			f.connectTimeout = strconv.Itoa(h.ConnectTimeout)
+		}
+		f.netOpen = f.proxy != "" || len(f.jumps) > 0 || f.connectTimeout != ""
 		f.termDir, f.remoteDir, f.localDir = h.TerminalDir, h.RemoteDir, h.LocalDir
 		f.tmux = h.Tmux
 		if h.SSH() && h.Startup {
@@ -397,6 +403,15 @@ func (a *App) SaveForm(m locales.Messages) bool {
 			return false
 		}
 		h.PreConnectTimeout = n
+	}
+	h.ConnectTimeout = 0
+	if t := strings.TrimSpace(f.connectTimeout); (h.SSH() || h.Protocol == assets.ProtoTelnet) && t != "" {
+		n, err := strconv.Atoi(t)
+		if err != nil || n < 1 || n > assets.ConnectMaxTimeout {
+			f.err, f.netOpen = m.ConnectTimeoutInvalid(strconv.Itoa(assets.ConnectMaxTimeout)), true
+			return false
+		}
+		h.ConnectTimeout = n
 	}
 	h.OSC52 = osc52CodeFrom(m, f)
 	mode := ""
@@ -709,6 +724,13 @@ func (a *App) networkFields(c *ui.Context, m locales.Messages, tok theme.Tokens,
 					}
 				}}).Grow(1)
 		})
+		if p := f.protocol(); p == assets.ProtoSSH || p == assets.ProtoTelnet {
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, m.ConnectTimeout()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Width(92)
+				formTextInput(c.Key("f:conntimeout"), &f.connectTimeout).Label(m.ConnectTimeout()).
+					Placeholder(strconv.Itoa(int(session.DefaultTimeout / time.Second))).Grow(1)
+			})
+		}
 		// Telnet goes through a proxy only: jump hosts are SSH. A remote
 		// desktop is reached through them too.
 		if p := f.protocol(); p != assets.ProtoSSH && p != assets.ProtoRDP {

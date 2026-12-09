@@ -1471,6 +1471,7 @@ func (a *App) hostConfig(h assets.Host, c *conn, creds func(context.Context) (se
 		Credentials: creds,
 		Ask:         a.challengeAsker(c),
 		PreConnect:  a.preConnect(h, c),
+		Timeout:     time.Duration(h.ConnectTimeout) * time.Second,
 	}
 	path, err := a.store.JumpPath(h.ID)
 	if err != nil && !errors.Is(err, assets.ErrNotFound) {
@@ -1480,6 +1481,7 @@ func (a *App) hostConfig(h assets.Host, c *conn, creds func(context.Context) (se
 	for _, j := range path {
 		cfg.Jumps = append(cfg.Jumps, session.Hop{
 			Name: j.Label(), ID: j.ID, Addr: j.Addr(), User: j.User, HostKey: a.known.Callback(),
+			Timeout:     time.Duration(j.ConnectTimeout) * time.Second,
 			Credentials: func(context.Context) (session.Credentials, error) { return a.credentials(c, j) },
 		})
 	}

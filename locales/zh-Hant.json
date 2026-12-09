@@ -1089,6 +1089,8 @@
   "preConnectHint": "每次連線（包括重新連線）前在本機的預設本機 Shell 中執行，結束代碼為 0 才繼續連線。環境變數 SSHYARD_HOST、SSHYARD_PORT、SSHYARD_USER、SSHYARD_HOST_NAME 為該主機的資訊。不會包含在備份中。",
   "preConnectInvalid": "連線前執行的指令最多 32 行、4 KB，且不能包含定位字元等控制字元。",
   "preConnectTimeoutInvalid": "連線前指令的逾時須介於 1 到 {max} 秒之間。",
+  "connectTimeout": "連線逾時（秒）",
+  "connectTimeoutInvalid": "連線逾時須介於 1 到 {max} 秒之間。",
   "statePreConnect": "正在執行連線前指令…",
   "errPreConnectExit": "{host} 的連線前指令以結束代碼 {code} 結束。",
   "errPreConnectExitOutput": "{host} 的連線前指令以結束代碼 {code} 結束：{output}",

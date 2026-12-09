@@ -98,7 +98,8 @@ type Config struct {
 	HostKey ssh.HostKeyCallback
 	// Dial dials the TCP connection; nil is net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
-	// Timeout bounds dialing and the SSH handshake; 0 is 15 seconds.
+	// Timeout bounds dialing and the SSH handshake of the host; 0 is
+	// DefaultTimeout. Each jump host has its own (Hop.Timeout).
 	Timeout time.Duration
 	// Pool, when set, shares the connection under Key with the other
 	// sessions of the pool on the same Key: they open their own channel
@@ -124,11 +125,17 @@ type Config struct {
 	Ask Ask
 }
 
-func (c Config) timeout() time.Duration {
-	if c.Timeout > 0 {
-		return c.Timeout
+// DefaultTimeout is how long dialing a hop and its SSH handshake may take
+// when its host sets no timeout of its own.
+const DefaultTimeout = 15 * time.Second
+
+func (c Config) timeout() time.Duration { return orDefault(c.Timeout) }
+
+func orDefault(d time.Duration) time.Duration {
+	if d > 0 {
+		return d
 	}
-	return 15 * time.Second
+	return DefaultTimeout
 }
 
 // authMethods are how cr logs in, answering keyboard-interactive
@@ -227,6 +234,9 @@ type Hop struct {
 	HostKey     ssh.HostKeyCallback
 	// ID identifies the hop's host to the caller, in a HopError.
 	ID string
+	// Timeout bounds dialing the hop and its SSH handshake; 0 is
+	// DefaultTimeout.
+	Timeout time.Duration
 }
 
 // HopError is a failure at one hop of a jump chain: Index 0 is the first
@@ -254,7 +264,7 @@ func Dial(ctx context.Context, cfg Config) (*ssh.Client, error) {
 			return nil, err
 		}
 	}
-	hops := append(slices.Clone(cfg.Jumps), Hop{Name: cfg.Name, Addr: cfg.Addr, User: cfg.User, Credentials: cfg.Credentials, HostKey: cfg.HostKey, ID: cfg.ID})
+	hops := append(slices.Clone(cfg.Jumps), Hop{Name: cfg.Name, Addr: cfg.Addr, User: cfg.User, Credentials: cfg.Credentials, HostKey: cfg.HostKey, ID: cfg.ID, Timeout: cfg.Timeout})
 	var under []*ssh.Client
 	closeUnder := func() {
 		for i := len(under) - 1; i >= 0; i-- {
@@ -276,7 +286,7 @@ func Dial(ctx context.Context, cfg Config) (*ssh.Client, error) {
 		default:
 			dial = cfg.Dial
 		}
-		c, err := dialHop(ctx, hop, dial, cfg.timeout(), cfg.Ask)
+		c, err := dialHop(ctx, hop, dial, orDefault(hop.Timeout), cfg.Ask)
 		if err != nil {
 			closeUnder()
 			if len(cfg.Jumps) > 0 {

@@ -127,6 +127,10 @@ type Host struct {
 	// PreConnectTimeout is how many seconds the command may run, up to
 	// PreConnectMaxTimeout; 0 is session.PreConnectDefaultTimeout.
 	PreConnectTimeout int `json:"preConnectTimeout,omitempty"`
+	// ConnectTimeout is how many seconds an SSH or Telnet host's dial
+	// and handshake may take, up to ConnectMaxTimeout; 0 is
+	// session.DefaultTimeout.
+	ConnectTimeout int `json:"connectTimeout,omitempty"`
 	// OSC52 overrides the global OSC 52 write policy (allow, ask or
 	// deny). Empty follows the global setting.
 	OSC52 string `json:"osc52,omitempty"`
@@ -250,6 +254,7 @@ func (h *Host) Normalize() {
 	if h.Port == 0 {
 		h.Port = h.Protocol.DefaultPort()
 	}
+	h.ConnectTimeout = min(max(h.ConnectTimeout, 0), ConnectMaxTimeout)
 	if !h.IsRDP() {
 		h.RDP = nil
 	}

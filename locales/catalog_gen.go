@@ -11015,6 +11015,26 @@ func (msgs Messages) PreConnectTimeoutInvalid(max string) string {
 	return Catalog.Format(msgs.locale, "preConnectTimeoutInvalid", map[string]any{"max": max})
 }
 
+// ConnectTimeout says "Connect timeout (s)"
+// in the language the app shows.
+func ConnectTimeout() string { return In(i18n.Locale()).ConnectTimeout() }
+
+// ConnectTimeout says "Connect timeout (s)"
+// in the language of msgs.
+func (msgs Messages) ConnectTimeout() string {
+	return Catalog.Format(msgs.locale, "connectTimeout", nil)
+}
+
+// ConnectTimeoutInvalid says "The connect timeout must be between 1 and {max} seconds."
+// in the language the app shows.
+func ConnectTimeoutInvalid(max string) string { return In(i18n.Locale()).ConnectTimeoutInvalid(max) }
+
+// ConnectTimeoutInvalid says "The connect timeout must be between 1 and {max} seconds."
+// in the language of msgs.
+func (msgs Messages) ConnectTimeoutInvalid(max string) string {
+	return Catalog.Format(msgs.locale, "connectTimeoutInvalid", map[string]any{"max": max})
+}
+
 // StatePreConnect says "Running the pre-connect command…"
 // in the language the app shows.
 func StatePreConnect() string { return In(i18n.Locale()).StatePreConnect() }

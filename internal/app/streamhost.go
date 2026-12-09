@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/layout"
@@ -62,6 +63,7 @@ func (a *App) serialPane(h assets.Host) *conn {
 func (a *App) streamSession(h assets.Host, c *conn, opts *session.Options) session.Config {
 	cfg := session.Config{
 		Name: h.Label(), ID: h.ID, Addr: h.Addr(), User: h.User, Dial: a.p.Dial,
+		Timeout:     time.Duration(h.ConnectTimeout) * time.Second,
 		Credentials: func(context.Context) (session.Credentials, error) { return a.credentials(c, h) },
 	}
 	if h.Protocol == assets.ProtoSerial {

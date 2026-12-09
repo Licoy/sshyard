@@ -1089,6 +1089,8 @@
   "preConnectHint": "Runs on this computer, in the default local shell, each time the host is dialed, reconnects included; the connection goes on only once it exits with 0. The environment variables SSHYARD_HOST, SSHYARD_PORT, SSHYARD_USER and SSHYARD_HOST_NAME name the host. Never included in backups.",
   "preConnectInvalid": "The pre-connect command can have at most 32 lines and 4 KB, and no tabs or other control characters.",
   "preConnectTimeoutInvalid": "The pre-connect timeout must be between 1 and {max} seconds.",
+  "connectTimeout": "Connect timeout (s)",
+  "connectTimeoutInvalid": "The connect timeout must be between 1 and {max} seconds.",
   "statePreConnect": "Running the pre-connect command…",
   "errPreConnectExit": "The pre-connect command of {host} exited with code {code}.",
   "errPreConnectExitOutput": "The pre-connect command of {host} exited with code {code}: {output}",
