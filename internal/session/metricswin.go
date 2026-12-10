@@ -42,7 +42,7 @@ func WindowsMetricsCommand(interval int) string {
 // parentheses a comma separates the method's arguments, so a -f there is
 // wrapped in its own parentheses.
 //
-// shortcut: per-core lines are dropped once a frame nears 4 KB, so a host with many cores and long adapter names shows only its total CPU.
+// shortcut: at most 512 per-core lines, dropped once a frame nears maxFrame.
 const windowsMetricsScript = `
 param([int]$Interval = 2)
 if (@(1, 2, 5, 10) -notcontains $Interval) { $Interval = 2 }
@@ -85,7 +85,14 @@ function Frame {
   if ($osName) { $l.Add('osname ' + $osName) }
   if ($kernel) { $l.Add('kernel ' + $kernel) }
   if ($ncpu -gt 0) { $l.Add('cpus ' + $ncpu) }
-  $procs = @(Get-CimInstance Win32_PerfRawData_PerfOS_Processor)
+  # Processor Information names its instances group,index and covers
+  # every processor group; Processor sees only the first 64 CPUs.
+  $procs = @(Get-CimInstance Win32_PerfRawData_Counters_ProcessorInformation)
+  $cores = @($procs | Where-Object { $_.Name -match '^\d+,\d+$' } | Sort-Object { [int]($_.Name.Split(',')[0]) }, { [int]($_.Name.Split(',')[1]) })
+  if ($cores.Count -eq 0) {
+    $procs = @(Get-CimInstance Win32_PerfRawData_PerfOS_Processor)
+    $cores = @($procs | Where-Object { $_.Name -match '^\d+$' } | Sort-Object { [int]$_.Name })
+  }
   $total = $procs | Where-Object { $_.Name -eq '_Total' } | Select-Object -First 1
   if ($total) { $l.Add('cpu ' + (CpuLine $total)) }
   $os = Get-CimInstance Win32_OperatingSystem
@@ -119,10 +126,9 @@ function Frame {
   }
   $body = ($l -join $nl) + $nl
   if ($total) {
-    $cores = $procs | Where-Object { $_.Name -match '^\d+$' } | Sort-Object { [int]$_.Name } | Select-Object -First 64
-    foreach ($p in $cores) {
+    foreach ($p in ($cores | Select-Object -First 512)) {
       $line = 'core ' + (CpuLine $p) + $nl
-      if ($body.Length + $line.Length -gt 3800) { break }
+      if ($body.Length + $line.Length -gt 60000) { break }
       $body += $line
     }
   }

@@ -211,7 +211,7 @@ func TestParseTruncatedFrame(t *testing.T) {
 	}
 
 	var big Decoder
-	_, err = big.Write([]byte("<<<SSHYARD\n" + strings.Repeat("a", 5000)))
+	_, err = big.Write([]byte("<<<SSHYARD\n" + strings.Repeat("a", maxFrame+1)))
 	if !errors.Is(err, ErrTruncated) {
 		t.Fatalf("%v", err)
 	}
@@ -851,12 +851,15 @@ func TestMetricsScriptCPUCountBeyondCoreRows(t *testing.T) {
 	if at < 0 {
 		t.Fatal("script entry point not found")
 	}
-	const cpus = 96
+	// More CPUs than the 512 rows a frame keeps, with counters as long
+	// as a busy host's after years up, so the frame is as big as it gets.
+	const cpus, rows = 600, 512
+	const ticks = " 1234567890 12345678 123456789 98765432109 1234567 123456 1234567 12345\n"
 	stat := filepath.Join(t.TempDir(), "stat")
 	var statLines strings.Builder
-	statLines.WriteString("cpu 960 0 0 960 0 0 0 0\n")
+	statLines.WriteString("cpu" + ticks)
 	for i := range cpus {
-		statLines.WriteString("cpu" + strconv.Itoa(i) + " 10 0 0 10 0 0 0 0\n")
+		statLines.WriteString("cpu" + strconv.Itoa(i) + ticks)
 	}
 	if err := os.WriteFile(stat, []byte(statLines.String()), 0o600); err != nil {
 		t.Fatal(err)
@@ -867,7 +870,7 @@ func TestMetricsScriptCPUCountBeyondCoreRows(t *testing.T) {
 sysctl() {
   case $2 in
     kern.cp_time) printf '960 0 0 960 0\n' ;;
-    kern.cp_times) printf '%s\n' '` + strings.Repeat("10 0 0 0 10 ", cpus) + `' ;;
+    kern.cp_times) printf '%s\n' '` + strings.Repeat("1234567890 12345678 123456789 1234567 98765432109 ", cpus) + `' ;;
   esac
 }
 read_cpu_bsd
@@ -878,11 +881,13 @@ read_cpu_bsd
 			if err != nil {
 				t.Fatal(err)
 			}
-			s, err := ParseFrame(string(out))
-			if err != nil {
-				t.Fatal(err)
+			var d Decoder
+			got, err := d.Write([]byte("<<<SSHYARD\n" + string(out) + ">>>\n"))
+			if err != nil || len(got) != 1 {
+				t.Fatalf("%d samples, err %v", len(got), err)
 			}
-			if s.CPUCount != cpus || len(s.Cores) != 64 {
+			s := got[0]
+			if s.CPUCount != cpus || len(s.Cores) != rows {
 				t.Fatalf("logical CPUs %d, per-core rows %d", s.CPUCount, len(s.Cores))
 			}
 		})

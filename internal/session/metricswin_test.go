@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -224,6 +225,15 @@ function Get-CimInstance {
   param([string]$ClassName, [string]$Filter)
   switch ($ClassName) {
     'Win32_OperatingSystem' { [pscustomobject]@{ Caption = 'Microsoft Windows 11 Pro'; Version = '10.0.22631'; TotalVisibleMemorySize = 16777216; FreePhysicalMemory = 8388608 } }
+    'Win32_PerfRawData_Counters_ProcessorInformation' {
+      if (-not $noProcessorInformation) {
+        [pscustomobject]@{ Name = '_Total'; PercentUserTime = 2000000000; PercentPrivilegedTime = 1000000000; PercentIdleTime = 7000000000 }
+        [pscustomobject]@{ Name = '1,0'; PercentUserTime = 3000000000; PercentPrivilegedTime = 0; PercentIdleTime = 1000000000 }
+        [pscustomobject]@{ Name = '0,_Total'; PercentUserTime = 9000000000; PercentPrivilegedTime = 0; PercentIdleTime = 0 }
+        [pscustomobject]@{ Name = '0,10'; PercentUserTime = 2000000000; PercentPrivilegedTime = 0; PercentIdleTime = 2000000000 }
+        [pscustomobject]@{ Name = '0,2'; PercentUserTime = 1000000000; PercentPrivilegedTime = 0; PercentIdleTime = 3000000000 }
+      }
+    }
     'Win32_PerfRawData_PerfOS_Processor' {
       [pscustomobject]@{ Name = '_Total'; PercentUserTime = 2000000000; PercentPrivilegedTime = 1000000000; PercentIdleTime = 7000000000 }
       [pscustomobject]@{ Name = '0'; PercentUserTime = 1000000000; PercentPrivilegedTime = 500000000; PercentIdleTime = 3500000000 }
@@ -244,6 +254,51 @@ function nvidia-smi { '45, 1024, 8192, 60' }
 // its first frame must carry every record, since the script silences its
 // own errors and a broken line would only go missing.
 func TestWindowsMetricsScriptFrame(t *testing.T) {
+	s := windowsMetricsFrame(t, "")
+	if s.OS != "windows" || s.OSName != "Microsoft Windows 11 Pro" || s.Kernel != "10.0.22631" || s.CPUCount <= 0 {
+		t.Fatalf("host %q %q %q cpus %d", s.OS, s.OSName, s.Kernel, s.CPUCount)
+	}
+	if !s.CPUOK || s.CPU != (CPU{User: 20000, System: 10000, Idle: 70000}) {
+		t.Fatalf("cpu %v %+v", s.CPUOK, s.CPU)
+	}
+	// Processor Information's CPUs, every group's, in group then index
+	// order, without the groups' own totals.
+	wantCores := []CPU{{User: 10000, Idle: 30000}, {User: 20000, Idle: 20000}, {User: 30000, Idle: 10000}}
+	if !slices.Equal(s.Cores, wantCores) {
+		t.Fatalf("cores %+v", s.Cores)
+	}
+	if !s.MemOK || s.MemTotal != 16777216 || s.MemAvail != 8388608 || s.SwapTotal != 2097152 || s.SwapFree != 1572864 {
+		t.Fatalf("mem %v %d %d %d %d", s.MemOK, s.MemTotal, s.MemAvail, s.SwapTotal, s.SwapFree)
+	}
+	if len(s.NICs) != 1 || s.NICs[0] != (NIC{Name: "Intel(R)_Ethernet", RX: 1000, TX: 2000}) {
+		t.Fatalf("nics %+v", s.NICs)
+	}
+	wantVols := []Vol{{TotalKB: 536870912, UsedKB: 402653184, Mount: "C:"}, {TotalKB: 1073741824, UsedKB: 536870912, Mount: "D:"}}
+	if len(s.Vols) != 2 || s.Vols[0] != wantVols[0] || s.Vols[1] != wantVols[1] {
+		t.Fatalf("vols %+v", s.Vols)
+	}
+	if len(s.GPUs) != 1 || s.GPUs[0] != (GPU{Util: 45, MemUsed: 1024, MemTotal: 8192, Temp: 60, UtilOK: true, MemOK: true, TempOK: true}) {
+		t.Fatalf("gpus %+v", s.GPUs)
+	}
+}
+
+// TestWindowsMetricsScriptProcessorFallback reads the Processor counters
+// where Processor Information has no instances.
+func TestWindowsMetricsScriptProcessorFallback(t *testing.T) {
+	s := windowsMetricsFrame(t, "$noProcessorInformation = $true\n")
+	if !s.CPUOK || s.CPU != (CPU{User: 20000, System: 10000, Idle: 70000}) {
+		t.Fatalf("cpu %v %+v", s.CPUOK, s.CPU)
+	}
+	if len(s.Cores) != 1 || s.Cores[0] != (CPU{User: 10000, System: 5000, Idle: 35000}) {
+		t.Fatalf("cores %+v", s.Cores)
+	}
+}
+
+// windowsMetricsFrame runs windowsMetricsScript on a local PowerShell, as
+// WindowsMetricsCommand starts it, over the mocked counters with prelude
+// before them, and returns its first frame.
+func windowsMetricsFrame(t *testing.T, prelude string) Sample {
+	t.Helper()
 	bin, err := exec.LookPath("powershell")
 	if err != nil {
 		if bin, err = exec.LookPath("pwsh"); err != nil {
@@ -251,7 +306,7 @@ func TestWindowsMetricsScriptFrame(t *testing.T) {
 		}
 	}
 	boot := decodeEncodedCommand(t, WindowsMetricsCommand(1))
-	wrapper := windowsMetricsMocks + boot
+	wrapper := prelude + windowsMetricsMocks + boot
 	u := utf16.Encode([]rune(wrapper))
 	b := make([]byte, 0, 2*len(u))
 	for _, c := range u {
@@ -289,26 +344,5 @@ func TestWindowsMetricsScriptFrame(t *testing.T) {
 			t.Fatalf("no frame: %v", rerr)
 		}
 	}
-	if s.OS != "windows" || s.OSName != "Microsoft Windows 11 Pro" || s.Kernel != "10.0.22631" || s.CPUCount <= 0 {
-		t.Fatalf("host %q %q %q cpus %d", s.OS, s.OSName, s.Kernel, s.CPUCount)
-	}
-	if !s.CPUOK || s.CPU != (CPU{User: 20000, System: 10000, Idle: 70000}) {
-		t.Fatalf("cpu %v %+v", s.CPUOK, s.CPU)
-	}
-	if len(s.Cores) != 1 || s.Cores[0] != (CPU{User: 10000, System: 5000, Idle: 35000}) {
-		t.Fatalf("cores %+v", s.Cores)
-	}
-	if !s.MemOK || s.MemTotal != 16777216 || s.MemAvail != 8388608 || s.SwapTotal != 2097152 || s.SwapFree != 1572864 {
-		t.Fatalf("mem %v %d %d %d %d", s.MemOK, s.MemTotal, s.MemAvail, s.SwapTotal, s.SwapFree)
-	}
-	if len(s.NICs) != 1 || s.NICs[0] != (NIC{Name: "Intel(R)_Ethernet", RX: 1000, TX: 2000}) {
-		t.Fatalf("nics %+v", s.NICs)
-	}
-	wantVols := []Vol{{TotalKB: 536870912, UsedKB: 402653184, Mount: "C:"}, {TotalKB: 1073741824, UsedKB: 536870912, Mount: "D:"}}
-	if len(s.Vols) != 2 || s.Vols[0] != wantVols[0] || s.Vols[1] != wantVols[1] {
-		t.Fatalf("vols %+v", s.Vols)
-	}
-	if len(s.GPUs) != 1 || s.GPUs[0] != (GPU{Util: 45, MemUsed: 1024, MemTotal: 8192, Temp: 60, UtilOK: true, MemOK: true, TempOK: true}) {
-		t.Fatalf("gpus %+v", s.GPUs)
-	}
+	return s
 }

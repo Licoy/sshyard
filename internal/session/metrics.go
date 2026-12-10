@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math"
@@ -33,14 +34,16 @@ const (
 // reconnect does not run it again.
 var metricsQuiet = 15 * time.Second
 
-// ErrTruncated is a frame that was cut off or longer than 4 KB.
+// ErrTruncated is a frame that was cut off or longer than maxFrame.
 // ErrGarbage is output that is not a metrics frame.
 var (
 	ErrTruncated = errors.New("session: metrics frame truncated")
 	ErrGarbage   = errors.New("session: metrics frame unreadable")
 )
 
-const maxFrame = 4096
+// maxFrame bounds a frame: 512 core rows of long-running counters and the
+// host's other rows fit well inside it.
+const maxFrame = 64 << 10
 
 // CPU counters are cumulative jiffies (or ticks) since boot.
 type CPU struct {
@@ -559,6 +562,7 @@ func putVol(s *Sample, v Vol) {
 // the first error.
 type Decoder struct {
 	buf  []byte
+	off  int // bytes of buf already split into lines
 	body []byte
 	in   bool
 }
@@ -566,6 +570,10 @@ type Decoder struct {
 // Write appends p and returns the frames that finished with this write.
 func (d *Decoder) Write(p []byte) ([]Sample, error) {
 	var out []Sample
+	if d.off > 0 {
+		d.buf = append(d.buf[:0], d.buf[d.off:]...)
+		d.off = 0
+	}
 	d.buf = append(d.buf, p...)
 	for {
 		if !d.in {
@@ -592,7 +600,7 @@ func (d *Decoder) Write(p []byte) ([]Sample, error) {
 			return out, err
 		}
 		if !ok {
-			if len(d.body)+len(d.buf) > maxFrame {
+			if len(d.body)+len(d.buf)-d.off > maxFrame {
 				return out, ErrTruncated
 			}
 			return out, nil
@@ -617,25 +625,27 @@ func (d *Decoder) Write(p []byte) ([]Sample, error) {
 
 // Close reports a frame that was still open, or a half-read line.
 func (d *Decoder) Close() error {
-	if d.in || len(strings.TrimSpace(string(d.buf))) > 0 {
+	if d.in || len(bytes.TrimSpace(d.buf[d.off:])) > 0 {
 		return ErrTruncated
 	}
 	return nil
 }
 
 // nextLine returns the next line. ok is false when the line is not
-// finished yet. A line over 4 KB, or an unfinished buffer over 4 KB
-// outside a frame, is truncated.
+// finished yet. A line over maxFrame, or an unfinished buffer over
+// maxFrame outside a frame, is truncated. It only moves off along buf, so
+// a frame's lines are not copied again for each line.
 func (d *Decoder) nextLine() (string, bool, error) {
-	i := strings.IndexByte(string(d.buf), '\n')
+	rest := d.buf[d.off:]
+	i := bytes.IndexByte(rest, '\n')
 	if i < 0 {
-		if !d.in && len(d.buf) > maxFrame {
+		if !d.in && len(rest) > maxFrame {
 			return "", false, ErrTruncated
 		}
 		return "", false, nil
 	}
-	line := strings.TrimRight(string(d.buf[:i]), "\r")
-	d.buf = append([]byte(nil), d.buf[i+1:]...)
+	line := string(bytes.TrimRight(rest[:i], "\r"))
+	d.off += i + 1
 	if len(line) > maxFrame {
 		return "", false, ErrTruncated
 	}
@@ -1038,7 +1048,7 @@ func execReason(err error) string {
 	return ReasonExec
 }
 
-// shortcut: frames keep at most 64 cores, 32 interfaces, 8 GPUs, 10 GPU processes and 8 login sessions so they stay under 4 KB; raise those caps for a bigger host.
+// shortcut: frames keep at most 512 cores, 32 interfaces, 8 GPUs, 10 GPU processes and 8 login sessions so they stay under maxFrame; raise those caps for a bigger host.
 const metricsScript = `
 interval=$1
 mount=$2
@@ -1076,9 +1086,10 @@ os_kernel=
 sent=0
 body=
 
+# Rows stop short of the 64 KB a frame may hold (maxFrame).
 add() {
   n=${#body}
-  if [ "$n" -ge 3500 ]; then
+  if [ "$n" -ge 60000 ]; then
     return 0
   fi
   body="$body$1
@@ -1214,7 +1225,7 @@ read_stat() {
       ;;
     cpu[0-9]*)
       cores=$((cores + 1))
-      if [ "$cores" -gt 64 ]; then
+      if [ "$cores" -gt 512 ]; then
         continue
       fi
       add "core ${2:-0} ${3:-0} ${4:-0} ${5:-0} ${6:-0} ${7:-0} ${8:-0} ${9:-0}"
@@ -1339,7 +1350,7 @@ read_cpu_bsd() {
   add "cpus $(($# / 5))"
   cores=0
   while [ "$#" -ge 5 ]; do
-    if [ "$cores" -ge 64 ]; then
+    if [ "$cores" -ge 512 ]; then
       break
     fi
     cores=$((cores + 1))

@@ -483,15 +483,14 @@ func (a *App) cpuCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam s
 		})
 		if len(rd.Cores) > 0 {
 			// One bar per core, filled from the bottom; past 32 cores
-			// they split into two rows so each bar keeps some width.
-			lines := 1
-			if len(rd.Cores) > 32 {
-				lines = 2
-			}
+			// they split into up to eight lower rows so each bar keeps
+			// some width.
+			lines := min(8, (len(rd.Cores)+31)/32)
 			per := (len(rd.Cores) + lines - 1) / lines
+			h := max(12, 32-8*float32(lines-1))
 			ui.Column(c.Key("cores")).FillWidth().Gap(4).Children(func() {
 				for l := 0; l < lines; l++ {
-					ui.Row(c).Height(32 - 8*float32(lines-1)).FillWidth().Gap(2).Children(func() {
+					ui.Row(c).Height(h).FillWidth().Gap(2).Children(func() {
 						for i := l * per; i < min((l+1)*per, len(rd.Cores)); i++ {
 							coreBar(c, m, tok, i, rd.Cores[i])
 						}
