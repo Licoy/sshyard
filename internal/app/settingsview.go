@@ -659,6 +659,9 @@ func (a *App) prefTerminal(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 				*changed = true
 			}
 		})
+		g.row(m.ExitClose(), m.ExitCloseNote(), func() {
+			a.exitCloseRow(c, m, s, changed)
+		})
 		if rdplaunch.Supported {
 			g.row(m.RdpClient(), m.RdpClientNote(), func() {
 				choice := 0

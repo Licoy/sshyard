@@ -109,6 +109,7 @@ var settingEntries = []settingEntry{
 	{prefTerminal, locales.Messages.ConnectionSection, nil},
 	{prefTerminal, locales.Messages.KeepAlive, nil},
 	{prefTerminal, locales.Messages.AutoReconnect, nil},
+	{prefTerminal, locales.Messages.ExitClose, locales.Messages.ExitCloseNote},
 	{prefTerminal, locales.Messages.ReturnToFolder, locales.Messages.ReturnToFolderNote},
 	{prefTerminal, locales.Messages.TermType, locales.Messages.TermTypeNote},
 	{prefTerminal, locales.Messages.ClipboardSection, nil},

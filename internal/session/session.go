@@ -103,6 +103,17 @@ type Status struct {
 	Hop string
 	// PreConnect is set while the host's pre-connect command runs.
 	PreConnect bool
+	// ExitCode is the code an SSH or local shell exited with, once
+	// Exited, when HasExitCode: 128 plus the signal's number for one a
+	// signal ended. A Telnet, serial or ADB stream has none.
+	ExitCode    int
+	HasExitCode bool
+}
+
+// exitStatus is the code a shell exited with, when it is known.
+type exitStatus struct {
+	code int
+	ok   bool
 }
 
 // Session is a shell on a host. Its terminal stays the same across
@@ -115,6 +126,10 @@ type Session struct {
 	// OnChange, when set, is called from any goroutine whenever the
 	// terminal or the status changes: the app invalidates its window.
 	OnChange func()
+	// OnExit, when set, is called from the session's goroutine each time
+	// its shell exits, with the status that says so (State Exited). Set
+	// it before Start.
+	OnExit func(Status)
 
 	mu      sync.Mutex
 	status  Status
@@ -439,7 +454,7 @@ func (s *Session) run(ctx context.Context) {
 		if attempt > 0 {
 			state = Reconnecting
 		}
-		s.setStatus(func(st *Status) { st.State, st.Attempt = state, attempt })
+		s.setStatus(func(st *Status) { st.State, st.Attempt, st.ExitCode, st.HasExitCode = state, attempt, 0, false })
 		err := s.connect(ctx)
 		if s.isClosed() || ctx.Err() != nil {
 			return
@@ -447,12 +462,17 @@ func (s *Session) run(ctx context.Context) {
 		if err == nil {
 			// Connected, and the shell ran until it ended.
 			attempt = 0
-			lost := s.serve(ctx)
+			exit, lost := s.serve(ctx)
 			if s.isClosed() {
 				return
 			}
 			if lost == nil {
-				s.setStatus(func(st *Status) { st.State, st.Err = Exited, nil })
+				s.setStatus(func(st *Status) {
+					st.State, st.Err, st.ExitCode, st.HasExitCode = Exited, nil, exit.code, exit.ok
+				})
+				if s.OnExit != nil {
+					s.OnExit(s.Status())
+				}
 				return
 			}
 			err = lost
@@ -743,9 +763,10 @@ func cdLine(dir string) string {
 // same unless s holds a backslash.
 func ShellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// serve waits for the shell to end. It returns nil when the shell exited
-// and the error when the connection was lost.
-func (s *Session) serve(ctx context.Context) error {
+// serve waits for the shell to end. It returns nil, with the code the
+// shell exited with when it is known, when the shell exited and the error
+// when the connection was lost.
+func (s *Session) serve(ctx context.Context) (exitStatus, error) {
 	s.mu.Lock()
 	client, shell, stream := s.client, s.shell, s.stream
 	s.mu.Unlock()
@@ -753,7 +774,7 @@ func (s *Session) serve(ctx context.Context) error {
 		return s.serveLocal(ctx, p)
 	}
 	if stream != nil {
-		return s.serveStream(ctx, stream)
+		return exitStatus{}, s.serveStream(ctx, stream)
 	}
 
 	lost := make(chan error, 1)
@@ -770,14 +791,19 @@ func (s *Session) serve(ctx context.Context) error {
 	go func() { connDone <- client.Wait() }()
 
 	var err error
+	var exit exitStatus
 	shellWaited := false
 	select {
 	case err = <-waited:
 		shellWaited = true
-		var exit *ssh.ExitError
-		if err == nil || errors.As(err, &exit) {
-			err = nil
-		} else if err == io.EOF || errors.As(err, new(*ssh.ExitMissingError)) {
+		var ee *ssh.ExitError
+		switch {
+		case err == nil:
+			exit = exitStatus{0, true}
+		case errors.As(err, &ee):
+			// A signal without a code is 128 plus its number (x/crypto).
+			exit, err = exitStatus{ee.ExitStatus(), true}, nil
+		case err == io.EOF || errors.As(err, new(*ssh.ExitMissingError)):
 			err = errConnectionLost
 		}
 	case err = <-lost:
@@ -819,7 +845,7 @@ func (s *Session) serve(ctx context.Context) error {
 		case <-ctx.Done():
 		}
 	}
-	return err
+	return exit, err
 }
 
 var errConnectionLost = errors.New("session: connection lost (EOF)")

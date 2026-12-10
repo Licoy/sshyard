@@ -43,6 +43,8 @@ type hostForm struct {
 	keyPassword, keyPasswordSaved bool
 	// metricsIdx is 0 follow, 1 on, 2 off.
 	metricsIdx int
+	// exitCloseIdx is the host's exit choice, in hostExitCloseModes.
+	exitCloseIdx int
 	// proxy is the ID chosen in the proxy select ("" none); jumps the
 	// jump chain's host IDs, first hop first; jumpPick the add select
 	proxy    string
@@ -175,6 +177,7 @@ func (a *App) openEditor(h *assets.Host) {
 			f.emoji = h.Icon
 		}
 		f.metricsIdx = metricsIndex(h.Metrics)
+		f.exitCloseIdx = exitCloseIndex(h.ExitClose)
 		f.jumps = slices.Clone(h.JumpChain)
 		f.proxy = h.ProxyID
 		if h.ConnectTimeout > 0 {
@@ -351,6 +354,7 @@ func (a *App) SaveForm(m locales.Messages) bool {
 	h := f.orig
 	h.Name, h.Address, h.Port, h.User, h.Group = f.name, f.address, port, f.user, f.group
 	h.Favorite, h.CwdFollow, h.Metrics = f.favorite, f.cwdFollow, metricsMode(f.metricsIdx)
+	h.ExitClose = exitCloseModeAt(f.exitCloseIdx)
 	h.Icon, h.Color = f.icon, f.color
 	f.applyStream(&h)
 	if !f.applyRDP(&h) {
@@ -622,6 +626,7 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 									}
 								})
 							})
+							exitCloseField(c, m, f)
 						} else if proto == assets.ProtoRDP {
 							a.rdpFields(c, m, tok, f)
 						} else if !isADB {

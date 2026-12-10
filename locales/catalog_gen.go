@@ -1415,6 +1415,76 @@ func (msgs Messages) ReturnToFolderNote() string {
 	return Catalog.Format(msgs.locale, "returnToFolderNote", nil)
 }
 
+// ExitClose says "When the shell exits"
+// in the language the app shows.
+func ExitClose() string { return In(i18n.Locale()).ExitClose() }
+
+// ExitClose says "When the shell exits"
+// in the language of msgs.
+func (msgs Messages) ExitClose() string {
+	return Catalog.Format(msgs.locale, "exitClose", nil)
+}
+
+// ExitCloseNote says "Closes an SSH or local terminal pane once its shell exits. Close on success closes it only when the shell exited with…"
+// in the language the app shows.
+func ExitCloseNote() string { return In(i18n.Locale()).ExitCloseNote() }
+
+// ExitCloseNote says "Closes an SSH or local terminal pane once its shell exits. Close on success closes it only when the shell exited with…"
+// in the language of msgs.
+func (msgs Messages) ExitCloseNote() string {
+	return Catalog.Format(msgs.locale, "exitCloseNote", nil)
+}
+
+// ExitCloseFollow says "Follow global"
+// in the language the app shows.
+func ExitCloseFollow() string { return In(i18n.Locale()).ExitCloseFollow() }
+
+// ExitCloseFollow says "Follow global"
+// in the language of msgs.
+func (msgs Messages) ExitCloseFollow() string {
+	return Catalog.Format(msgs.locale, "exitCloseFollow", nil)
+}
+
+// ExitCloseNever says "Keep"
+// in the language the app shows.
+func ExitCloseNever() string { return In(i18n.Locale()).ExitCloseNever() }
+
+// ExitCloseNever says "Keep"
+// in the language of msgs.
+func (msgs Messages) ExitCloseNever() string {
+	return Catalog.Format(msgs.locale, "exitCloseNever", nil)
+}
+
+// ExitCloseSuccess says "Close on success"
+// in the language the app shows.
+func ExitCloseSuccess() string { return In(i18n.Locale()).ExitCloseSuccess() }
+
+// ExitCloseSuccess says "Close on success"
+// in the language of msgs.
+func (msgs Messages) ExitCloseSuccess() string {
+	return Catalog.Format(msgs.locale, "exitCloseSuccess", nil)
+}
+
+// ExitCloseAlways says "Always close"
+// in the language the app shows.
+func ExitCloseAlways() string { return In(i18n.Locale()).ExitCloseAlways() }
+
+// ExitCloseAlways says "Always close"
+// in the language of msgs.
+func (msgs Messages) ExitCloseAlways() string {
+	return Catalog.Format(msgs.locale, "exitCloseAlways", nil)
+}
+
+// StateExitedCode says "Session ended (exit code {code})"
+// in the language the app shows.
+func StateExitedCode(code string) string { return In(i18n.Locale()).StateExitedCode(code) }
+
+// StateExitedCode says "Session ended (exit code {code})"
+// in the language of msgs.
+func (msgs Messages) StateExitedCode(code string) string {
+	return Catalog.Format(msgs.locale, "stateExitedCode", map[string]any{"code": code})
+}
+
 // Copy says "Copy"
 // in the language the app shows.
 func Copy() string { return In(i18n.Locale()).Copy() }

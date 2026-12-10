@@ -52,6 +52,12 @@ type Settings struct {
 	TerminalFontSize    int  `json:"terminalFontSize"`
 	KeepAliveSeconds    int  `json:"keepAliveSeconds"`
 	AutoReconnect       bool `json:"autoReconnect"`
+	// ExitClose is what happens to an SSH or local terminal pane whose
+	// shell exited (never a lost connection): ExitCloseNever (the
+	// default, "") keeps it, ExitCloseSuccess closes it when the shell
+	// exited with 0, ExitCloseAlways closes it whatever the code. A host
+	// may override it (assets.Host.ExitClose).
+	ExitClose string `json:"exitClose,omitempty"`
 	// RDPClient is what opens RDP hosts: "" the app's own desktop pane,
 	// RDPClientSystem the remote desktop client that comes with Windows
 	// (Windows only; elsewhere it is ignored).
@@ -1002,6 +1008,15 @@ const (
 	RightClickCopyPaste = "copyPaste"
 )
 
+// What happens to a terminal pane whose shell exited (Settings.ExitClose):
+// it is kept, closed when the shell exited with 0, or closed whatever the
+// code.
+const (
+	ExitCloseNever   = ""
+	ExitCloseSuccess = "success"
+	ExitCloseAlways  = "always"
+)
+
 // The places a files pane opened from a terminal goes: beside it on the
 // right, or under it.
 const (
@@ -1240,6 +1255,9 @@ func (s *Settings) Normalize() {
 	}
 	if s.EditorTreeWidth < 140 || s.EditorTreeWidth > 600 {
 		s.EditorTreeWidth = d.EditorTreeWidth
+	}
+	if s.ExitClose != ExitCloseSuccess && s.ExitClose != ExitCloseAlways {
+		s.ExitClose = ExitCloseNever
 	}
 	switch s.TerminalRightClick {
 	case RightClickMenu, RightClickPaste, RightClickCopyPaste:

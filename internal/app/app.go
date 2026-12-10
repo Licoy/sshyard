@@ -1357,6 +1357,7 @@ func (a *App) makeConnIn(hostID string, kind layout.Kind, link int, dir string) 
 		a.spaceTerm(c.tv)
 		a.armOSC52(c)
 		a.armTransfers(c)
+		a.armExitClose(c)
 		if a.termSeq == nil {
 			a.termSeq = map[string]int{}
 		}

@@ -41,6 +41,21 @@ const (
 	MetricsOff MetricsMode = "off"
 )
 
+// ExitCloseMode is what happens to an SSH host's terminal panes whose
+// shell exited, in place of the setting (settings.ExitClose).
+type ExitCloseMode string
+
+const (
+	// ExitCloseFollow uses the setting.
+	ExitCloseFollow ExitCloseMode = ""
+	// ExitCloseNever keeps the pane.
+	ExitCloseNever ExitCloseMode = "never"
+	// ExitCloseSuccess closes the pane when the shell exited with 0.
+	ExitCloseSuccess ExitCloseMode = "success"
+	// ExitCloseAlways closes the pane whatever the code.
+	ExitCloseAlways ExitCloseMode = "always"
+)
+
 // AuthMethod is how a host authenticates.
 type AuthMethod string
 
@@ -141,6 +156,9 @@ type Host struct {
 	// Metrics is whether this host shows the metrics bar: follow the
 	// global setting, always, or never.
 	Metrics MetricsMode `json:"metrics,omitempty"`
+	// ExitClose is what happens to the SSH host's terminal panes whose
+	// shell exited: follow the setting, or the host's own choice.
+	ExitClose ExitCloseMode `json:"exitClose,omitempty"`
 	// AIPolicy is the host's AI permission override. An empty mode
 	// inherits the global default.
 	AIPolicy AIPolicy `json:"aiPolicy,omitempty"`
@@ -294,6 +312,11 @@ func (h *Host) Normalize() {
 	case MetricsFollow, MetricsOn, MetricsOff:
 	default:
 		h.Metrics = MetricsFollow
+	}
+	switch h.ExitClose {
+	case ExitCloseFollow, ExitCloseNever, ExitCloseSuccess, ExitCloseAlways:
+	default:
+		h.ExitClose = ExitCloseFollow
 	}
 	h.AIPolicy.normalize()
 }

@@ -156,7 +156,7 @@ func (h *Host) normalizeStream() {
 		h.ConnectTimeout = 0
 	}
 	h.SFTPSudo, h.FileProtocol = false, FileAuto
-	h.Metrics = MetricsFollow
+	h.Metrics, h.ExitClose = MetricsFollow, ExitCloseFollow
 	h.AIPolicy = AIPolicy{}
 	if h.IsRDP() {
 		h.normalizeRDP()
