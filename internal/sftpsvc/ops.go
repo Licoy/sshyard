@@ -676,14 +676,17 @@ func (c *Client) writeFileContext(ctx context.Context, p string, data []byte, wa
 			return Version{}, err
 		}
 	}
-	// An old file a cut save left aside comes back first.
-	c.cleanBeforeSave(p)
+	// An old file a cut save left aside comes back first. It is dated
+	// when it was put aside, not as it was read: with a Sum, its content
+	// tells whether it is still that version.
+	putBack := c.cleanBeforeSave(p)
 	if !was.ModTime.IsZero() {
 		now, err := c.Version(p)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return Version{}, err
 		}
-		if err != nil || now.Size != was.Size || !now.ModTime.Equal(was.ModTime) {
+		sameTime := now.ModTime.Equal(was.ModTime) || putBack && was.Sum != ([sha256.Size]byte{})
+		if err != nil || now.Size != was.Size || !sameTime {
 			return Version{}, ErrChanged
 		}
 		if was.Sum != ([sha256.Size]byte{}) {
