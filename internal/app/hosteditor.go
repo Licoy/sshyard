@@ -554,7 +554,7 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 				sheetScroll(ui.Scroll(c.Key("f:scroll")).Shrink(1).MinHeight(0)).Children(func() {
 					sideForm(c, func() {
 						sideField(c, m.FieldName(), func() {
-							in := formTextInput(c.Key("f:name"), &f.name).Placeholder("web-01").AutoFocus()
+							in := formTextInput(c.Key("f:name"), &f.name).Placeholder("web-01").Label(m.FieldName()).AutoFocus()
 							if !f.addingGroup {
 								a.editorHold.apply(c, f, in)
 							}
