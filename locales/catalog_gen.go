@@ -6205,6 +6205,18 @@ func (msgs Messages) MetricsNoCores() string {
 	return Catalog.Format(msgs.locale, "metricsNoCores", nil)
 }
 
+// MetricsCoresShown says "Showing the first {shown} of {total} cores."
+// in the language the app shows.
+func MetricsCoresShown(shown string, total string) string {
+	return In(i18n.Locale()).MetricsCoresShown(shown, total)
+}
+
+// MetricsCoresShown says "Showing the first {shown} of {total} cores."
+// in the language of msgs.
+func (msgs Messages) MetricsCoresShown(shown string, total string) string {
+	return Catalog.Format(msgs.locale, "metricsCoresShown", map[string]any{"shown": shown, "total": total})
+}
+
 // MetricsDiskTitle says "Disk"
 // in the language the app shows.
 func MetricsDiskTitle() string { return In(i18n.Locale()).MetricsDiskTitle() }
@@ -8621,6 +8633,18 @@ func CpuCores(count int) string { return In(i18n.Locale()).CpuCores(count) }
 // in the language of msgs.
 func (msgs Messages) CpuCores(count int) string {
 	return Catalog.Format(msgs.locale, "cpuCores", map[string]any{"count": count})
+}
+
+// CpuCoresShown says "{shown} / {total} cores"
+// in the language the app shows.
+func CpuCoresShown(shown string, total string) string {
+	return In(i18n.Locale()).CpuCoresShown(shown, total)
+}
+
+// CpuCoresShown says "{shown} / {total} cores"
+// in the language of msgs.
+func (msgs Messages) CpuCoresShown(shown string, total string) string {
+	return Catalog.Format(msgs.locale, "cpuCoresShown", map[string]any{"shown": shown, "total": total})
 }
 
 // CpuUsage says "Average usage"

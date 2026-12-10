@@ -737,27 +737,49 @@ func (a *App) cpuPop(c *ui.Context, m locales.Messages, tok theme.Tokens, fam st
 		ui.Text(c, m.MetricsNoCores()).Font(fam).FontSize(theme.Caption).Label(m.MetricsNoCores())
 		return
 	}
-	for i, core := range rd.Cores {
-		pct := m.MetricsDash()
-		col := meterColor(tok, 0, false)
-		if core.OK {
-			pct = fmtPct(core.Pct)
-			col = meterColor(tok, core.Pct, true)
-		}
-		label := m.MetricsCore(strconv.Itoa(i), pct)
-		w := float32(4)
-		if core.OK && core.Pct > 0 {
-			p := core.Pct
-			if p > 100 {
-				p = 100
-			}
-			w = 4 + 76*float32(p)/100
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).Font(fam).FontSize(theme.Caption).TextColor(col).Label(label)
-			ui.Box(c).Width(w).Height(6).Radius(3).Background(col)
-		})
+	if n := len(rd.Cores); rd.CPUCount > n {
+		note := m.MetricsCoresShown(strconv.Itoa(n), strconv.Itoa(rd.CPUCount))
+		ui.Text(c, note).Font(fam).FontSize(theme.Caption).TextColor(tok.TextMuted).Label(note)
 	}
+	// Many cores go in up to four columns of 16, scrolling past that, so
+	// the popover stays inside the window.
+	cols := min(4, (len(rd.Cores)+15)/16)
+	rows := (len(rd.Cores) + cols - 1) / cols
+	barW := float32(76)
+	if cols > 1 {
+		barW = 40
+	}
+	gutterScroll(c, ui.Scroll(c.Key("cores")).MaxHeight(menuHeight)).Children(func() {
+		ui.Row(c).Gap(16).Children(func() {
+			for col := 0; col < cols; col++ {
+				ui.Column(c).Gap(6).Children(func() {
+					for i := col * rows; i < min((col+1)*rows, len(rd.Cores)); i++ {
+						cpuPopCore(c, m, tok, fam, i, rd.Cores[i], barW)
+					}
+				})
+			}
+		})
+	})
+}
+
+// cpuPopCore is one core's line in the CPU popover: its label and a bar
+// up to barW wide.
+func cpuPopCore(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, i int, core session.Core, barW float32) {
+	pct := m.MetricsDash()
+	col := meterColor(tok, 0, false)
+	if core.OK {
+		pct = fmtPct(core.Pct)
+		col = meterColor(tok, core.Pct, true)
+	}
+	label := m.MetricsCore(strconv.Itoa(i), pct)
+	w := float32(4)
+	if core.OK && core.Pct > 0 {
+		w = 4 + barW*float32(min(core.Pct, 100))/100
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).Font(fam).FontSize(theme.Caption).TextColor(col).Label(label).SingleLine()
+		ui.Box(c).Width(w).Height(6).Radius(3).Background(col)
+	})
 }
 
 func (a *App) diskPop(c *ui.Context, m locales.Messages, fam string, rd session.Reading) {
