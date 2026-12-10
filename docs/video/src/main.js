@@ -35,11 +35,12 @@ const hudScene = new THREE.Scene();
 const hudCamera = new THREE.OrthographicCamera(-VIDEO.width / 2, VIDEO.width / 2, VIDEO.height / 2, -VIDEO.height / 2, -1000, 1000);
 const post = createPost(renderer, hudScene, hudCamera);
 
+// Screenshots in the film's language, from docs/screenshots/<lang>/.
 const ASSETS = {
-  term: '/assets/terminal-ai-assistant.webp',
-  sftp: '/assets/sftp-file-manager.webp',
-  monitor: '/assets/system-monitor.webp',
-  aiSettings: '/assets/ai-assistant-settings.webp',
+  term: `/assets/screenshots/${lang}/terminal-ai-assistant.webp`,
+  sftp: `/assets/screenshots/${lang}/split-workspace.webp`,
+  monitor: `/assets/screenshots/${lang}/system-monitor.webp`,
+  aiSettings: `/assets/screenshots/${lang}/acp-agents.webp`,
   icon: '/assets/icon.png',
 };
 

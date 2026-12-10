@@ -1,5 +1,6 @@
 // Zero-dependency static server for the film page. Serves docs/video/ and maps
-// the app's screenshots and icon from the repository to /assets/ (read-only).
+// the app's screenshots (docs/screenshots/) and icon from the repository to
+// /assets/ (read-only).
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -9,11 +10,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.resolve(ROOT, '..', '..');
 
+const SHOTS = path.join(REPO, 'docs', 'screenshots');
 const ASSETS = {
-  'terminal-ai-assistant.webp': 'docs/terminal-ai-assistant.webp',
-  'sftp-file-manager.webp': 'docs/sftp-file-manager.webp',
-  'system-monitor.webp': 'docs/system-monitor.webp',
-  'ai-assistant-settings.webp': 'docs/ai-assistant-settings.webp',
   'icon.png': 'resources/icon.png',
   'logo-ui.png': 'icon/logo-ui.png',
 };
@@ -31,6 +29,10 @@ const TYPES = {
 function resolve(urlPath) {
   const p = decodeURIComponent(urlPath.split('?')[0]);
   if (p === '/' || p === '') return path.join(ROOT, 'index.html');
+  if (p.startsWith('/assets/screenshots/')) {
+    const file = path.resolve(SHOTS, '.' + p.slice('/assets/screenshots'.length));
+    return file.startsWith(SHOTS + path.sep) ? file : null;
+  }
   if (p.startsWith('/assets/')) {
     const rel = ASSETS[p.slice('/assets/'.length)];
     return rel ? path.join(REPO, rel) : null;

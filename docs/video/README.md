@@ -41,6 +41,6 @@ node scripts/audio.mjs                                    # soundtrack only
 | `src/text.js`, `src/panel.js`, `src/env.js` | Canvas-texture text, glass panels for screenshots, and shared scenery |
 | `scripts/audio.mjs` | Synthesizer, arrangement, effects (delay, reverb, side-chain), limiter and loudness pass |
 | `scripts/render.mjs` | Headless Chrome → PNG frames piped into ffmpeg |
-| `scripts/serve.mjs` | Static server; maps the app screenshots (`docs/*.webp`) and icon (`resources/icon.png`) to `/assets/` |
+| `scripts/serve.mjs` | Static server; maps the app screenshots (`docs/screenshots/<lang>/*.webp`, in the cut's language) and icon (`resources/icon.png`) to `/assets/` |
 
 Every frame is a pure function of the film time: there is no wall clock and no `Math.random`, so any frame can be rendered in any order. Sound and picture use the same cue list in `timeline.js`. To retime a moment, change it in that file and rebuild.

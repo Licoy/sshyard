@@ -113,7 +113,7 @@ export function create({ hud, assets, copy, def }) {
   settings.position.set(-3.6, 0.2, -5);
   settings.rotation.y = 0.35;
   scene.add(settings);
-  const chat = makePanel(assets.term, { width: 4.55, crop: [1740, 92, 1232, 1568], radius: 0.16, glow: 0.55 });
+  const chat = makePanel(assets.term, { width: 3.25, crop: [1969, 90, 933, 1663], radius: 0.16, glow: 0.55 });
   scene.add(chat);
 
   const net = makeNetwork();
