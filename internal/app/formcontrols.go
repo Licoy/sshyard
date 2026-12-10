@@ -83,6 +83,31 @@ func formPointer(el ui.Element) ui.Element {
 	return el.Cursor(ui.CursorPointer)
 }
 
+// sideLabelWidth is the width of a sideForm's labels in every language:
+// a longer label wraps rather than widening the column and narrowing every
+// control beside it.
+var sideLabelWidth = theme.Space(30)
+
+// sideForm is ui.Form with its labels in a column of sideLabelWidth; its
+// fields are sideField.
+func sideForm(c *ui.Context, fn func()) ui.Element {
+	return ui.Column(c).Gap(theme.Space(3)).FillWidth().Children(fn)
+}
+
+// sideField is ui.Field in a sideForm: its label, at the right of
+// sideLabelWidth and level with the first line of the controls fn builds
+// beside it. The label names them as a group, and a click on it focuses
+// the first, as a Field's does.
+func sideField(c *ui.Context, label string, fn func()) ui.Element {
+	return ui.Row(c).Gap(theme.Space(3)).AlignItems(ui.Baseline).FillWidth().Children(func() {
+		l := ui.Text(c, label).Width(sideLabelWidth).Shrink(0).TextAlign(ui.End)
+		in := ui.Column(c).Gap(theme.Space(1.5)).Grow(1).MinWidth(0).Children(fn)
+		if label != "" {
+			in.Role(ui.RoleGroup).LabelledBy(l)
+		}
+	})
+}
+
 func formTextInput(c *ui.Context, value *string) ui.Element {
 	return ui.TextInput(c, value).Background(currentTokens(c).Fill).Radius(theme.RadiusControl)
 }

@@ -169,7 +169,7 @@ func (f *hostForm) readPorts() {
 
 // protocolField is the editor's protocol switch.
 func (a *App) protocolField(c *ui.Context, m locales.Messages, f *hostForm) {
-	ui.Field(c, m.FieldProtocol(), func() {
+	sideField(c, m.FieldProtocol(), func() {
 		prev := f.proto
 		if formSegmented(c.Key("f:proto"), &f.proto, false, m.ProtocolSSH(), m.ProtocolTelnet(), m.ProtocolSerial(), m.ProtocolRdp(), m.ProtocolAdb()).Label(m.FieldProtocol()).Changed() {
 			a.setProtocol(m, f, prev)
@@ -182,7 +182,7 @@ func (a *App) serialFields(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 	if !f.portsRead {
 		f.readPorts()
 	}
-	ui.Field(c, m.FieldDevice(), func() {
+	sideField(c, m.FieldDevice(), func() {
 		ui.Column(c).Gap(6).FillWidth().Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).FillWidth().Children(func() {
 				formTextInput(c.Key("f:device"), &f.device).Placeholder(devicePlaceholder()).Label(m.FieldDevice()).Grow(1).Shrink(1)
@@ -204,7 +204,7 @@ func (a *App) serialFields(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 			}
 		})
 	})
-	ui.Field(c, m.FieldBaud(), func() {
+	sideField(c, m.FieldBaud(), func() {
 		bauds := make([]string, 0, len(serial.Bauds)+1)
 		for _, b := range serial.Bauds {
 			bauds = append(bauds, strconv.Itoa(b))
@@ -219,17 +219,17 @@ func (a *App) serialFields(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 			}
 		}
 	})
-	ui.Field(c, m.FieldDataBits(), func() {
+	sideField(c, m.FieldDataBits(), func() {
 		formSegmented(c.Key("f:databits"), &f.dataBits, false, "5", "6", "7", "8").Label(m.FieldDataBits())
 	})
-	ui.Field(c, m.FieldParity(), func() {
+	sideField(c, m.FieldParity(), func() {
 		labels, codes := parityChoices(m)
 		lbl := labels[max(0, slices.Index(codes, f.parity))]
 		if formSelect(c.Key("f:parity"), &lbl, labels).Label(m.FieldParity()).Width(140).Changed() {
 			f.parity = codes[max(0, slices.Index(labels, lbl))]
 		}
 	})
-	ui.Field(c, m.FieldStopBits(), func() {
+	sideField(c, m.FieldStopBits(), func() {
 		formSegmented(c.Key("f:stopbits"), &f.stopBits, false, "1", "1.5", "2").Label(m.FieldStopBits())
 	})
 }
@@ -240,7 +240,7 @@ func (a *App) adbFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *
 	if !f.adb.read {
 		a.readADBDevices(f)
 	}
-	ui.Field(c, m.FieldAdbDevice(), func() {
+	sideField(c, m.FieldAdbDevice(), func() {
 		ui.Column(c).Gap(6).FillWidth().Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).FillWidth().Children(func() {
 				formTextInput(c.Key("f:adbdev"), &f.address).Placeholder("192.168.1.20:5555").Label(m.FieldAdbDevice()).Grow(1).Shrink(1)
@@ -305,13 +305,13 @@ func adbListErrText(m locales.Messages, err error) string {
 // streamTermFields are what Return and Backspace send and the local echo
 // of a Telnet or serial host.
 func (a *App) streamTermFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	ui.Field(c, m.FieldNewLine(), func() {
+	sideField(c, m.FieldNewLine(), func() {
 		formSegmented(c.Key("f:newline"), &f.newLine, false, newLineLabels...).Label(m.FieldNewLine())
 	})
-	ui.Field(c, m.FieldBackspace(), func() {
+	sideField(c, m.FieldBackspace(), func() {
 		formSegmented(c.Key("f:backspace"), &f.backspace, false, backspaceLabels...).Label(m.FieldBackspace())
 	})
-	ui.Field(c, "", func() {
+	sideField(c, "", func() {
 		ui.Column(c).Gap(6).Children(func() {
 			formCheckbox(c.Key("f:echo"), &f.localEcho, m.LocalEcho())
 			ui.Text(c, m.LocalEchoHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)

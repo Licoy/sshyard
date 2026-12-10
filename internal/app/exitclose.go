@@ -103,7 +103,7 @@ func (a *App) exitCloseRow(c *ui.Context, m locales.Messages, s *settings.Settin
 
 // exitCloseField is the host editor's override of the setting.
 func exitCloseField(c *ui.Context, m locales.Messages, f *hostForm) {
-	ui.Field(c, m.ExitClose(), func() {
+	sideField(c, m.ExitClose(), func() {
 		formSegmented(c.Key("f:exitclose"), &f.exitCloseIdx, false, m.ExitCloseFollow(), m.ExitCloseNever(), m.ExitCloseSuccess(), m.ExitCloseAlways()).Label(m.ExitClose())
 	})
 }
