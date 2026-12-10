@@ -6017,11 +6017,11 @@ func (msgs Messages) MetricsReasonParse() string {
 	return Catalog.Format(msgs.locale, "metricsReasonParse", nil)
 }
 
-// MetricsReasonTimeout says "The metrics command stopped responding. Retry from the bar's menu."
+// MetricsReasonTimeout says "The metrics command stopped responding."
 // in the language the app shows.
 func MetricsReasonTimeout() string { return In(i18n.Locale()).MetricsReasonTimeout() }
 
-// MetricsReasonTimeout says "The metrics command stopped responding. Retry from the bar's menu."
+// MetricsReasonTimeout says "The metrics command stopped responding."
 // in the language of msgs.
 func (msgs Messages) MetricsReasonTimeout() string {
 	return Catalog.Format(msgs.locale, "metricsReasonTimeout", nil)
@@ -6035,6 +6035,36 @@ func MetricsRetry() string { return In(i18n.Locale()).MetricsRetry() }
 // in the language of msgs.
 func (msgs Messages) MetricsRetry() string {
 	return Catalog.Format(msgs.locale, "metricsRetry", nil)
+}
+
+// MetricsDetailServer says "Server: {reply}"
+// in the language the app shows.
+func MetricsDetailServer(reply string) string { return In(i18n.Locale()).MetricsDetailServer(reply) }
+
+// MetricsDetailServer says "Server: {reply}"
+// in the language of msgs.
+func (msgs Messages) MetricsDetailServer(reply string) string {
+	return Catalog.Format(msgs.locale, "metricsDetailServer", map[string]any{"reply": reply})
+}
+
+// MetricsDetailExit says "Exit code: {code}"
+// in the language the app shows.
+func MetricsDetailExit(code string) string { return In(i18n.Locale()).MetricsDetailExit(code) }
+
+// MetricsDetailExit says "Exit code: {code}"
+// in the language of msgs.
+func (msgs Messages) MetricsDetailExit(code string) string {
+	return Catalog.Format(msgs.locale, "metricsDetailExit", map[string]any{"code": code})
+}
+
+// MetricsDetailOutput says "Unexpected output: {line}"
+// in the language the app shows.
+func MetricsDetailOutput(line string) string { return In(i18n.Locale()).MetricsDetailOutput(line) }
+
+// MetricsDetailOutput says "Unexpected output: {line}"
+// in the language of msgs.
+func (msgs Messages) MetricsDetailOutput(line string) string {
+	return Catalog.Format(msgs.locale, "metricsDetailOutput", map[string]any{"line": line})
 }
 
 // MetricsDash says "—"

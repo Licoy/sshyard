@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Licoy/sshyard/internal/assets"
@@ -353,6 +354,22 @@ func metricsReason(m locales.Messages, code string) string {
 	}
 }
 
+// metricsDetail is what the server answered when the metrics failed, one
+// fact a line, or "" when nothing is known.
+func metricsDetail(m locales.Messages, d session.FailDetail) string {
+	var out []string
+	if d.Server != "" {
+		out = append(out, m.MetricsDetailServer(d.Server))
+	}
+	if d.HasExit {
+		out = append(out, m.MetricsDetailExit(strconv.Itoa(d.Exit)))
+	}
+	if d.Line != "" {
+		out = append(out, m.MetricsDetailOutput(d.Line))
+	}
+	return strings.Join(out, "\n")
+}
+
 func memoryText(m locales.Messages, rd session.Reading) string {
 	if !rd.MemOK {
 		d := m.MetricsDash()
@@ -589,9 +606,12 @@ func (a *App) metricsMore(c *ui.Context, cn *conn, m locales.Messages, tok theme
 
 func (a *App) metricsBar(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
 	var rd session.Reading
+	var detail session.FailDetail
 	reason := ""
-	if col := a.metricsCollector(cn); col != nil {
+	col := a.metricsCollector(cn)
+	if col != nil {
 		rd, reason = col.View()
+		detail = col.Detail()
 	}
 	fam := a.termFamily()
 	ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
@@ -608,16 +628,21 @@ func (a *App) metricsBar(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 	defer func() { cn.metShown = cn.metCompact }()
 	row.Children(func() {
 		if reason != "" {
-			why := metricsReason(m, reason)
 			label := m.MetricsUnavailable()
+			if why := metricsReason(m, reason); why != "" {
+				label = m.MetricsUnavailableReason(label, why)
+			}
 			tip := label
-			if why != "" {
-				label = m.MetricsUnavailableReason(m.MetricsUnavailable(), why)
-				tip = why
+			if more := metricsDetail(m, detail); more != "" {
+				tip += "\n" + more
 			}
 			ui.Icon(c, icons.Warning.SVG).Size(12, 12).Shrink(0).TextColor(tok.Warning).Margin(0, 4, 0, 4)
-			tx := ui.Text(c, m.MetricsUnavailable()).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).Label(label).Tooltip(tip)
+			tx := ui.Text(c, label).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).Label(tip).Tooltip(tip)
 			a.metricsItemMenu(tx, cn, m)
+			if (IconButton{Icon: icons.Refresh, Label: m.MetricsRetry(), Size: Tiny}).Show(c, "metretry").Clicked() && col != nil {
+				a.retryMetrics(col)
+			}
+			ui.Spacer(c)
 			a.latencyItem(c, cn, tok, m, fam)
 			return
 		}

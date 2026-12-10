@@ -372,12 +372,14 @@ func (a *App) monitorPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 	dash := m.MetricsDash()
 	tc := a.monitorConn(cn)
 	var rd session.Reading
+	var detail session.FailDetail
 	reason := ""
 	connected := false
 	if tc != nil {
 		connected = tc.s.Status().State == session.Connected
 		if col := a.metricsCollector(tc); col != nil {
 			rd, reason = col.View()
+			detail = col.Detail()
 		}
 	}
 	if isLocal(h.ID) {
@@ -433,6 +435,9 @@ func (a *App) monitorPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 		}
 		ui.Column(c).Gap(8).Children(func() {
 			panelNote(c, tok, why)
+			if more := metricsDetail(m, detail); more != "" {
+				panelNote(c, tok, more)
+			}
 			if pill(c, m.MetricsRetry(), false, false, false) {
 				if col := a.metricsCollector(tc); col != nil {
 					a.retryMetrics(col)
