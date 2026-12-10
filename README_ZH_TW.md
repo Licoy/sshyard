@@ -13,22 +13,32 @@ SSHYard 是一款原生桌面 SSH / SFTP 用戶端，支援 macOS、Windows 和 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/terminal-ai-assistant.webp" alt="終端機與 AI 助手" width="100%"><br>
-      終端機與 AI 助手
+      <img src="docs/screenshots/zh/system-monitor.webp" alt="SSHYard：左側是終端機，右側是系統監視窗格" width="100%"><br>
+      系統監視
     </td>
     <td width="50%" align="center">
-      <img src="docs/sftp-file-manager.webp" alt="SFTP 檔案管理" width="100%"><br>
-      SFTP 檔案管理
+      <img src="docs/screenshots/zh/general-settings.webp" alt="SSHYard 一般設定，語言選單已展開" width="100%"><br>
+      設定
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/system-monitor.webp" alt="系統監視" width="100%"><br>
-      系統監視
+      <img src="docs/screenshots/zh/acp-agents.webp" alt="SSHYard AI 助理設定中的「設定 ACP 代理程式」對話框，列出 Claude Code、Codex 和 Grok" width="100%"><br>
+      ACP 代理程式
     </td>
     <td width="50%" align="center">
-      <img src="docs/ai-assistant-settings.webp" alt="AI 助手設定" width="100%"><br>
-      AI 助手設定
+      <img src="docs/screenshots/zh/mcp-skill.webp" alt="SSHYard 的 MCP / Skill 設定，包含開放 API、允許的主機、MCP 端點和 Skill" width="100%"><br>
+      MCP / Skill
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/zh/split-workspace.webp" alt="SSHYard 分頁分為兩個 SSH 終端機、SFTP 檔案清單和本地終端機" width="100%"><br>
+      分割窗格
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/zh/terminal-ai-assistant.webp" alt="SSHYard：左側是終端機（其中一個執行 top），右側 AI 助理正在回報主機資源使用情況" width="100%"><br>
+      終端機與 AI
     </td>
   </tr>
 </table>

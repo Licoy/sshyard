@@ -13,22 +13,32 @@ SSHYardは、macOS、Windows、Linux向けのネイティブデスクトップSS
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/terminal-ai-assistant.webp" alt="ターミナルとAIアシスタント" width="100%"><br>
-      ターミナルとAIアシスタント
+      <img src="docs/screenshots/en/system-monitor.webp" alt="左にターミナル、右にシステムモニターのペインを表示した SSHYard" width="100%"><br>
+      システムモニター
     </td>
     <td width="50%" align="center">
-      <img src="docs/sftp-file-manager.webp" alt="SFTPファイルマネージャー" width="100%"><br>
-      SFTPファイルマネージャー
+      <img src="docs/screenshots/en/general-settings.webp" alt="言語メニューを開いた SSHYard の一般設定" width="100%"><br>
+      設定
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/system-monitor.webp" alt="システムモニター" width="100%"><br>
-      システムモニター
+      <img src="docs/screenshots/en/acp-agents.webp" alt="Claude Code、Codex、Grok が並ぶ SSHYard の「ACPエージェントを設定」ダイアログ" width="100%"><br>
+      ACP エージェント
     </td>
     <td width="50%" align="center">
-      <img src="docs/ai-assistant-settings.webp" alt="AIアシスタントの設定" width="100%"><br>
-      AIアシスタントの設定
+      <img src="docs/screenshots/en/mcp-skill.webp" alt="公開API、許可するホスト、MCP エンドポイント、スキルが並ぶ SSHYard の MCP / スキル設定" width="100%"><br>
+      MCP / スキル
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/split-workspace.webp" alt="2 つの SSH ターミナル、SFTP ファイル一覧、ローカルターミナルに分割した SSHYard のタブ" width="100%"><br>
+      分割ペイン
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/terminal-ai-assistant.webp" alt="左にターミナル（1 つは top を実行中）、右にホストのリソース使用状況を報告する AI アシスタントを表示した SSHYard" width="100%"><br>
+      ターミナルと AI
     </td>
   </tr>
 </table>

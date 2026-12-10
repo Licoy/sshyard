@@ -13,22 +13,32 @@ SSHYard는 macOS, Windows 및 Linux용 네이티브 데스크톱 SSH / SFTP 클�
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/terminal-ai-assistant.webp" alt="터미널 및 AI 도우미" width="100%"><br>
-      터미널 및 AI 도우미
+      <img src="docs/screenshots/en/system-monitor.webp" alt="왼쪽에 터미널, 오른쪽에 시스템 모니터 창이 있는 SSHYard" width="100%"><br>
+      시스템 모니터
     </td>
     <td width="50%" align="center">
-      <img src="docs/sftp-file-manager.webp" alt="SFTP 파일 관리자" width="100%"><br>
-      SFTP 파일 관리자
+      <img src="docs/screenshots/en/general-settings.webp" alt="언어 메뉴가 열린 SSHYard 일반 설정" width="100%"><br>
+      설정
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/system-monitor.webp" alt="시스템 모니터" width="100%"><br>
-      시스템 모니터
+      <img src="docs/screenshots/en/acp-agents.webp" alt="Claude Code, Codex, Grok이 표시된 SSHYard의 ACP 에이전트 설정 대화 상자" width="100%"><br>
+      ACP 에이전트
     </td>
     <td width="50%" align="center">
-      <img src="docs/ai-assistant-settings.webp" alt="AI 도우미 설정" width="100%"><br>
-      AI 도우미 설정
+      <img src="docs/screenshots/en/mcp-skill.webp" alt="공개 API, 허용 호스트, MCP 엔드포인트, 스킬이 있는 SSHYard MCP / 스킬 설정" width="100%"><br>
+      MCP / 스킬
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/split-workspace.webp" alt="두 SSH 터미널, SFTP 파일 목록, 로컬 터미널로 나뉜 SSHYard 탭" width="100%"><br>
+      분할 창
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/terminal-ai-assistant.webp" alt="왼쪽에 터미널(하나는 top 실행 중), 오른쪽에 호스트 리소스 사용량을 보고하는 AI 도우미가 있는 SSHYard" width="100%"><br>
+      터미널과 AI
     </td>
   </tr>
 </table>

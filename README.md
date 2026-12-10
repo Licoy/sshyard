@@ -13,22 +13,32 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/terminal-ai-assistant.webp" alt="Terminal and AI assistant" width="100%"><br>
-      Terminal and AI assistant
+      <img src="docs/screenshots/en/system-monitor.webp" alt="SSHYard with a terminal on the left and the system monitor pane on the right" width="100%"><br>
+      System monitor
     </td>
     <td width="50%" align="center">
-      <img src="docs/sftp-file-manager.webp" alt="SFTP file manager" width="100%"><br>
-      SFTP file manager
+      <img src="docs/screenshots/en/general-settings.webp" alt="SSHYard General settings with the language menu open" width="100%"><br>
+      Settings
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/system-monitor.webp" alt="System monitor" width="100%"><br>
-      System monitor
+      <img src="docs/screenshots/en/acp-agents.webp" alt="SSHYard AI assistant settings with the Configure ACP Agents dialog listing Claude Code, Codex and Grok" width="100%"><br>
+      ACP agents
     </td>
     <td width="50%" align="center">
-      <img src="docs/ai-assistant-settings.webp" alt="AI assistant settings" width="100%"><br>
-      AI assistant settings
+      <img src="docs/screenshots/en/mcp-skill.webp" alt="SSHYard MCP / Skill settings with the open API, allowed hosts, MCP endpoint and skill" width="100%"><br>
+      MCP / Skill
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/split-workspace.webp" alt="SSHYard tab split into two SSH terminals, an SFTP file list and a local terminal" width="100%"><br>
+      Split panes
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/terminal-ai-assistant.webp" alt="SSHYard with terminals on the left, one running top, and the AI assistant on the right reporting the host's resource use" width="100%"><br>
+      Terminal and AI
     </td>
   </tr>
 </table>
