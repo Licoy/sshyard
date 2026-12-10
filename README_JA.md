@@ -17,7 +17,7 @@ SSHYardは、macOS、Windows、Linux向けのネイティブデスクトップSS
       システムモニター
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/en/general-settings.webp" alt="言語メニューを開いた SSHYard の一般設定" width="100%"><br>
+      <img src="docs/screenshots/en/general-settings.webp" alt="言語メニューを開いた、ライトモードの SSHYard の一般設定" width="100%"><br>
       設定
     </td>
   </tr>

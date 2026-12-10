@@ -17,7 +17,7 @@ SSHYard 是一款原生桌面 SSH / SFTP 客户端，支持 macOS、Windows 和 
       系统监控
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/zh/general-settings.webp" alt="SSHYard 通用设置，语言菜单已展开" width="100%"><br>
+      <img src="docs/screenshots/zh/general-settings.webp" alt="SSHYard 浅色模式下的通用设置，语言菜单已展开" width="100%"><br>
       设置
     </td>
   </tr>

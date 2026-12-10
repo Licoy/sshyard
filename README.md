@@ -17,7 +17,7 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
       System monitor
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/en/general-settings.webp" alt="SSHYard General settings with the language menu open" width="100%"><br>
+      <img src="docs/screenshots/en/general-settings.webp" alt="SSHYard General settings in light mode with the language menu open" width="100%"><br>
       Settings
     </td>
   </tr>

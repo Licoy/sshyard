@@ -17,7 +17,7 @@ SSHYard는 macOS, Windows 및 Linux용 네이티브 데스크톱 SSH / SFTP 클�
       시스템 모니터
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/en/general-settings.webp" alt="언어 메뉴가 열린 SSHYard 일반 설정" width="100%"><br>
+      <img src="docs/screenshots/en/general-settings.webp" alt="언어 메뉴가 열린 라이트 모드의 SSHYard 일반 설정" width="100%"><br>
       설정
     </td>
   </tr>

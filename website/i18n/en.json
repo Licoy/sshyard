@@ -541,7 +541,7 @@
   },
   "tour": {
     "title": "See it at work",
-    "lead": "Screenshots of SSHYard in dark mode.",
+    "lead": "Screenshots of SSHYard in dark and light mode.",
     "tabs": "Screenshots",
     "items": [
       {
@@ -554,7 +554,7 @@
         "key": "general",
         "label": "Settings",
         "caption": "Switch between English, Simplified Chinese, Traditional Chinese, Korean and Japanese, and choose how the window, tray and updates behave.",
-        "alt": "SSHYard General settings with the language menu open"
+        "alt": "SSHYard General settings in light mode with the language menu open"
       },
       {
         "key": "acp",
