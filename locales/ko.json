@@ -389,6 +389,7 @@
   "quickPasswordHint": "비워 두면 연결 시 묻습니다",
   "quickTempNote": "임시 연결입니다. 아무것도 저장하지 않으며 탭을 닫으면 비밀번호를 잊습니다.",
   "quickInvalid": "user@host:port, 호스트 또는 ssh 명령을 입력하세요.",
+  "quickLaunchInvalid": "SSH 실행 인수가 올바르지 않습니다. 호스트, 포트, 연결 옵션을 확인하세요.",
   "quickOption": "여기서는 {option}을(를) 지원하지 않습니다.",
   "temporary": "임시",
   "saveAsHost": "호스트로 저장",

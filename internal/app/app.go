@@ -573,6 +573,7 @@ type App struct {
 	// temps are the temporary hosts of quick connect, by ID, kept while a
 	// pane uses them and never saved; nextTemp numbers them
 	temps            map[string]assets.Host
+	quickIdentities  map[string]string // CLI identity paths, guarded by mu
 	nextTemp         int
 	quick            *quickForm
 	quicking         bool
@@ -700,8 +701,8 @@ type App struct {
 	localName string
 	// Launch requests wait for startup and the app lock. The UI thread
 	// owns this state.
-	launchDirs  []string
-	launchReady bool
+	launchActions []func()
+	launchReady   bool
 	// logs is the session logs pane's.
 	logs logsState
 	// toolNames are what the tool panes are called, in the language of
@@ -1056,10 +1057,10 @@ func (a *App) startIndependent() {
 	a.startRenewalReminders()
 	a.post(func() {
 		a.launchReady = true
-		if len(a.launchDirs) == 0 && a.settings.OpenLocalOnStart && len(a.ws.Tabs) == 0 {
+		if len(a.launchActions) == 0 && a.settings.OpenLocalOnStart && len(a.ws.Tabs) == 0 {
 			a.OpenLocalTerminal()
 		}
-		a.openLaunchDirs()
+		a.openLaunches()
 	})
 }
 
@@ -1451,7 +1452,9 @@ func (a *App) connectionNeedsSecrets(h assets.Host) bool {
 	for _, hop := range path {
 		switch hop.Auth {
 		case assets.AuthKey:
-			return true
+			if !isTemp(hop.ID) {
+				return true
+			}
 		case assets.AuthCredential:
 			cr, ok := a.store.Credential(hop.CredentialID)
 			if !ok || cr.Kind != assets.CredPassword || a.typed[keychain.Cred(cr.ID, keychain.Password)] == "" {
@@ -1613,6 +1616,9 @@ func (a *App) credentials(c *conn, h assets.Host) (session.Credentials, error) {
 	var out session.Credentials
 	switch h.Auth {
 	case assets.AuthPassword, assets.AuthKey:
+		if h.Auth == assets.AuthKey && isTemp(h.ID) {
+			return a.quickIdentityCredentials(h.ID, typed)
+		}
 		return a.hostCredentials(h, typed)
 	case assets.AuthAgent:
 		out.Agent = true
@@ -1714,7 +1720,9 @@ func (a *App) localKeyCredentials(out *session.Credentials, h assets.Host, typed
 	}
 	out.LocalKeys = f.Keys
 	out.OnKey = func(id string) {
-		a.lk.SetLast(h.ID, id)
+		if !isTemp(h.ID) {
+			a.lk.SetLast(h.ID, id)
+		}
 		a.rememberOnLogin(id)
 	}
 }

@@ -389,6 +389,7 @@
   "quickPasswordHint": "Leave empty to be asked",
   "quickTempNote": "A temporary connection: nothing is saved, and its password is forgotten when its tab closes.",
   "quickInvalid": "Type user@host:port, a host, or an ssh command.",
+  "quickLaunchInvalid": "Invalid SSH launch arguments. Check the host, port, and options.",
   "quickOption": "{option} is not supported here.",
   "temporary": "Temporary",
   "saveAsHost": "Save as Host",

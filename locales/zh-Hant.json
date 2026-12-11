@@ -389,6 +389,7 @@
   "quickPasswordHint": "留空則連線時詢問",
   "quickTempNote": "臨時連線：不儲存任何內容，關閉分頁後密碼即被清除。",
   "quickInvalid": "請輸入 user@host:port、主機名或 ssh 命令。",
+  "quickLaunchInvalid": "SSH 命令列參數無效，請檢查主機、連接埠和連線選項。",
   "quickOption": "此處不支援 {option}。",
   "temporary": "臨時",
   "saveAsHost": "儲存為主機",

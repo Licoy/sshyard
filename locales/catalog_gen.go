@@ -3963,6 +3963,16 @@ func (msgs Messages) QuickInvalid() string {
 	return Catalog.Format(msgs.locale, "quickInvalid", nil)
 }
 
+// QuickLaunchInvalid says "Invalid SSH launch arguments. Check the host, port, and options."
+// in the language the app shows.
+func QuickLaunchInvalid() string { return In(i18n.Locale()).QuickLaunchInvalid() }
+
+// QuickLaunchInvalid says "Invalid SSH launch arguments. Check the host, port, and options."
+// in the language of msgs.
+func (msgs Messages) QuickLaunchInvalid() string {
+	return Catalog.Format(msgs.locale, "quickLaunchInvalid", nil)
+}
+
 // QuickOption says "{option} is not supported here."
 // in the language the app shows.
 func QuickOption(option string) string { return In(i18n.Locale()).QuickOption(option) }

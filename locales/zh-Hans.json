@@ -389,6 +389,7 @@
   "quickPasswordHint": "留空则连接时询问",
   "quickTempNote": "临时连接：不保存任何内容，关闭标签后密码即被清除。",
   "quickInvalid": "请输入 user@host:port、主机名或 ssh 命令。",
+  "quickLaunchInvalid": "SSH 命令行参数无效，请检查主机、端口和连接选项。",
   "quickOption": "此处不支持 {option}。",
   "temporary": "临时",
   "saveAsHost": "保存为主机",

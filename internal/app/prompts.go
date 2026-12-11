@@ -87,6 +87,10 @@ func (a *App) proxyOn(h assets.Host, path []assets.Host) (assets.Proxy, bool) {
 // errText explains a connection error to h in the user's language,
 // naming the jump host or proxy it failed at.
 func (a *App) errText(m locales.Messages, h assets.Host, err error) string {
+	var identity *quickIdentityError
+	if errors.As(err, &identity) {
+		return identity.message(m)
+	}
 	if errors.Is(err, netproxy.ErrClientLimit) || errors.Is(err, netproxy.ErrHandshakeTooLarge) {
 		return errText(m, h, err)
 	}

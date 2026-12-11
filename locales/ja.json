@@ -389,6 +389,7 @@
   "quickPasswordHint": "空欄の場合は後で確認します",
   "quickTempNote": "一時的な接続です。何も保存せず、タブを閉じるとパスワードを破棄します。",
   "quickInvalid": "user@host:port、ホスト名、またはsshコマンドを入力してください。",
+  "quickLaunchInvalid": "SSH の起動引数が無効です。ホスト、ポート、接続オプションを確認してください。",
   "quickOption": "ここでは{option}に対応していません。",
   "temporary": "一時接続",
   "saveAsHost": "ホストとして保存",

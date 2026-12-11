@@ -277,7 +277,7 @@ func (a *App) appUnlockDone(m locales.Messages, ok bool, err error, code string,
 	l.locked = false
 	l.input = a.lockClock()
 	l.password, l.code, l.err = "", "", ""
-	a.openLaunchDirs()
+	a.openLaunches()
 	a.invalidate()
 }
 
