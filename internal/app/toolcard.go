@@ -12,8 +12,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// toolCard keeps execution details folded, with the command in the detail
-// header and a failed operation's reason beside its remote/local destination.
+// toolCard keeps the operation, approval and execution status visible while
+// risk, command, output and other details stay folded until explicitly
+// opened; a failure's reason also sits beside its remote/local destination.
 func (a *App) toolCard(c *ui.Context, cn *conn, it *aiItem, tok theme.Tokens, m locales.Messages) {
 	card := it.tool
 	ui.Column(c).FillWidth().Radius(theme.RadiusControl).Background(tok.Fill).Border(0.5, tok.Line).Clip().Children(func() {
@@ -53,6 +54,26 @@ func toolFailureText(m locales.Messages, card agent.ToolCard) string {
 		return toolOutput(m, card.Output)
 	}
 	return m.AiToolFailureNoDetail()
+}
+
+// toolFailureReason is the one line of a failure the footer shows, the
+// whole of it staying in the output above: the first line saying more
+// than the exit code, shortened.
+func toolFailureReason(text string) string {
+	exit := ""
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "":
+		case strings.HasPrefix(line, "exit code: "):
+			if exit == "" {
+				exit = line
+			}
+		default:
+			return clipPreview(line)
+		}
+	}
+	return clipPreview(exit)
 }
 
 func toolName(m locales.Messages, card agent.ToolCard) string {
@@ -107,20 +128,25 @@ func toolStatus(m locales.Messages, card agent.ToolCard, tok theme.Tokens) (stri
 }
 
 func (a *App) toolDetails(c *ui.Context, cn *conn, card agent.ToolCard, tok theme.Tokens, m locales.Messages) {
+	// An ACP agent's own tools are not graded: no risk to show for them.
+	if card.Risk != "" || card.Command != "" {
+		ui.Row(c).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).FillWidth().AlignItems(ui.Center).Children(func() {
+			if card.Risk != "" {
+				ui.Text(c, riskText(m, card.Risk)).FontSize(theme.Caption).TextColor(riskTint(tok, card.Risk))
+			}
+			ui.Spacer(c)
+			if card.Command != "" {
+				a.codeActions(c, cn, card.Command, true, false, m)
+			}
+		})
+	}
 	what := card.Command
 	if what == "" {
 		what = card.Path
 	}
-	if what == "" {
-		what = m.AiRiskUnknown()
+	if what != "" {
+		toolDetailText(c, what, tok.Text, theme.Footnote)
 	}
-	ui.Row(c).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).FillWidth().AlignItems(ui.Center).Children(func() {
-		ui.Text(c, what).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).MinWidth(0).Tooltip(what)
-		ui.Spacer(c)
-		if card.Command != "" {
-			a.codeActions(c, cn, card.Command, true, false, m)
-		}
-	})
 	if card.Dir != "" {
 		toolDetailText(c, card.Dir, tok.TextMuted, theme.Caption)
 	}
@@ -133,7 +159,7 @@ func (a *App) toolDetails(c *ui.Context, cn *conn, card agent.ToolCard, tok them
 	if card.Diff != "" {
 		toolDetailText(c.Key("diff"), card.Diff, tok.Text, theme.Caption)
 	}
-	if card.Output != "" && card.Phase == "done" && toolFailureText(m, card) == "" {
+	if card.Output != "" && card.Phase == "done" {
 		gutterScroll(c, ui.Scroll(c.Key("out")).MaxHeight(220).FillWidth()).Children(func() {
 			toolDetailText(c, toolOutput(m, card.Output), tok.Text, theme.Caption)
 		})
@@ -142,7 +168,7 @@ func (a *App) toolDetails(c *ui.Context, cn *conn, card agent.ToolCard, tok them
 	if card.Where == string(policy.Local) {
 		where = m.AiWhereLocal()
 	}
-	reason := strings.Join(strings.Fields(toolFailureText(m, card)), " ")
+	reason := toolFailureReason(toolFailureText(m, card))
 	ui.Row(c.Key("toolfoot")).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).FillWidth().Children(func() {
 		ui.Text(c, where).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).Tooltip(where)
 		if reason != "" {
