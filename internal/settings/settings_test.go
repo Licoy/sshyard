@@ -40,6 +40,33 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
+func TestUploadFilterSettings(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.json")
+	check := func(wantSystem, wantGitignore bool) {
+		t.Helper()
+		s, err := Load(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Normalize()
+		if opts := s.UploadFilterOptions(); opts.IgnoreSystemFiles != wantSystem || opts.UseGitignore != wantGitignore {
+			t.Fatalf("options = %+v, want system=%t gitignore=%t", opts, wantSystem, wantGitignore)
+		}
+	}
+	check(true, false)
+	if err := os.WriteFile(p, []byte("{\"transferConcurrency\":2}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check(true, false)
+
+	s := Default()
+	s.UploadSystemFiles, s.UseGitignore = true, true
+	if err := Save(p, s); err != nil {
+		t.Fatal(err)
+	}
+	check(false, true)
+}
+
 func TestExternalEditorSettingsDefaults(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "settings.json")
 	if err := os.WriteFile(p, []byte(`{"theme":"dark"}`), 0o600); err != nil {

@@ -136,6 +136,8 @@ var settingEntries = []settingEntry{
 	{prefFiles, locales.Messages.FilesEdge, locales.Messages.FilesEdgeNote},
 	{prefFiles, locales.Messages.ShowHiddenFiles, locales.Messages.ShowHiddenFilesNote},
 	{prefFiles, locales.Messages.UploadFileMode, locales.Messages.UploadFileModeNote},
+	{prefFiles, locales.Messages.IgnoreSystemFiles, locales.Messages.IgnoreSystemFilesNote},
+	{prefFiles, locales.Messages.UploadGitignore, locales.Messages.UploadGitignoreNote},
 	{prefFiles, locales.Messages.UnsafeUploadDir, locales.Messages.UnsafeUploadDirNote},
 	{prefFiles, locales.Messages.ExternalEdits, nil},
 	{prefFiles, locales.Messages.FileEditor, locales.Messages.FileEditorNote},

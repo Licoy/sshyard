@@ -476,6 +476,8 @@ func (a *App) unsafeDstView(c *ui.Context, cn *conn, m locales.Messages) {
 		fs.unsafeDst = nil
 		if u.ask.dir != sftpsvc.Upload {
 			fs.skipped = nil
+		} else {
+			fs.uploadSkipped = nil
 		}
 	}
 }
@@ -532,6 +534,8 @@ func (a *App) conflictView(c *ui.Context, cn *conn, m locales.Messages) {
 		fs.conflict = nil // canceled: nothing of the plan is queued
 		if ask.dir != sftpsvc.Upload {
 			fs.skipped = nil // nor is what it left out of interest
+		} else {
+			fs.uploadSkipped = nil
 		}
 	}
 }
@@ -798,6 +802,8 @@ func (a *App) planningView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.
 			cn.fs.planning = nil
 			if run.dir != sftpsvc.Upload {
 				cn.fs.skipped = nil // as when its question is canceled
+			} else {
+				cn.fs.uploadSkipped = nil
 			}
 		}
 	})
@@ -885,6 +891,44 @@ func (a *App) skippedView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.M
 		})
 		if (IconButton{Icon: icons.Close, Label: m.DismissSkipped(), Size: Small}).Clicked(c, "dismissskipped") {
 			cn.fs.skipped = nil
+		}
+	})
+}
+
+// uploadSkippedView is the notice of what the last folder upload left
+// out by the upload filters (system files, .gitignore): how many, and the
+// paths when opened.
+func (a *App) uploadSkippedView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
+	sk := cn.fs.uploadSkipped
+	if len(sk) == 0 {
+		return
+	}
+	col := tok.Accent
+	ui.Row(c.Key("uploadskipped")).FillWidth().Padding(6, 8, 6, 12).Gap(8).AlignItems(ui.Start).
+		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
+		ui.Icon(c, icons.Info.SVG).Size(14, 14).Shrink(0).TextColor(col).Margin(3, 0, 0, 0)
+		ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
+			ui.Text(c, m.UploadSkipped(strconv.Itoa(len(sk)))).FontSize(theme.Footnote)
+			if !cn.fs.uploadSkippedOpen {
+				return
+			}
+			gutterScroll(c, ui.Scroll(c.Key("uploadskippedlist")).MaxHeight(theme.Space(30)).FillWidth()).Children(func() {
+				ui.Column(c).FillWidth().Gap(2).Children(func() {
+					for _, s := range sk {
+						ui.Text(c, shownName(s)).FontSize(theme.Footnote).TextColor(tok.TextMuted).Selectable()
+					}
+				})
+			})
+		})
+		ic, label := icons.Collapse, m.ShowUploadSkipped()
+		if cn.fs.uploadSkippedOpen {
+			ic, label = icons.Expand, m.HideUploadSkipped()
+		}
+		if (IconButton{Icon: ic, Label: label, Size: Small, Active: cn.fs.uploadSkippedOpen}).Clicked(c, "toggleuploadskipped") {
+			cn.fs.uploadSkippedOpen = !cn.fs.uploadSkippedOpen
+		}
+		if (IconButton{Icon: icons.Close, Label: m.DismissSkipped(), Size: Small}).Clicked(c, "dismissuploadskipped") {
+			cn.fs.uploadSkipped, cn.fs.uploadSkippedOpen = nil, false
 		}
 	})
 }

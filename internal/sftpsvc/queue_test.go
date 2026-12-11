@@ -21,6 +21,7 @@ import (
 
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/sshtest"
+	"github.com/Licoy/sshyard/internal/uploadfilter"
 	"github.com/pkg/sftp"
 )
 
@@ -149,7 +150,7 @@ func TestPlanUploadFolderWithTrailingSeparator(t *testing.T) {
 	tree(t, local, "logs")
 	ts := newQueue(r)
 	c, _ := r.get(context.Background())
-	items, err := c.PlanUpload(context.Background(), []string{filepath.Join(local, "logs") + string(filepath.Separator)}, root)
+	items, _, err := c.PlanUpload(context.Background(), []string{filepath.Join(local, "logs") + string(filepath.Separator)}, root, uploadfilter.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +162,65 @@ func TestPlanUploadFolderWithTrailingSeparator(t *testing.T) {
 	want := snapshot(t, filepath.Join(local, "logs"))
 	if got := snapshot(t, filepath.Join(root, "logs")); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("uploaded tree differs: %d vs %d entries", len(got), len(want))
+	}
+}
+
+func TestPlanUploadFiltersFolders(t *testing.T) {
+	r, remote := queueServer(t)
+	c, err := r.get(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := t.TempDir()
+	folder := filepath.Join(local, "project")
+	for name, content := range map[string]string{
+		"project/.gitignore":    "*.tmp\n!.git/\n",
+		"project/.git/config":   "git metadata",
+		"project/.Trashes/item": "system file",
+		"project/sub/THUMBS.DB": "system file",
+		"project/sub/work.tmp":  "ignored",
+		"project/sub/keep.txt":  "keep",
+		".DS_Store":             "selected",
+		"explicit.tmp":          "selected",
+	} {
+		file := filepath.Join(local, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name        string
+		opts        uploadfilter.Options
+		wantSkipped []string
+	}{
+		{name: "both off"},
+		{name: "system", opts: uploadfilter.Options{IgnoreSystemFiles: true}, wantSkipped: []string{"project/.Trashes", "project/sub/THUMBS.DB"}},
+		{name: "gitignore", opts: uploadfilter.Options{UseGitignore: true}, wantSkipped: []string{"project/.git", "project/sub/work.tmp"}},
+		{name: "both on", opts: uploadfilter.Options{IgnoreSystemFiles: true, UseGitignore: true}, wantSkipped: []string{"project/.Trashes", "project/.git", "project/sub/THUMBS.DB", "project/sub/work.tmp"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srcs := []string{folder, filepath.Join(local, ".DS_Store"), filepath.Join(local, "explicit.tmp")}
+			items, skipped, err := c.PlanUpload(t.Context(), srcs, remote, tc.opts)
+			if err != nil || !slices.Equal(skipped, tc.wantSkipped) {
+				t.Fatalf("skipped = %q, err = %v; want %q", skipped, err, tc.wantSkipped)
+			}
+			want := []string{"project", "project/.Trashes", "project/.Trashes/item", "project/.git", "project/.git/config", "project/.gitignore", "project/sub", "project/sub/THUMBS.DB", "project/sub/keep.txt", "project/sub/work.tmp", ".DS_Store", "explicit.tmp"}
+			want = slices.DeleteFunc(want, func(name string) bool {
+				return slices.ContainsFunc(tc.wantSkipped, func(skip string) bool {
+					return name == skip || strings.HasPrefix(name, skip+"/")
+				})
+			})
+			var got []string
+			for _, item := range items {
+				got = append(got, item.Rel)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("items = %q; want %q", got, want)
+			}
+		})
 	}
 }
 
@@ -187,7 +247,7 @@ func TestQueueUploadsAndDownloadsTrees(t *testing.T) {
 			}
 			ts.onWrite = func(*Transfer, int64) { time.Sleep(time.Millisecond) }
 			c, _ := r.get(context.Background())
-			items, err := c.PlanUpload(context.Background(), []string{filepath.Join(local, "logs")}, root)
+			items, _, err := c.PlanUpload(context.Background(), []string{filepath.Join(local, "logs")}, root, uploadfilter.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -223,7 +283,10 @@ func TestQueueUploadsAndDownloadsTrees(t *testing.T) {
 				t.Fatalf("downloaded tree differs: %d vs %d entries", len(got), len(want))
 			}
 			// planned again, everything is there already
-			items, _ = c.PlanUpload(context.Background(), []string{filepath.Join(local, "logs")}, root)
+			items, _, err = c.PlanUpload(context.Background(), []string{filepath.Join(local, "logs")}, root, uploadfilter.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
 			for _, it := range items {
 				if !it.IsDir && !it.Exists {
 					t.Fatalf("%s not seen as existing", it.Rel)
@@ -280,7 +343,7 @@ func TestQueueUploadMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := c.PlanUpload(t.Context(), []string{folder}, root)
+	items, _, err := c.PlanUpload(t.Context(), []string{folder}, root, uploadfilter.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

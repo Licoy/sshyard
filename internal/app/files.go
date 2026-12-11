@@ -397,6 +397,10 @@ type filesState struct {
 	// skippedCopy says skipped is from a copy from another server (or
 	// folder of this one) rather than a download.
 	skippedCopy bool
+	// uploadSkipped holds the relative paths filtered out by the last upload plan.
+	uploadSkipped []string
+	// uploadSkippedOpen says the upload's notice lists what it left out.
+	uploadSkippedOpen bool
 	// planning is the transfer being planned, until it is ready, fails or
 	// is canceled (a newer one cancels it too).
 	planning *planRun
@@ -849,15 +853,17 @@ func (a *App) plan(cn, from *conn, d sftpsvc.Direction, paths []string, dir stri
 	ctx, cancel := context.WithCancel(context.Background())
 	run := &planRun{dir: d, cancel: cancel}
 	cn.fs.planning = run
+	uploadOpts := a.settings.UploadFilterOptions()
 	go func() {
 		defer cancel()
 		var items []sftpsvc.Item
 		var skips []sftpsvc.Skip
+		var uploadSkips []string
 		var unsafeDirs []string
 		var err error
 		switch d {
 		case sftpsvc.Upload:
-			items, err = c.PlanUpload(ctx, paths, dir)
+			items, uploadSkips, err = c.PlanUpload(ctx, paths, dir, uploadOpts)
 		case sftpsvc.Relay:
 			items, skips, err = src.PlanRelay(ctx, paths, c, dir)
 		default:
@@ -871,7 +877,12 @@ func (a *App) plan(cn, from *conn, d sftpsvc.Direction, paths []string, dir stri
 				return // canceled, or a newer plan took its place
 			}
 			cn.fs.planning = nil
-			if d != sftpsvc.Upload {
+			if d == sftpsvc.Upload {
+				cn.fs.uploadSkipped, cn.fs.uploadSkippedOpen = nil, false
+				if err == nil {
+					cn.fs.uploadSkipped = uploadSkips
+				}
+			} else {
 				// this plan's skips, none when it failed: not the last one's
 				cn.fs.skipped, cn.fs.skippedCopy = skips, d == sftpsvc.Relay
 			}
@@ -891,6 +902,8 @@ func (a *App) plan(cn, from *conn, d sftpsvc.Direction, paths []string, dir stri
 				case len(unsafeDirs) > 0 && policy == settings.UnsafeUploadDeny:
 					if d != sftpsvc.Upload {
 						cn.fs.skipped = nil
+					} else {
+						cn.fs.uploadSkipped = nil
 					}
 					a.filesErr(cn, true, sftpsvc.ErrUnsafeDestination)
 					return
@@ -1498,6 +1511,7 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 		a.planningView(c, cn, tok, m)
 		a.workingView(c, cn, tok, m)
 		a.skippedView(c, cn, tok, m)
+		a.uploadSkippedView(c, cn, tok, m)
 		// Each side keeps clear of the line the sides are resized by.
 		gap := func(first bool) (top, right, bottom, left float32) {
 			switch {

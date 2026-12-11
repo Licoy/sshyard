@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Licoy/sshyard/internal/uploadfilter"
 	"github.com/pkg/sftp"
 )
 
@@ -36,11 +37,14 @@ type Item struct {
 // folders recursively, folders before what is in them. A folder may end
 // in a separator (Finder drops folders as "file:///…/name/"): it is
 // still the folder itself that goes into remoteDir.
-func (c *Client) PlanUpload(ctx context.Context, srcs []string, remoteDir string) ([]Item, error) {
+// Skipped paths use the same relative names as Item.Rel.
+func (c *Client) PlanUpload(ctx context.Context, srcs []string, remoteDir string, opts uploadfilter.Options) ([]Item, []string, error) {
 	var out []Item
+	var skipped []string
 	for _, src := range srcs {
 		src = filepath.Clean(src)
-		base := filepath.Dir(src)
+		rootRel, _ := filepath.Rel(filepath.Dir(src), src)
+		filter := uploadfilter.New(src, opts)
 		err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -48,8 +52,25 @@ func (c *Client) PlanUpload(ctx context.Context, srcs []string, remoteDir string
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			rel, _ := filepath.Rel(base, p)
-			rel = filepath.ToSlash(rel)
+			sub, err := filepath.Rel(src, p)
+			if err != nil {
+				return err
+			}
+			sub = filepath.ToSlash(sub)
+			rel := path.Join(filepath.ToSlash(rootRel), sub)
+			if sub != "." {
+				skip, err := filter.Skip(sub, d.IsDir())
+				if err != nil {
+					return err
+				}
+				if skip {
+					skipped = append(skipped, rel)
+					if d.IsDir() {
+						return fs.SkipDir
+					}
+					return nil
+				}
+			}
 			it := Item{Src: p, Dst: path.Join(remoteDir, rel), Rel: rel, IsDir: d.IsDir()}
 			if d.Type()&fs.ModeSymlink != 0 {
 				fi, err := os.Stat(p)
@@ -76,10 +97,10 @@ func (c *Client) PlanUpload(ctx context.Context, srcs []string, remoteDir string
 			return nil
 		})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 // Limits on what a download plan walks, so that a server answering with

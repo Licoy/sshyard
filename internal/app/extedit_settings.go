@@ -100,6 +100,18 @@ func (a *App) prefFilesMore(c *ui.Context, g *settingsGroup, m locales.Messages,
 		}
 		a.upModeFocus = focused
 	})
+	g.row(m.IgnoreSystemFiles(), m.IgnoreSystemFilesNote(), func() {
+		on := !s.UploadSystemFiles
+		if formSwitch(c.Key("ignoresystem"), &on).Label(m.IgnoreSystemFiles()).Changed() {
+			s.UploadSystemFiles, *changed = !on, true
+		}
+	})
+	g.row(m.UploadGitignore(), m.UploadGitignoreNote(), func() {
+		on := s.UseGitignore
+		if formSwitch(c.Key("uploadgitignore"), &on).Label(m.UploadGitignore()).Changed() {
+			s.UseGitignore, *changed = on, true
+		}
+	})
 	g.row(m.UnsafeUploadDir(), m.UnsafeUploadDirNote(), func() {
 		policies := []string{settings.UnsafeUploadAsk, settings.UnsafeUploadAllow, settings.UnsafeUploadDeny}
 		at := max(slices.Index(policies, s.EffectiveUnsafeUploadDir()), 0)

@@ -5887,6 +5887,36 @@ func (msgs Messages) CopySkipped(count string) string {
 	return Catalog.Format(msgs.locale, "copySkipped", map[string]any{"count": count})
 }
 
+// UploadSkipped says "Ignored during the upload: {count} files or folders"
+// in the language the app shows.
+func UploadSkipped(count string) string { return In(i18n.Locale()).UploadSkipped(count) }
+
+// UploadSkipped says "Ignored during the upload: {count} files or folders"
+// in the language of msgs.
+func (msgs Messages) UploadSkipped(count string) string {
+	return Catalog.Format(msgs.locale, "uploadSkipped", map[string]any{"count": count})
+}
+
+// ShowUploadSkipped says "Show ignored items"
+// in the language the app shows.
+func ShowUploadSkipped() string { return In(i18n.Locale()).ShowUploadSkipped() }
+
+// ShowUploadSkipped says "Show ignored items"
+// in the language of msgs.
+func (msgs Messages) ShowUploadSkipped() string {
+	return Catalog.Format(msgs.locale, "showUploadSkipped", nil)
+}
+
+// HideUploadSkipped says "Hide ignored items"
+// in the language the app shows.
+func HideUploadSkipped() string { return In(i18n.Locale()).HideUploadSkipped() }
+
+// HideUploadSkipped says "Hide ignored items"
+// in the language of msgs.
+func (msgs Messages) HideUploadSkipped() string {
+	return Catalog.Format(msgs.locale, "hideUploadSkipped", nil)
+}
+
 // TransferFromHost says "From {host}: {path}"
 // in the language the app shows.
 func TransferFromHost(host string, path string) string {
@@ -23333,6 +23363,46 @@ func UploadFileModeInvalid() string { return In(i18n.Locale()).UploadFileModeInv
 // in the language of msgs.
 func (msgs Messages) UploadFileModeInvalid() string {
 	return Catalog.Format(msgs.locale, "uploadFileModeInvalid", nil)
+}
+
+// IgnoreSystemFiles says "Ignore system files"
+// in the language the app shows.
+func IgnoreSystemFiles() string { return In(i18n.Locale()).IgnoreSystemFiles() }
+
+// IgnoreSystemFiles says "Ignore system files"
+// in the language of msgs.
+func (msgs Messages) IgnoreSystemFiles() string {
+	return Catalog.Format(msgs.locale, "ignoreSystemFiles", nil)
+}
+
+// IgnoreSystemFilesNote says "Leave out files such as .DS_Store, ._*, Thumbs.db and desktop.ini when uploading folders."
+// in the language the app shows.
+func IgnoreSystemFilesNote() string { return In(i18n.Locale()).IgnoreSystemFilesNote() }
+
+// IgnoreSystemFilesNote says "Leave out files such as .DS_Store, ._*, Thumbs.db and desktop.ini when uploading folders."
+// in the language of msgs.
+func (msgs Messages) IgnoreSystemFilesNote() string {
+	return Catalog.Format(msgs.locale, "ignoreSystemFilesNote", nil)
+}
+
+// UploadGitignore says "Follow .gitignore when uploading folders"
+// in the language the app shows.
+func UploadGitignore() string { return In(i18n.Locale()).UploadGitignore() }
+
+// UploadGitignore says "Follow .gitignore when uploading folders"
+// in the language of msgs.
+func (msgs Messages) UploadGitignore() string {
+	return Catalog.Format(msgs.locale, "uploadGitignore", nil)
+}
+
+// UploadGitignoreNote says "Skip files matched by the .gitignore rules inside the folder, and skip .git folders."
+// in the language the app shows.
+func UploadGitignoreNote() string { return In(i18n.Locale()).UploadGitignoreNote() }
+
+// UploadGitignoreNote says "Skip files matched by the .gitignore rules inside the folder, and skip .git folders."
+// in the language of msgs.
+func (msgs Messages) UploadGitignoreNote() string {
+	return Catalog.Format(msgs.locale, "uploadGitignoreNote", nil)
 }
 
 // UnsafeUploadDir says "World-writable upload folders"

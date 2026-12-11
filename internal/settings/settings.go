@@ -17,6 +17,7 @@ import (
 	"github.com/Licoy/sshyard/internal/keymap"
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
+	"github.com/Licoy/sshyard/internal/uploadfilter"
 )
 
 // Settings are the user's preferences.
@@ -184,6 +185,10 @@ type Settings struct {
 	HideHiddenFiles bool `json:"hideHiddenFiles,omitempty"`
 	// UploadFileMode sets octal permissions for ordinary uploads when nonempty.
 	UploadFileMode string `json:"uploadFileMode,omitempty"`
+	// UploadSystemFiles includes system files when uploading folders.
+	UploadSystemFiles bool `json:"uploadSystemFiles,omitempty"`
+	// UseGitignore applies local .gitignore rules when uploading folders.
+	UseGitignore bool `json:"useGitignore,omitempty"`
 	// UnsafeUploadDir controls uploads and server-to-server copies into
 	// world-writable non-sticky remote folders (such as 0777): ask (the
 	// default), allow or deny.
@@ -1141,6 +1146,11 @@ const (
 	CursorBar       = "bar"
 	CursorUnderline = "underline"
 )
+
+// UploadFilterOptions applies to file-pane and terminal folder uploads.
+func (s Settings) UploadFilterOptions() uploadfilter.Options {
+	return uploadfilter.Options{IgnoreSystemFiles: !s.UploadSystemFiles, UseGitignore: s.UseGitignore}
+}
 
 // Default returns the defaults.
 func Default() Settings {
