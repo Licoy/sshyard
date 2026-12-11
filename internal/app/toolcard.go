@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/Licoy/sshyard/internal/ai/agent"
 	"github.com/Licoy/sshyard/internal/ai/policy"
@@ -11,11 +12,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// toolCard keeps the operation, approval and execution status visible while
-// command, output and other details stay folded until explicitly opened.
+// toolCard keeps execution details folded, with the command in the detail
+// header and a failed operation's reason beside its remote/local destination.
 func (a *App) toolCard(c *ui.Context, cn *conn, it *aiItem, tok theme.Tokens, m locales.Messages) {
 	card := it.tool
-	ui.Column(c).FillWidth().Radius(theme.RadiusControl).Background(tok.Fill).Border(1, tok.Line).Clip().Children(func() {
+	ui.Column(c).FillWidth().Radius(theme.RadiusControl).Background(tok.Fill).Border(0.5, tok.Line).Clip().Children(func() {
 		ui.Row(c.Key("toolhead")).Padding(theme.Space(1)).Gap(theme.Space(2)).AlignItems(ui.Center).FillWidth().Children(func() {
 			ic, label := icons.Collapse, m.AiToolExpand()
 			if it.open {
@@ -38,6 +39,20 @@ func (a *App) toolCard(c *ui.Context, cn *conn, it *aiItem, tok theme.Tokens, m 
 			a.toolDetails(c.Key("details"), cn, card, tok, m)
 		}
 	})
+}
+
+func toolFailureText(m locales.Messages, card agent.ToolCard) string {
+	if card.Phase != "done" || card.Exit == 0 || card.Status == "cancel" || card.Status == "timeout" {
+		return ""
+	}
+	switch card.Verdict {
+	case "reject", "cancel", "timeout":
+		return ""
+	}
+	if card.Output != "" {
+		return toolOutput(m, card.Output)
+	}
+	return m.AiToolFailureNoDetail()
 }
 
 func toolName(m locales.Messages, card agent.ToolCard) string {
@@ -92,20 +107,20 @@ func toolStatus(m locales.Messages, card agent.ToolCard, tok theme.Tokens) (stri
 }
 
 func (a *App) toolDetails(c *ui.Context, cn *conn, card agent.ToolCard, tok theme.Tokens, m locales.Messages) {
+	what := card.Command
+	if what == "" {
+		what = card.Path
+	}
+	if what == "" {
+		what = m.AiRiskUnknown()
+	}
 	ui.Row(c).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).FillWidth().AlignItems(ui.Center).Children(func() {
-		ui.Text(c, riskText(m, card.Risk)).FontSize(theme.Caption).TextColor(riskTint(tok, card.Risk))
+		ui.Text(c, what).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).MinWidth(0).Tooltip(what)
 		ui.Spacer(c)
 		if card.Command != "" {
 			a.codeActions(c, cn, card.Command, true, false, m)
 		}
 	})
-	what := card.Command
-	if what == "" {
-		what = card.Path
-	}
-	if what != "" {
-		toolDetailText(c, what, tok.Text, theme.Footnote)
-	}
 	if card.Dir != "" {
 		toolDetailText(c, card.Dir, tok.TextMuted, theme.Caption)
 	}
@@ -118,7 +133,7 @@ func (a *App) toolDetails(c *ui.Context, cn *conn, card agent.ToolCard, tok them
 	if card.Diff != "" {
 		toolDetailText(c.Key("diff"), card.Diff, tok.Text, theme.Caption)
 	}
-	if card.Output != "" && card.Phase == "done" {
+	if card.Output != "" && card.Phase == "done" && toolFailureText(m, card) == "" {
 		gutterScroll(c, ui.Scroll(c.Key("out")).MaxHeight(220).FillWidth()).Children(func() {
 			toolDetailText(c, toolOutput(m, card.Output), tok.Text, theme.Caption)
 		})
@@ -127,8 +142,12 @@ func (a *App) toolDetails(c *ui.Context, cn *conn, card agent.ToolCard, tok them
 	if card.Where == string(policy.Local) {
 		where = m.AiWhereLocal()
 	}
+	reason := strings.Join(strings.Fields(toolFailureText(m, card)), " ")
 	ui.Row(c.Key("toolfoot")).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).FillWidth().Children(func() {
-		ui.Text(c, where).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
+		ui.Text(c, where).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).Tooltip(where)
+		if reason != "" {
+			ui.Text(c, reason).FontSize(theme.Caption).TextColor(tok.Danger).SingleLine().Shrink(1).MinWidth(0).Tooltip(reason)
+		}
 		if card.Phase == "done" && card.Run {
 			ui.Spacer(c)
 			// What is typed into a terminal has no exit code to show.

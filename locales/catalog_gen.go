@@ -6623,11 +6623,11 @@ func (msgs Messages) AiAutoFull() string {
 	return Catalog.Format(msgs.locale, "aiAutoFull", nil)
 }
 
-// AiWhereRemote says "Remote · {host}"
+// AiWhereRemote says "Remote: {host}"
 // in the language the app shows.
 func AiWhereRemote(host string) string { return In(i18n.Locale()).AiWhereRemote(host) }
 
-// AiWhereRemote says "Remote · {host}"
+// AiWhereRemote says "Remote: {host}"
 // in the language of msgs.
 func (msgs Messages) AiWhereRemote(host string) string {
 	return Catalog.Format(msgs.locale, "aiWhereRemote", map[string]any{"host": host})
@@ -16427,11 +16427,11 @@ func (msgs Messages) AiToolSucceeded() string {
 	return Catalog.Format(msgs.locale, "aiToolSucceeded", nil)
 }
 
-// AiToolApproved says "Approved · {source}"
+// AiToolApproved says "Approved: {source}"
 // in the language the app shows.
 func AiToolApproved(source string) string { return In(i18n.Locale()).AiToolApproved(source) }
 
-// AiToolApproved says "Approved · {source}"
+// AiToolApproved says "Approved: {source}"
 // in the language of msgs.
 func (msgs Messages) AiToolApproved(source string) string {
 	return Catalog.Format(msgs.locale, "aiToolApproved", map[string]any{"source": source})
@@ -16445,6 +16445,16 @@ func AiToolFailed() string { return In(i18n.Locale()).AiToolFailed() }
 // in the language of msgs.
 func (msgs Messages) AiToolFailed() string {
 	return Catalog.Format(msgs.locale, "aiToolFailed", nil)
+}
+
+// AiToolFailureNoDetail says "No failure details were returned."
+// in the language the app shows.
+func AiToolFailureNoDetail() string { return In(i18n.Locale()).AiToolFailureNoDetail() }
+
+// AiToolFailureNoDetail says "No failure details were returned."
+// in the language of msgs.
+func (msgs Messages) AiToolFailureNoDetail() string {
+	return Catalog.Format(msgs.locale, "aiToolFailureNoDetail", nil)
 }
 
 // AiReviewDeclined says "The review model declined to judge this action"
