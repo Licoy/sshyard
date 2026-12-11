@@ -45,6 +45,11 @@ type hostForm struct {
 	metricsIdx int
 	// exitCloseIdx is the host's exit choice, in hostExitCloseModes.
 	exitCloseIdx int
+	// antiIdleIdx is the host's anti-idle choice, in hostAntiIdleModes;
+	// antiIdleSecs and antiIdleSend its interval and input as typed, ""
+	// the setting's.
+	antiIdleIdx                int
+	antiIdleSecs, antiIdleSend string
 	// proxy is the ID chosen in the proxy select ("" none); jumps the
 	// jump chain's host IDs, first hop first; jumpPick the add select
 	proxy    string
@@ -178,6 +183,7 @@ func (a *App) openEditor(h *assets.Host) {
 		}
 		f.metricsIdx = metricsIndex(h.Metrics)
 		f.exitCloseIdx = exitCloseIndex(h.ExitClose)
+		f.loadAntiIdle(*h)
 		f.jumps = slices.Clone(h.JumpChain)
 		f.proxy = h.ProxyID
 		if h.ConnectTimeout > 0 {
@@ -419,6 +425,10 @@ func (a *App) SaveForm(m locales.Messages) bool {
 		}
 		h.ConnectTimeout = n
 	}
+	if msg := f.applyAntiIdle(m, &h); msg != "" {
+		f.err = msg
+		return false
+	}
 	h.OSC52 = osc52CodeFrom(m, f)
 	mode := ""
 	if f.aiIdx >= 0 && f.aiIdx < 4 {
@@ -466,6 +476,7 @@ func (a *App) SaveForm(m locales.Messages) bool {
 		if c.host.ID == h.ID {
 			a.invalidateAI(c)
 			a.refreshMode(c)
+			a.applyIdleSend(c)
 		}
 	}
 	if f.promote != "" {
@@ -627,10 +638,14 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 								})
 							})
 							exitCloseField(c, m, f)
+							a.antiIdleField(c, m, tok, f)
 						} else if proto == assets.ProtoRDP {
 							a.rdpFields(c, m, tok, f)
 						} else if !isADB {
 							a.streamTermFields(c, m, tok, f)
+							if proto == assets.ProtoTelnet {
+								a.antiIdleField(c, m, tok, f)
+							}
 						}
 						if proto != assets.ProtoRDP {
 							encodingField(c, m, tok, f)

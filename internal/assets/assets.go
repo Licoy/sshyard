@@ -41,6 +41,19 @@ const (
 	MetricsOff MetricsMode = "off"
 )
 
+// AntiIdleMode is a host's anti-idle input: follow the setting
+// (settings.AntiIdle), on, or off.
+type AntiIdleMode string
+
+const (
+	// AntiIdleFollow uses the setting.
+	AntiIdleFollow AntiIdleMode = ""
+	// AntiIdleOn sends it whatever the setting.
+	AntiIdleOn AntiIdleMode = "on"
+	// AntiIdleOff never sends it.
+	AntiIdleOff AntiIdleMode = "off"
+)
+
 // ExitCloseMode is what happens to an SSH host's terminal panes whose
 // shell exited, in place of the setting (settings.ExitClose).
 type ExitCloseMode string
@@ -159,6 +172,13 @@ type Host struct {
 	// ExitClose is what happens to the SSH host's terminal panes whose
 	// shell exited: follow the setting, or the host's own choice.
 	ExitClose ExitCloseMode `json:"exitClose,omitempty"`
+	// AntiIdle is whether an SSH or Telnet host's terminals type input
+	// by themselves while the user types none: follow the setting, on or
+	// off. AntiIdleSeconds and AntiIdleSend override the setting's
+	// interval and input (settings.ParseIdleSend); 0 and "" follow it.
+	AntiIdle        AntiIdleMode `json:"antiIdle,omitempty"`
+	AntiIdleSeconds int          `json:"antiIdleSeconds,omitempty"`
+	AntiIdleSend    string       `json:"antiIdleSend,omitempty"`
 	// AIPolicy is the host's AI permission override. An empty mode
 	// inherits the global default.
 	AIPolicy AIPolicy `json:"aiPolicy,omitempty"`
@@ -317,6 +337,20 @@ func (h *Host) Normalize() {
 	case ExitCloseFollow, ExitCloseNever, ExitCloseSuccess, ExitCloseAlways:
 	default:
 		h.ExitClose = ExitCloseFollow
+	}
+	switch h.AntiIdle {
+	case AntiIdleFollow, AntiIdleOn, AntiIdleOff:
+	default:
+		h.AntiIdle = AntiIdleFollow
+	}
+	if h.AntiIdleSeconds != 0 && !settings.IdleSecondsOK(h.AntiIdleSeconds) {
+		h.AntiIdleSeconds = 0
+	}
+	if _, err := settings.ParseIdleSend(h.AntiIdleSend); err != nil {
+		h.AntiIdleSend = ""
+	}
+	if !h.SSH() && h.Protocol != ProtoTelnet {
+		h.AntiIdle, h.AntiIdleSeconds, h.AntiIdleSend = AntiIdleFollow, 0, ""
 	}
 	h.AIPolicy.normalize()
 }

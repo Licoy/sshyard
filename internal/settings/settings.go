@@ -52,6 +52,16 @@ type Settings struct {
 	TerminalFontSize    int  `json:"terminalFontSize"`
 	KeepAliveSeconds    int  `json:"keepAliveSeconds"`
 	AutoReconnect       bool `json:"autoReconnect"`
+	// AntiIdle types AntiIdleSend into SSH and Telnet terminals after
+	// AntiIdleSeconds without input, so servers that end idle sessions
+	// keep them; a host may override it (assets.Host.AntiIdle).
+	// AntiIdleSend is written with escapes (ParseIdleSend), "" an Enter.
+	// AntiIdleAnytime sends it whatever runs, except a full-screen
+	// program, instead of only at an empty prompt.
+	AntiIdle        bool   `json:"antiIdle,omitempty"`
+	AntiIdleSeconds int    `json:"antiIdleSeconds"`
+	AntiIdleSend    string `json:"antiIdleSend,omitempty"`
+	AntiIdleAnytime bool   `json:"antiIdleAnytime,omitempty"`
 	// ExitClose is what happens to an SSH or local terminal pane whose
 	// shell exited (never a lost connection): ExitCloseNever (the
 	// default, "") keeps it, ExitCloseSuccess closes it when the shell
@@ -1134,7 +1144,7 @@ const (
 
 // Default returns the defaults.
 func Default() Settings {
-	return Settings{Background: DefaultBackground(), Theme: theme.Auto, CloseBehavior: CloseToTray, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayMaterial: MaterialTranslucent, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, CommandDoneNotify: true, CommandDoneMinSeconds: CommandDoneMinDefault, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, ChromeMaterial: MaterialTranslucent, ContentMaterial: MaterialOpaque, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, TerminalTransfer: TerminalTransfer{DropProtocol: TermDropAsk, RzArgs: DefaultRzArgs}, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
+	return Settings{Background: DefaultBackground(), Theme: theme.Auto, CloseBehavior: CloseToTray, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayMaterial: MaterialTranslucent, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, CommandDoneNotify: true, CommandDoneMinSeconds: CommandDoneMinDefault, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AntiIdleSeconds: AntiIdleDefault, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, ChromeMaterial: MaterialTranslucent, ContentMaterial: MaterialOpaque, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, TerminalTransfer: TerminalTransfer{DropProtocol: TermDropAsk, RzArgs: DefaultRzArgs}, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
 		FileEditor: FileEditorBuiltin, ExternalUpload: ExternalUploadAuto, ExternalNotify: true, UnsafeUploadDir: UnsafeUploadAsk,
 		AIDefaultAgent: "builtin", AIDefaultMode: "ask", AIReviewStrictness: AIReviewStandard, AIContextLines: 200, AIAuditRetentionDays: 90, AIRequestTimeout: DefaultAIRequestTimeout, AIRedact: true, MCPPort: MCPPortDefault, LocalKeys: true, Highlight: Highlight{On: true}, RenewalNotify: true}
 }
@@ -1209,6 +1219,12 @@ func (s *Settings) Normalize() {
 	}
 	if s.KeepAliveSeconds < 0 || s.KeepAliveSeconds > 600 {
 		s.KeepAliveSeconds = d.KeepAliveSeconds
+	}
+	if !IdleSecondsOK(s.AntiIdleSeconds) {
+		s.AntiIdleSeconds = d.AntiIdleSeconds
+	}
+	if _, err := ParseIdleSend(s.AntiIdleSend); err != nil {
+		s.AntiIdleSend = ""
 	}
 	if s.RDPClient != RDPClientSystem {
 		s.RDPClient = ""

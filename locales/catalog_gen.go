@@ -1385,6 +1385,240 @@ func (msgs Messages) KeepAlive() string {
 	return Catalog.Format(msgs.locale, "keepAlive", nil)
 }
 
+// KeepAliveNote says "SSH keepalives keep the connection itself open. They do not stop a server from closing a session nobody types in: use…"
+// in the language the app shows.
+func KeepAliveNote() string { return In(i18n.Locale()).KeepAliveNote() }
+
+// KeepAliveNote says "SSH keepalives keep the connection itself open. They do not stop a server from closing a session nobody types in: use…"
+// in the language of msgs.
+func (msgs Messages) KeepAliveNote() string {
+	return Catalog.Format(msgs.locale, "keepAliveNote", nil)
+}
+
+// AntiIdle says "Anti-idle"
+// in the language the app shows.
+func AntiIdle() string { return In(i18n.Locale()).AntiIdle() }
+
+// AntiIdle says "Anti-idle"
+// in the language of msgs.
+func (msgs Messages) AntiIdle() string {
+	return Catalog.Format(msgs.locale, "antiIdle", nil)
+}
+
+// AntiIdleNote says "After a time without typing, types into SSH and Telnet terminals so servers that close idle sessions (a shell's TMOUT…"
+// in the language the app shows.
+func AntiIdleNote() string { return In(i18n.Locale()).AntiIdleNote() }
+
+// AntiIdleNote says "After a time without typing, types into SSH and Telnet terminals so servers that close idle sessions (a shell's TMOUT…"
+// in the language of msgs.
+func (msgs Messages) AntiIdleNote() string {
+	return Catalog.Format(msgs.locale, "antiIdleNote", nil)
+}
+
+// AntiIdleSeconds says "Send after idle (seconds)"
+// in the language the app shows.
+func AntiIdleSeconds() string { return In(i18n.Locale()).AntiIdleSeconds() }
+
+// AntiIdleSeconds says "Send after idle (seconds)"
+// in the language of msgs.
+func (msgs Messages) AntiIdleSeconds() string {
+	return Catalog.Format(msgs.locale, "antiIdleSeconds", nil)
+}
+
+// AntiIdleSend says "Input to send"
+// in the language the app shows.
+func AntiIdleSend() string { return In(i18n.Locale()).AntiIdleSend() }
+
+// AntiIdleSend says "Input to send"
+// in the language of msgs.
+func (msgs Messages) AntiIdleSend() string {
+	return Catalog.Format(msgs.locale, "antiIdleSend", nil)
+}
+
+// AntiIdleSendEnter says "Enter"
+// in the language the app shows.
+func AntiIdleSendEnter() string { return In(i18n.Locale()).AntiIdleSendEnter() }
+
+// AntiIdleSendEnter says "Enter"
+// in the language of msgs.
+func (msgs Messages) AntiIdleSendEnter() string {
+	return Catalog.Format(msgs.locale, "antiIdleSendEnter", nil)
+}
+
+// AntiIdleSendSpaceEnter says "Space + Enter"
+// in the language the app shows.
+func AntiIdleSendSpaceEnter() string { return In(i18n.Locale()).AntiIdleSendSpaceEnter() }
+
+// AntiIdleSendSpaceEnter says "Space + Enter"
+// in the language of msgs.
+func (msgs Messages) AntiIdleSendSpaceEnter() string {
+	return Catalog.Format(msgs.locale, "antiIdleSendSpaceEnter", nil)
+}
+
+// AntiIdleSendNul says "NUL byte"
+// in the language the app shows.
+func AntiIdleSendNul() string { return In(i18n.Locale()).AntiIdleSendNul() }
+
+// AntiIdleSendNul says "NUL byte"
+// in the language of msgs.
+func (msgs Messages) AntiIdleSendNul() string {
+	return Catalog.Format(msgs.locale, "antiIdleSendNul", nil)
+}
+
+// AntiIdleSendCustom says "Custom"
+// in the language the app shows.
+func AntiIdleSendCustom() string { return In(i18n.Locale()).AntiIdleSendCustom() }
+
+// AntiIdleSendCustom says "Custom"
+// in the language of msgs.
+func (msgs Messages) AntiIdleSendCustom() string {
+	return Catalog.Format(msgs.locale, "antiIdleSendCustom", nil)
+}
+
+// AntiIdleSendHint says "Escapes: \\r Enter, \\n, \\t, \\e Esc, \\0 NUL, \\xHH, \\\\. A shell's TMOUT resets only on a whole line, so keep an Enter in…"
+// in the language the app shows.
+func AntiIdleSendHint() string { return In(i18n.Locale()).AntiIdleSendHint() }
+
+// AntiIdleSendHint says "Escapes: \\r Enter, \\n, \\t, \\e Esc, \\0 NUL, \\xHH, \\\\. A shell's TMOUT resets only on a whole line, so keep an Enter in…"
+// in the language of msgs.
+func (msgs Messages) AntiIdleSendHint() string {
+	return Catalog.Format(msgs.locale, "antiIdleSendHint", nil)
+}
+
+// AntiIdleSendInvalid says "The input to send must be 1 to 32 bytes, using only the escapes \\r \\n \\t \\e \\0 \\xHH \\\\."
+// in the language the app shows.
+func AntiIdleSendInvalid() string { return In(i18n.Locale()).AntiIdleSendInvalid() }
+
+// AntiIdleSendInvalid says "The input to send must be 1 to 32 bytes, using only the escapes \\r \\n \\t \\e \\0 \\xHH \\\\."
+// in the language of msgs.
+func (msgs Messages) AntiIdleSendInvalid() string {
+	return Catalog.Format(msgs.locale, "antiIdleSendInvalid", nil)
+}
+
+// AntiIdleWhen says "When to send"
+// in the language the app shows.
+func AntiIdleWhen() string { return In(i18n.Locale()).AntiIdleWhen() }
+
+// AntiIdleWhen says "When to send"
+// in the language of msgs.
+func (msgs Messages) AntiIdleWhen() string {
+	return Catalog.Format(msgs.locale, "antiIdleWhen", nil)
+}
+
+// AntiIdlePromptOnly says "At an empty prompt"
+// in the language the app shows.
+func AntiIdlePromptOnly() string { return In(i18n.Locale()).AntiIdlePromptOnly() }
+
+// AntiIdlePromptOnly says "At an empty prompt"
+// in the language of msgs.
+func (msgs Messages) AntiIdlePromptOnly() string {
+	return Catalog.Format(msgs.locale, "antiIdlePromptOnly", nil)
+}
+
+// AntiIdleAnytime says "Whenever idle"
+// in the language the app shows.
+func AntiIdleAnytime() string { return In(i18n.Locale()).AntiIdleAnytime() }
+
+// AntiIdleAnytime says "Whenever idle"
+// in the language of msgs.
+func (msgs Messages) AntiIdleAnytime() string {
+	return Catalog.Format(msgs.locale, "antiIdleAnytime", nil)
+}
+
+// AntiIdleWhenNote says "At an empty prompt sends nothing while a command runs or something is typed on the line. Whenever idle also sends whi…"
+// in the language the app shows.
+func AntiIdleWhenNote() string { return In(i18n.Locale()).AntiIdleWhenNote() }
+
+// AntiIdleWhenNote says "At an empty prompt sends nothing while a command runs or something is typed on the line. Whenever idle also sends whi…"
+// in the language of msgs.
+func (msgs Messages) AntiIdleWhenNote() string {
+	return Catalog.Format(msgs.locale, "antiIdleWhenNote", nil)
+}
+
+// AntiIdleSecondsInvalid says "The anti-idle interval must be between {min} and {max} seconds."
+// in the language the app shows.
+func AntiIdleSecondsInvalid(min string, max string) string {
+	return In(i18n.Locale()).AntiIdleSecondsInvalid(min, max)
+}
+
+// AntiIdleSecondsInvalid says "The anti-idle interval must be between {min} and {max} seconds."
+// in the language of msgs.
+func (msgs Messages) AntiIdleSecondsInvalid(min string, max string) string {
+	return Catalog.Format(msgs.locale, "antiIdleSecondsInvalid", map[string]any{"min": min, "max": max})
+}
+
+// AntiIdleFollow says "Follow global"
+// in the language the app shows.
+func AntiIdleFollow() string { return In(i18n.Locale()).AntiIdleFollow() }
+
+// AntiIdleFollow says "Follow global"
+// in the language of msgs.
+func (msgs Messages) AntiIdleFollow() string {
+	return Catalog.Format(msgs.locale, "antiIdleFollow", nil)
+}
+
+// AntiIdleHostOn says "On"
+// in the language the app shows.
+func AntiIdleHostOn() string { return In(i18n.Locale()).AntiIdleHostOn() }
+
+// AntiIdleHostOn says "On"
+// in the language of msgs.
+func (msgs Messages) AntiIdleHostOn() string {
+	return Catalog.Format(msgs.locale, "antiIdleHostOn", nil)
+}
+
+// AntiIdleHostOff says "Off"
+// in the language the app shows.
+func AntiIdleHostOff() string { return In(i18n.Locale()).AntiIdleHostOff() }
+
+// AntiIdleHostOff says "Off"
+// in the language of msgs.
+func (msgs Messages) AntiIdleHostOff() string {
+	return Catalog.Format(msgs.locale, "antiIdleHostOff", nil)
+}
+
+// AntiIdleHostHint says "Leave a field empty to use the global setting."
+// in the language the app shows.
+func AntiIdleHostHint() string { return In(i18n.Locale()).AntiIdleHostHint() }
+
+// AntiIdleHostHint says "Leave a field empty to use the global setting."
+// in the language of msgs.
+func (msgs Messages) AntiIdleHostHint() string {
+	return Catalog.Format(msgs.locale, "antiIdleHostHint", nil)
+}
+
+// AntiIdleStateOff says "Off"
+// in the language the app shows.
+func AntiIdleStateOff() string { return In(i18n.Locale()).AntiIdleStateOff() }
+
+// AntiIdleStateOff says "Off"
+// in the language of msgs.
+func (msgs Messages) AntiIdleStateOff() string {
+	return Catalog.Format(msgs.locale, "antiIdleStateOff", nil)
+}
+
+// AntiIdleEvery says "Every {seconds} s"
+// in the language the app shows.
+func AntiIdleEvery(seconds string) string { return In(i18n.Locale()).AntiIdleEvery(seconds) }
+
+// AntiIdleEvery says "Every {seconds} s"
+// in the language of msgs.
+func (msgs Messages) AntiIdleEvery(seconds string) string {
+	return Catalog.Format(msgs.locale, "antiIdleEvery", map[string]any{"seconds": seconds})
+}
+
+// AntiIdleLastSent says "{every} · last sent {time}"
+// in the language the app shows.
+func AntiIdleLastSent(every string, time_ string) string {
+	return In(i18n.Locale()).AntiIdleLastSent(every, time_)
+}
+
+// AntiIdleLastSent says "{every} · last sent {time}"
+// in the language of msgs.
+func (msgs Messages) AntiIdleLastSent(every string, time_ string) string {
+	return Catalog.Format(msgs.locale, "antiIdleLastSent", map[string]any{"every": every, "time": time_})
+}
+
 // AutoReconnect says "Reconnect automatically"
 // in the language the app shows.
 func AutoReconnect() string { return In(i18n.Locale()).AutoReconnect() }

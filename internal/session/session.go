@@ -166,6 +166,16 @@ type Session struct {
 	enters atomic.Uint64
 	// userEnters counts user-initiated input holding \r or \n (UserEnters).
 	userEnters atomic.Uint64
+	// inAt is when user-initiated input last went to the shell, in Unix
+	// nanoseconds, 0 before any (LastInput).
+	inAt atomic.Int64
+	// idle is the anti-idle input (SetIdleSend), idleSent when it last
+	// went and idleCount how many times, under mu; idleNote wakes the
+	// loop sending it when it changes.
+	idle      IdleSend
+	idleSent  time.Time
+	idleCount uint64
+	idleNote  chan struct{}
 	// cwdMu runs one ProbeCwd at a time, on cwdSh, the probe shell kept
 	// open on the connection; noCwdSh is a connection one could not
 	// start on. Both are under mu.
@@ -210,7 +220,7 @@ func New(cfg Config, opts Options, cols, rows int) *Session {
 	if !TermOK(opts.Term) {
 		opts.Term = DefaultTerm
 	}
-	s := &Session{cfg: cfg, opts: opts, cols: max(cols, 1), rows: max(rows, 1), wake: make(chan struct{}, 1), done: make(chan struct{}), probeNote: make(chan struct{}, 1), tag: newTag()}
+	s := &Session{cfg: cfg, opts: opts, cols: max(cols, 1), rows: max(rows, 1), wake: make(chan struct{}, 1), done: make(chan struct{}), probeNote: make(chan struct{}, 1), idleNote: make(chan struct{}, 1), tag: newTag()}
 	s.Term = vt.New(s.cols, s.rows)
 	s.Term.SetLinuxKeys(linuxTerm(opts.Term))
 	s.Term.SetBackspaceBS(opts.BackspaceBS)
@@ -594,7 +604,7 @@ func (s *Session) connect(ctx context.Context) error {
 		release()
 		return context.Canceled
 	}
-	s.client, s.release, s.shell, s.stdin, s.tagged = client, release, shell, &serializedInput{WriteCloser: stdin, enters: &s.enters, userEnters: &s.userEnters}, tagged
+	s.client, s.release, s.shell, s.stdin, s.tagged = client, release, shell, &serializedInput{WriteCloser: stdin, enters: &s.enters, userEnters: &s.userEnters, inAt: &s.inAt}, tagged
 	s.status.State, s.status.Err, s.status.Attempt = Connected, nil, 0
 	s.status.Connects++
 	s.mu.Unlock()
@@ -783,6 +793,11 @@ func (s *Session) serve(ctx context.Context) (exitStatus, error) {
 		return err
 	}
 	go s.keepAlive(ctx, ping, false, lost)
+	ictx, stopIdle := context.WithCancel(ctx)
+	defer stopIdle()
+	if shell != nil {
+		go s.idleLoop(ictx)
+	}
 	waited := make(chan error, 1)
 	if shell != nil {
 		go func() { waited <- shell.Wait() }()

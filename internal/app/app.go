@@ -485,6 +485,12 @@ type App struct {
 	langChoice   string
 	fontChoice   float64
 	keepChoice   float64
+	// the anti-idle settings as edited: the switch, the interval, the
+	// custom input's text and whether it is the one chosen
+	idleOn         bool
+	idleChoice     float64
+	idleSendText   string
+	idleSendCustom bool
 	// the terminal's row height and cell width, in percent, as edited
 	lineChoice, widthChoice float64
 	// toasts are shown at the next frame, said from outside one
@@ -861,6 +867,9 @@ func (a *App) syncChoices() {
 	a.lineChoice = float64(a.settings.TerminalLineHeight)
 	a.widthChoice = float64(a.settings.TerminalCharWidth)
 	a.keepChoice = float64(a.settings.KeepAliveSeconds)
+	a.idleChoice = float64(a.settings.AntiIdleSeconds)
+	a.idleSendText = a.settings.AntiIdleSend
+	a.idleSendCustom = !isIdlePreset(a.settings.AntiIdleSend)
 	a.concChoice = float64(a.settings.TransferConcurrency)
 	a.openMBChoice = float64(a.settings.OpenConfirmMB)
 	a.osc52KiB = float64(a.settings.OSC52MaxBytes >> 10)
@@ -913,6 +922,9 @@ func (a *App) ApplySettings(s settings.Settings) error {
 	}
 	a.settings = s
 	a.syncMCPHosts(s)
+	if idleSettingsChanged(old, s) {
+		a.syncIdleSend()
+	}
 	a.xferZmodemOn.Store(s.ZmodemEnabled())
 	a.xferTrzszOn.Store(s.TrzszEnabled())
 	if old.Background != s.Background {
@@ -1358,6 +1370,7 @@ func (a *App) makeConnIn(hostID string, kind layout.Kind, link int, dir string) 
 		a.armOSC52(c)
 		a.armTransfers(c)
 		a.armExitClose(c)
+		c.s.SetIdleSend(idleSendFor(a.settings, h))
 		if a.termSeq == nil {
 			a.termSeq = map[string]int{}
 		}

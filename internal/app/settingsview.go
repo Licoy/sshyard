@@ -646,12 +646,13 @@ func (a *App) prefTerminal(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 		})
 	})
 	a.settingsSection(c, tok, icons.Reconnect, m.ConnectionSection(), func(g *settingsGroup) {
-		g.row(m.KeepAlive(), "", func() {
+		g.row(m.KeepAlive(), m.KeepAliveNote(), func() {
 			if formNumberInput(c.Key("keep"), &a.keepChoice, 0, 600, 5, m.KeepAlive(), false) {
 				s.KeepAliveSeconds = int(a.keepChoice)
 				*changed = true
 			}
 		})
+		a.antiIdleRows(c, m, g, s, changed)
 		g.row(m.AutoReconnect(), "", func() {
 			a.autoRecon = s.AutoReconnect
 			if formSwitch(c.Key("recon"), &a.autoRecon).Label(m.AutoReconnect()).Changed() {

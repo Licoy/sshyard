@@ -337,14 +337,18 @@ func (t *Terminal) oscDone() {
 		switch mark {
 		case "A":
 			t.osc133Seen = true
+			t.cmdRunning = false
 			t.promptSeq++
 		case "B":
 			t.osc133Seen = true
+			t.cmdRunning = false
 		case "C":
 			t.osc133Seen = true
+			t.cmdRunning = true
 			t.cmdStartSeq++
 		case "D":
 			t.osc133Seen = true
+			t.cmdRunning = false
 			t.cmdDoneSeq++
 			if hasTail {
 				param, _, _ := strings.Cut(tail, ";")

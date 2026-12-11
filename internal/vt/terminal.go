@@ -63,6 +63,7 @@ type PromptSignal struct {
 	PromptSeq    uint64 // OSC 133;A count
 	CmdStartSeq  uint64 // OSC 133;C count
 	CmdDoneSeq   uint64 // OSC 133;D count
+	CmdRunning   bool   // the last OSC 133 mark was C: a command runs
 	HasExitCode  bool
 	ExitCode     int
 	PasteSeen    bool   // primary screen ever enabled ?2004h
@@ -124,6 +125,7 @@ type Terminal struct {
 	promptSeq    uint64
 	cmdStartSeq  uint64
 	cmdDoneSeq   uint64
+	cmdRunning   bool // the last OSC 133 mark was C
 	hasExitCode  bool
 	exitCode     int
 	pasteSeen    bool
@@ -307,6 +309,7 @@ func (t *Terminal) PromptSignal() PromptSignal {
 		PromptSeq:    t.promptSeq,
 		CmdStartSeq:  t.cmdStartSeq,
 		CmdDoneSeq:   t.cmdDoneSeq,
+		CmdRunning:   t.cmdRunning,
 		HasExitCode:  t.hasExitCode,
 		ExitCode:     t.exitCode,
 		PasteSeen:    t.pasteSeen,
