@@ -54,15 +54,23 @@ func platform() app.Platform {
 		CopySecret: func(text string) error {
 			return mygo.Clipboard.Write(transfer.TextData(text), mygo.ClipboardOptions{Concealed: true})
 		},
-		PickFile: func(title string) (string, error) {
-			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: title, ShowHiddenFiles: true})
+		PickFile: func(title string, extensions ...string) (string, error) {
+			var filters []mygo.FileFilter
+			if len(extensions) > 0 {
+				filters = []mygo.FileFilter{{Name: title, Extensions: extensions}}
+			}
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: title, Filters: filters, ShowHiddenFiles: true})
 			if err != nil || len(paths) == 0 {
 				return "", err
 			}
 			return paths[0], nil
 		},
-		PickFiles: func(title string) ([]string, error) {
-			return mygo.Dialog.Open(mygo.OpenDialogOptions{Title: title, Multiple: true, ShowHiddenFiles: true})
+		PickFiles: func(title string, extensions ...string) ([]string, error) {
+			var filters []mygo.FileFilter
+			if len(extensions) > 0 {
+				filters = []mygo.FileFilter{{Name: title, Extensions: extensions}}
+			}
+			return mygo.Dialog.Open(mygo.OpenDialogOptions{Title: title, Filters: filters, Multiple: true, ShowHiddenFiles: true})
 		},
 		SaveFile: func(title, path string) (string, error) {
 			return mygo.Dialog.Save(mygo.SaveDialogOptions{Title: title, DefaultPath: path, CreateDirectories: true})

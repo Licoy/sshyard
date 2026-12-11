@@ -137,7 +137,7 @@ func TestMigrationTextFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("host=file.example user=ops title=from-file\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a.p.PickFiles = func(title string) ([]string, error) {
+	a.p.PickFiles = func(title string, _ ...string) ([]string, error) {
 		if title != en.MigrationTextChooseFile() {
 			t.Errorf("dialog title %q", title)
 		}
@@ -158,7 +158,7 @@ func TestMigrationCSVFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("host,user,password,title\ncsv.example,ops,s3cret,from-csv\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a.p.PickFiles = func(title string) ([]string, error) {
+	a.p.PickFiles = func(title string, _ ...string) ([]string, error) {
 		if title != en.MigrationCSVChooseFile() {
 			t.Errorf("dialog title %q", title)
 		}

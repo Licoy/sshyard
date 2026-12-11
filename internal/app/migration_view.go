@@ -41,7 +41,7 @@ func (a *App) migrationSection(c *ui.Context, m locales.Messages, tok theme.Toke
 		title      string
 		start, end int
 	}{{m.MigrationCommon(), 0, 4}, {m.MigrationCrossPlatform(), 4, 9}, {m.MigrationOther(), 9, 12}}
-	formats := []string{".xsh", ".ini / VanDyke/Config/Sessions/", ".mxtsessions / .ini", ".reg / ~/.putty/sessions/", "user.sessions / .json", ".json", ".yaml / .yml", ".json / .csv", ".json / .age", ".remmina", ".xml / .csv", ".ini"}
+	formats := []string{".xts / .xsh", ".ini / VanDyke/Config/Sessions/", ".mxtsessions / .ini", ".reg / ~/.putty/sessions/", "user.sessions / .json", ".json", ".yaml / .yml", ".json / .csv", ".json / .age", ".remmina", ".xml / .csv", ".ini"}
 	for _, group := range groups {
 		a.settingsSection(c, tok, icons.Import, group.title, func(g *settingsGroup) {
 			for i := group.start; i < group.end; i++ {
@@ -304,7 +304,7 @@ func (a *App) migrationRowView(c *ui.Context, m locales.Messages, tok theme.Toke
 				case r.entry.KeyPath != "":
 					ui.Text(c, r.entry.KeyPath).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				case hasHint:
-					ui.Text(c, m.MigrationServerBoxKeyPathHint()+" · "+sanitizeMigrationText(r.entry.KeyPathHint)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+					ui.Text(c, m.MigrationServerBoxKeyPathHint()+": "+sanitizeMigrationText(r.entry.KeyPathHint)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				case r.entry.KeyName != "":
 					ui.Text(c, sanitizeMigrationText(r.entry.KeyName)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				default:
