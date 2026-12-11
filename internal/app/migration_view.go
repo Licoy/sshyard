@@ -304,7 +304,7 @@ func (a *App) migrationRowView(c *ui.Context, m locales.Messages, tok theme.Toke
 				case r.entry.KeyPath != "":
 					ui.Text(c, r.entry.KeyPath).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				case hasHint:
-					ui.Text(c, m.MigrationServerBoxKeyPathHint()+": "+sanitizeMigrationText(r.entry.KeyPathHint)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+					ui.Text(c, m.MigrationServerBoxKeyPathHint()+" · "+sanitizeMigrationText(r.entry.KeyPathHint)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				case r.entry.KeyName != "":
 					ui.Text(c, sanitizeMigrationText(r.entry.KeyName)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				default:

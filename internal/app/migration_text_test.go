@@ -133,13 +133,17 @@ func TestMigrationTextFlow(t *testing.T) {
 
 func TestMigrationTextFile(t *testing.T) {
 	a, tt := newTestApp(t)
-	path := filepath.Join(t.TempDir(), "hosts.txt")
+	// A host list is often a plain file without an extension.
+	path := filepath.Join(t.TempDir(), "hosts")
 	if err := os.WriteFile(path, []byte("host=file.example user=ops title=from-file\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a.p.PickFiles = func(title string, _ ...string) ([]string, error) {
+	a.p.PickFiles = func(title string, extensions ...string) ([]string, error) {
 		if title != en.MigrationTextChooseFile() {
 			t.Errorf("dialog title %q", title)
+		}
+		if len(extensions) != 0 {
+			t.Errorf("text file dialog limited to %q", extensions)
 		}
 		return []string{path}, nil
 	}

@@ -292,6 +292,9 @@ func (a *App) readTextMigration(m locales.Messages) {
 	f.text = ""
 	a.migration = a.newMigration(migration.Text, result)
 }
+
+// migrationFileExtensions limits the open dialog to the files source exports;
+// nil lets any file be chosen.
 func migrationFileExtensions(source migration.Source) []string {
 	switch source {
 	case migration.Xshell:
@@ -314,12 +317,11 @@ func migrationFileExtensions(source migration.Source) []string {
 		return []string{"remmina"}
 	case migration.MRemoteNG:
 		return []string{"xml", "csv"}
-	case migration.Text:
-		return []string{"txt"}
 	case migration.CSV:
 		return []string{"csv"}
 	}
-	// PuTTY's Unix session files have no required extension.
+	// PuTTY's Unix session files have no required extension, and a host list
+	// is often a plain file without one (hosts, servers.list).
 	return nil
 }
 
