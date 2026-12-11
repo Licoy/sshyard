@@ -600,6 +600,9 @@ func TestTerminalTransferSettings(t *testing.T) {
 	if err != nil || s.ZmodemEnabled() || s.TrzszEnabled() || s.AnyTerminalTransferEnabled() || s.TerminalTransfer.RzArgs != DefaultRzArgs || s.EffectiveDropProtocol() != TermDropAsk {
 		t.Fatalf("legacy false loaded %+v (%v)", s.TerminalTransfer, err)
 	}
+	if s.TerminalTransfer.DownloadAsk != TermDownloadAsk {
+		t.Fatalf("download default %q", s.TerminalTransfer.DownloadAsk)
+	}
 
 	// Independent toggles and explicit empty rz flags survive save/load.
 	s = Default()
@@ -609,6 +612,7 @@ func TestTerminalTransferSettings(t *testing.T) {
 	s.TerminalTransfer.TrzArgs = "-y"
 	dir := filepath.Join(t.TempDir(), "sz")
 	s.TerminalTransfer.DownloadDir = "  " + dir + "  "
+	s.TerminalTransfer.DownloadAsk = TermDownloadDefault
 	if err := Save(p, s); err != nil {
 		t.Fatal(err)
 	}
@@ -619,7 +623,7 @@ func TestTerminalTransferSettings(t *testing.T) {
 	if !got.ZmodemEnabled() || got.TrzszEnabled() || !got.TerminalTransfers {
 		t.Fatalf("toggles: z=%v t=%v legacy=%v", got.ZmodemEnabled(), got.TrzszEnabled(), got.TerminalTransfers)
 	}
-	if got.EffectiveDropProtocol() != TermDropZmodem || got.TerminalTransfer.RzArgs != "" || got.TerminalTransfer.TrzArgs != "-y" || got.TerminalTransfer.DownloadDir != dir {
+	if got.EffectiveDropProtocol() != TermDropZmodem || got.TerminalTransfer.RzArgs != "" || got.TerminalTransfer.TrzArgs != "-y" || got.TerminalTransfer.DownloadDir != dir || got.TerminalTransfer.DownloadAsk != TermDownloadDefault {
 		t.Fatalf("reloaded %+v", got.TerminalTransfer)
 	}
 
@@ -630,12 +634,12 @@ func TestTerminalTransferSettings(t *testing.T) {
 	}
 
 	// Invalid on-disk values are sanitized on load.
-	os.WriteFile(p, []byte(`{"terminalTransfer":{"dropProtocol":"unknown","rzArgs":"-E; rm -rf /","trzArgs":"-y && id","downloadDir":"relative/dir"}}`), 0o600)
+	os.WriteFile(p, []byte(`{"terminalTransfer":{"dropProtocol":"unknown","rzArgs":"-E; rm -rf /","trzArgs":"-y && id","downloadDir":"relative/dir","downloadAsk":"never"}}`), 0o600)
 	got, err = Load(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.TerminalTransfer.DropProtocol != TermDropAsk || got.TerminalTransfer.RzArgs != DefaultRzArgs || got.TerminalTransfer.TrzArgs != "" || got.TerminalTransfer.DownloadDir != "" {
+	if got.TerminalTransfer.DropProtocol != TermDropAsk || got.TerminalTransfer.RzArgs != DefaultRzArgs || got.TerminalTransfer.TrzArgs != "" || got.TerminalTransfer.DownloadDir != "" || got.TerminalTransfer.DownloadAsk != TermDownloadAsk {
 		t.Fatalf("sanitized %+v", got.TerminalTransfer)
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/Licoy/sshyard/internal/xfer"
 	"github.com/Licoy/sshyard/internal/zmodem"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -397,6 +398,12 @@ func (a *App) askXfer(ctx context.Context, x *xferPane, id int, proto string, mo
 			return
 		}
 		cn := a.conns[id]
+		if cn != nil && mode == xferDownload {
+			if dir := xferAutoDir(a.settings, a.termXferDownloadsDir()); dir != "" {
+				ask.reply <- xferReply{dir: dir, m: locales.In(i18n.Locale())}
+				return
+			}
+		}
 		if cn == nil || a.xfer.ask != nil {
 			ask.reply <- xferReply{}
 			return
@@ -426,6 +433,35 @@ func (a *App) askXfer(ctx context.Context, x *xferPane, id int, proto string, mo
 		return xferReply{}
 	}
 	return r
+}
+
+// xferAutoDir is the folder a download is saved in without asking: dir,
+// the terminal download folder, when the setting says so and the folder
+// chosen for it (the terminal's own, else the shared one) is still there
+// and takes files. "" asks, as does any doubt.
+func xferAutoDir(s settings.Settings, dir string) string {
+	if s.TerminalTransfer.DownloadAsk != settings.TermDownloadDefault {
+		return ""
+	}
+	chosen := s.TerminalTransfer.DownloadDir
+	if chosen == "" {
+		chosen = s.DownloadDir
+	}
+	if filepath.IsAbs(chosen) && chosen != dir {
+		// The folder chosen is gone: another is not taken in its place.
+		return ""
+	}
+	if !isDownloadDir(dir) {
+		return ""
+	}
+	f, err := os.CreateTemp(dir, ".sshyard-*")
+	if err != nil {
+		return ""
+	}
+	name := f.Name()
+	f.Close()
+	os.Remove(name)
+	return dir
 }
 
 // answerXfer answers the question open.

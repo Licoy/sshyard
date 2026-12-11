@@ -461,3 +461,104 @@ func TestDropOnRemoteBehavior(t *testing.T) {
 		}
 	})
 }
+
+// TestXferAutoDir: a download skips the question only when the setting
+// says so and the folder chosen for it is still there and takes files.
+func TestXferAutoDir(t *testing.T) {
+	root := t.TempDir()
+	term, shared := filepath.Join(root, "term"), filepath.Join(root, "shared")
+	for _, d := range []string{term, shared} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := filepath.Join(root, "gone")
+	for _, tc := range []struct {
+		name, mode, termDir, sharedDir, dir, want string
+	}{
+		{"ask", settings.TermDownloadAsk, term, "", term, ""},
+		{"unset asks", "", term, "", term, ""},
+		{"terminal folder", settings.TermDownloadDefault, term, "", term, term},
+		{"shared folder", settings.TermDownloadDefault, "", shared, shared, shared},
+		{"fallback folder", settings.TermDownloadDefault, "", "", shared, shared},
+		{"terminal folder gone", settings.TermDownloadDefault, gone, shared, shared, ""},
+		{"shared folder gone", settings.TermDownloadDefault, "", gone, term, ""},
+		{"no folder", settings.TermDownloadDefault, "", "", "", ""},
+		{"fallback gone", settings.TermDownloadDefault, "", "", gone, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := settings.Default()
+			s.TerminalTransfer.DownloadAsk = tc.mode
+			s.TerminalTransfer.DownloadDir, s.DownloadDir = tc.termDir, tc.sharedDir
+			if got := xferAutoDir(s, tc.dir); got != tc.want {
+				t.Fatalf("xferAutoDir = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		locked := filepath.Join(root, "locked")
+		if err := os.Mkdir(locked, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		s := settings.Default()
+		s.TerminalTransfer.DownloadAsk, s.TerminalTransfer.DownloadDir = settings.TermDownloadDefault, locked
+		if got := xferAutoDir(s, locked); got != "" {
+			t.Fatalf("read-only folder taken: %q", got)
+		}
+	}
+	if entries, _ := os.ReadDir(term); len(entries) != 0 {
+		t.Fatalf("probe left %d entries", len(entries))
+	}
+}
+
+// TestAskXferDownloadDefault: with the default folder chosen a download
+// is saved there unasked; asking, or with the folder gone, the question
+// opens.
+func TestAskXferDownloadDefault(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "sz")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{winState: testWin(), p: Platform{HomeDir: home}, conns: map[int]*conn{1: {}}}
+	// ask runs a download's question and reports the answer, or nil when
+	// the question opened (which it then refuses).
+	ask := func() *xferReply {
+		t.Helper()
+		done := make(chan xferReply, 1)
+		go func() { done <- a.askXfer(context.Background(), &xferPane{}, 1, protoZmodem, xferDownload) }()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			a.drain()
+			if q := a.xfer.ask; q != nil {
+				a.answerXfer(q, xferReply{})
+				<-done
+				a.drain()
+				return nil
+			}
+			select {
+			case r := <-done:
+				a.drain()
+				return &r
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		t.Fatal("no answer")
+		return nil
+	}
+	a.settings.TerminalTransfer.DownloadDir = dir
+	a.settings.TerminalTransfer.DownloadAsk = settings.TermDownloadAsk
+	if r := ask(); r != nil {
+		t.Fatalf("asking setting answered %+v", *r)
+	}
+	a.settings.TerminalTransfer.DownloadAsk = settings.TermDownloadDefault
+	if r := ask(); r == nil || r.dir != dir || !r.ok() {
+		t.Fatalf("default setting: %+v", r)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if r := ask(); r != nil {
+		t.Fatalf("folder gone answered %+v", *r)
+	}
+}

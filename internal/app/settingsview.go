@@ -785,8 +785,18 @@ func (a *App) prefTerminalTransfers(c *ui.Context, m locales.Messages, tok theme
 				}
 			})
 			g.row(m.TermXferDownloadFolder(), m.TermXferDownloadFolderNote(), func() {
+				ask := 0
+				if s.TerminalTransfer.DownloadAsk == settings.TermDownloadDefault {
+					ask = 1
+				}
+				if formSegmented(c.Key("termxfer:dlask"), &ask, false, m.TermXferDropAsk(), m.TermXferDownloadUseDefault()).Label(m.TermXferDownloadFolder()).Changed() {
+					s.TerminalTransfer.DownloadAsk, *changed = settings.TermDownloadAsk, true
+					if ask == 1 {
+						s.TerminalTransfer.DownloadAsk = settings.TermDownloadDefault
+					}
+				}
 				dir := a.termXferDownloadsDir()
-				ui.Text(c, dir).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().MaxWidth(180).Tooltip(dir)
+				ui.Text(c, dir).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().MaxWidth(140).Tooltip(dir)
 				if (IconButton{Icon: icons.Edit, Label: m.TermXferChangeDownloadFolder(), Disabled: a.p.PickFolder == nil, Size: Small}).Clicked(c, "termxfer-dir:choose") {
 					a.chooseTermXferDownloadDir(m, dir)
 				}

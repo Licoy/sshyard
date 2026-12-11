@@ -21721,11 +21721,11 @@ func (msgs Messages) TermXferZmodem() string {
 	return Catalog.Format(msgs.locale, "termXferZmodem", nil)
 }
 
-// TermXferZmodemNote says "Lets a terminal take ZMODEM transfers its shell starts (confirmed first) and send dropped files with rz."
+// TermXferZmodemNote says "Lets a terminal take ZMODEM transfers its shell starts (uploads choose files; downloads ask or save to the default fo…"
 // in the language the app shows.
 func TermXferZmodemNote() string { return In(i18n.Locale()).TermXferZmodemNote() }
 
-// TermXferZmodemNote says "Lets a terminal take ZMODEM transfers its shell starts (confirmed first) and send dropped files with rz."
+// TermXferZmodemNote says "Lets a terminal take ZMODEM transfers its shell starts (uploads choose files; downloads ask or save to the default fo…"
 // in the language of msgs.
 func (msgs Messages) TermXferZmodemNote() string {
 	return Catalog.Format(msgs.locale, "termXferZmodemNote", nil)
@@ -21741,11 +21741,11 @@ func (msgs Messages) TermXferTrzsz() string {
 	return Catalog.Format(msgs.locale, "termXferTrzsz", nil)
 }
 
-// TermXferTrzszNote says "Lets a terminal take trzsz transfers its shell starts (confirmed first) and send dropped files or folders with trz."
+// TermXferTrzszNote says "Lets a terminal take trzsz transfers its shell starts (uploads choose files; downloads ask or save to the default fol…"
 // in the language the app shows.
 func TermXferTrzszNote() string { return In(i18n.Locale()).TermXferTrzszNote() }
 
-// TermXferTrzszNote says "Lets a terminal take trzsz transfers its shell starts (confirmed first) and send dropped files or folders with trz."
+// TermXferTrzszNote says "Lets a terminal take trzsz transfers its shell starts (uploads choose files; downloads ask or save to the default fol…"
 // in the language of msgs.
 func (msgs Messages) TermXferTrzszNote() string {
 	return Catalog.Format(msgs.locale, "termXferTrzszNote", nil)
@@ -21901,14 +21901,24 @@ func (msgs Messages) TermXferDownloadFolder() string {
 	return Catalog.Format(msgs.locale, "termXferDownloadFolder", nil)
 }
 
-// TermXferDownloadFolderNote says "Default folder for files received with sz or tsz. Follows Files › Default download folder when unset."
+// TermXferDownloadFolderNote says "Default folder for files received with sz or tsz. Follows Files › Default download folder when unset. Use default s…"
 // in the language the app shows.
 func TermXferDownloadFolderNote() string { return In(i18n.Locale()).TermXferDownloadFolderNote() }
 
-// TermXferDownloadFolderNote says "Default folder for files received with sz or tsz. Follows Files › Default download folder when unset."
+// TermXferDownloadFolderNote says "Default folder for files received with sz or tsz. Follows Files › Default download folder when unset. Use default s…"
 // in the language of msgs.
 func (msgs Messages) TermXferDownloadFolderNote() string {
 	return Catalog.Format(msgs.locale, "termXferDownloadFolderNote", nil)
+}
+
+// TermXferDownloadUseDefault says "Use default"
+// in the language the app shows.
+func TermXferDownloadUseDefault() string { return In(i18n.Locale()).TermXferDownloadUseDefault() }
+
+// TermXferDownloadUseDefault says "Use default"
+// in the language of msgs.
+func (msgs Messages) TermXferDownloadUseDefault() string {
+	return Catalog.Format(msgs.locale, "termXferDownloadUseDefault", nil)
 }
 
 // TermXferChangeDownloadFolder says "Change Terminal Download Folder"
@@ -21941,11 +21951,11 @@ func (msgs Messages) TermXferHost() string {
 	return Catalog.Format(msgs.locale, "termXferHost", nil)
 }
 
-// TermXferHostHint says "Files the server sends with sz or tsz are saved on this computer once you agree; rz and trz receive the files you cho…"
+// TermXferHostHint says "Files the server sends with sz or tsz are saved on this computer, after asking or straight to the default folder as s…"
 // in the language the app shows.
 func TermXferHostHint() string { return In(i18n.Locale()).TermXferHostHint() }
 
-// TermXferHostHint says "Files the server sends with sz or tsz are saved on this computer once you agree; rz and trz receive the files you cho…"
+// TermXferHostHint says "Files the server sends with sz or tsz are saved on this computer, after asking or straight to the default folder as s…"
 // in the language of msgs.
 func (msgs Messages) TermXferHostHint() string {
 	return Catalog.Format(msgs.locale, "termXferHostHint", nil)
@@ -22035,11 +22045,11 @@ func (msgs Messages) TermXferChooseFiles() string {
 	return Catalog.Format(msgs.locale, "termXferChooseFiles", nil)
 }
 
-// TermXferSaveDownloads says "Save to Download Folder"
+// TermXferSaveDownloads says "Save to Default Folder"
 // in the language the app shows.
 func TermXferSaveDownloads() string { return In(i18n.Locale()).TermXferSaveDownloads() }
 
-// TermXferSaveDownloads says "Save to Download Folder"
+// TermXferSaveDownloads says "Save to Default Folder"
 // in the language of msgs.
 func (msgs Messages) TermXferSaveDownloads() string {
 	return Catalog.Format(msgs.locale, "termXferSaveDownloads", nil)
