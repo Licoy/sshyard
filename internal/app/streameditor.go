@@ -34,8 +34,11 @@ type streamForm struct {
 	// proto is the protocol's index in protocols.
 	proto int
 	// device and the settings are a serial host's line; dataBits is the
-	// index of 5..8, stopBits of stopBitChoices.
+	// index of 5..8, stopBits of stopBitChoices. baudText is the baud
+	// field's text, baud what it reads as (badBaud when it reads as no
+	// rate).
 	device             string
+	baudText           string
 	baud               int
 	dataBits, stopBits int
 	parity             serial.Parity
@@ -76,6 +79,7 @@ func (f *hostForm) protocol() assets.Protocol {
 // host for nil.
 func (f *hostForm) loadStream(h *assets.Host) {
 	f.baud, f.dataBits = serial.DefaultBaud, 3
+	defer func() { f.baudText = strconv.Itoa(f.baud) }()
 	if h == nil {
 		return
 	}
@@ -89,6 +93,19 @@ func (f *hostForm) loadStream(h *assets.Host) {
 		f.dataBits = min(3, max(0, sc.DataBits-5))
 		f.stopBits = max(0, slices.Index(stopBitChoices, sc.StopBits))
 	}
+}
+
+// badBaud is the rate a baud field that reads as none gives: Validate
+// rejects it, so the host is not saved.
+const badBaud = -1
+
+// baudOf is the rate typed in a baud field, badBaud for none.
+func baudOf(text string) int {
+	b, err := serial.ParseBaud(text)
+	if err != nil {
+		return badBaud
+	}
+	return b
 }
 
 // applyStream puts the stream fields into h.
@@ -205,19 +222,19 @@ func (a *App) serialFields(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 		})
 	})
 	sideField(c, m.FieldBaud(), func() {
-		bauds := make([]string, 0, len(serial.Bauds)+1)
+		bauds := make([]string, 0, len(serial.Bauds))
 		for _, b := range serial.Bauds {
 			bauds = append(bauds, strconv.Itoa(b))
 		}
-		baud := strconv.Itoa(f.baud)
-		if !slices.Contains(bauds, baud) {
-			bauds = append(bauds, baud)
-		}
-		if formSelect(c.Key("f:baud"), &baud, bauds).Label(m.FieldBaud()).Width(140).Changed() {
-			if b, err := strconv.Atoi(baud); err == nil {
-				f.baud = b
+		f.baud = baudOf(f.baudText)
+		bad := f.baud == badBaud
+		ui.Column(c).Gap(theme.Space(1)).Children(func() {
+			in := formComboInput(c.Key("f:baud"), &f.baudText, bauds).Label(m.FieldBaud()).Width(140).Invalid(bad)
+			if bad {
+				in.Border(1, tok.Danger)
+				ui.Text(c, m.BaudInvalid(strconv.Itoa(serial.MaxBaud))).FontSize(theme.Caption).TextColor(tok.Danger).Width(220)
 			}
-		}
+		})
 	})
 	sideField(c, m.FieldDataBits(), func() {
 		formSegmented(c.Key("f:databits"), &f.dataBits, false, "5", "6", "7", "8").Label(m.FieldDataBits())

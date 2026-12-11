@@ -2146,6 +2146,7 @@
   "refreshPorts": "シリアルポートを再読み込み",
   "noSerialPorts": "シリアルポートが見つかりません。デバイス名を直接入力してください。",
   "fieldBaud": "ボーレート",
+  "baudInvalid": "ボーレートは 1〜{max} の整数で入力してください。",
   "fieldDataBits": "データビット",
   "fieldParity": "パリティ",
   "fieldStopBits": "ストップビット",

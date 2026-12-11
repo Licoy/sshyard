@@ -19785,6 +19785,16 @@ func (msgs Messages) FieldBaud() string {
 	return Catalog.Format(msgs.locale, "fieldBaud", nil)
 }
 
+// BaudInvalid says "The baud rate must be a whole number from 1 to {max}."
+// in the language the app shows.
+func BaudInvalid(max string) string { return In(i18n.Locale()).BaudInvalid(max) }
+
+// BaudInvalid says "The baud rate must be a whole number from 1 to {max}."
+// in the language of msgs.
+func (msgs Messages) BaudInvalid(max string) string {
+	return Catalog.Format(msgs.locale, "baudInvalid", map[string]any{"max": max})
+}
+
 // FieldDataBits says "Data bits"
 // in the language the app shows.
 func FieldDataBits() string { return In(i18n.Locale()).FieldDataBits() }

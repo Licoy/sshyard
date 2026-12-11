@@ -2146,6 +2146,7 @@
   "refreshPorts": "重新整理序列埠清單",
   "noSerialPorts": "未找到序列埠，可直接輸入裝置名稱。",
   "fieldBaud": "鮑率",
+  "baudInvalid": "鮑率須為 1 到 {max} 之間的整數。",
   "fieldDataBits": "資料位元",
   "fieldParity": "同位檢查",
   "fieldStopBits": "停止位元",

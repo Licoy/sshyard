@@ -73,6 +73,7 @@ func TestStreamHostValidate(t *testing.T) {
 		{Host{Protocol: ProtoSerial}, "device", "required"},
 		{Host{Protocol: ProtoSerial, Serial: &SerialLine{Device: "COM1", DataBits: 9}}, "serial", ""},
 		{Host{Protocol: ProtoSerial, Serial: &SerialLine{Device: "COM1", Parity: "weird"}}, "serial", ""},
+		{Host{Protocol: ProtoSerial, Serial: &SerialLine{Device: "COM1", Baud: -1}}, "serial", ""},
 		{Host{Protocol: ProtoTelnet, Address: "h", Auth: AuthKey}, "auth", ""},
 		{Host{Protocol: ProtoTelnet, Address: "h", Auth: AuthAgent}, "auth", ""},
 		{Host{Protocol: ProtoTelnet, Address: "h", Auth: AuthCredential}, "credential", "required"},
@@ -143,7 +144,7 @@ func TestStreamHostRefs(t *testing.T) {
 		t.Fatalf("a forward's host became serial: %v", err)
 	}
 	free, _ := s.Add(Host{Address: "free", User: "u"})
-	free.Protocol, free.Serial = ProtoSerial, &SerialLine{Device: "COM2", Baud: 9600}
+	free.Protocol, free.Serial = ProtoSerial, &SerialLine{Device: "COM2", Baud: 1500000}
 	got, err := s.Update(free)
 	if err != nil || got.Address != "" || got.Serial.Device != "COM2" {
 		t.Fatalf("free host became serial: %+v %v", got, err)
@@ -154,7 +155,7 @@ func TestStreamHostRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h, ok := s2.Get(free.ID); !ok || h.Protocol != ProtoSerial || h.Serial == nil || h.Serial.Baud != 9600 {
+	if h, ok := s2.Get(free.ID); !ok || h.Protocol != ProtoSerial || h.Serial == nil || h.Serial.Baud != 1500000 {
 		t.Fatalf("reopened %+v", h)
 	}
 }
@@ -228,6 +229,11 @@ func TestParseStreamURL(t *testing.T) {
 	if want := (SerialLine{Device: "COM3", Baud: 9600, DataBits: 7, Parity: string(serial.ParityEven), StopBits: "2"}); *h.Serial != want {
 		t.Fatalf("line %+v", *h.Serial)
 	}
+	// A rate that is not among those offered.
+	h, _, err = ParseStreamURL("serial://dev?baud=1500000")
+	if err != nil || h.Serial.Device != "dev" || h.Serial.Baud != 1500000 {
+		t.Fatalf("custom baud %+v %v", h, err)
+	}
 	h, _, err = ParseStreamURL("serial:///dev/ttyUSB0")
 	if err != nil || h.Serial.Device != "/dev/ttyUSB0" || h.Serial.Baud != serial.DefaultBaud {
 		t.Fatalf("serial path %+v %v", h, err)
@@ -243,7 +249,7 @@ func TestParseStreamURL(t *testing.T) {
 	if err != nil || h.Address != "emulator-5554" {
 		t.Fatalf("adb serial %+v %v", h, err)
 	}
-	for _, bad := range []string{"telnet://", "telnet://u:pw@h", "telnet://h:0", "telnet://h/x", "serial://", "serial://COM1?baud=x",
+	for _, bad := range []string{"telnet://", "telnet://u:pw@h", "telnet://h:0", "telnet://h/x", "serial://", "serial://COM1?baud=x", "serial://COM1?baud=-5", "serial://COM1?baud=20000001",
 		"serial://COM1?parity=q", "serial://COM1?speed=9600", "serial://COM1?data=9", "adb://", "adb://a/b", "adb://u@h", "adb://h?x=1"} {
 		if _, ok, err := ParseStreamURL(bad); !ok || !errors.Is(err, ErrStreamURL) {
 			t.Errorf("%q: %v %v", bad, ok, err)

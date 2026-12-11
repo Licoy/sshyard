@@ -129,6 +129,50 @@ func formCombobox(c *ui.Context, selected *string, options []string) ui.Element 
 	return ui.Combobox(c, selected, options).Background(tok.Fill).Radius(theme.RadiusControl)
 }
 
+// formComboInput is a text input editing *text that also offers options:
+// a click or Down lists them all, typing lists those containing the text,
+// and choosing one puts it in *text. Unlike formCombobox, which keeps only
+// an option, whatever is typed stays, for the caller to check.
+func formComboInput(c *ui.Context, text *string, options []string) ui.Element {
+	tok := currentTokens(c)
+	th := c.Theme()
+	cb := ui.ComboboxBase(c, text)
+	in := cb.Input.Padding(theme.Space(1.5), theme.Space(2.5)).Radius(theme.RadiusControl).Background(tok.Fill).TextColor(tok.Text)
+	border := th.Border
+	if in.Focused() {
+		border = th.Accent
+	}
+	in.Border(1, border)
+	cb.Popup(func(panel ui.Element) {
+		panel.Padding(theme.Space(1)).Radius(theme.RadiusCard).Background(tok.Inset).Border(1, tok.Line).MaxHeight(menuHeight)
+		gutterScroll(c, ui.Scroll(c).MaxHeight(menuHeight)).Children(func() {
+			ui.Column(c).FillWidth().Children(func() {
+				q := strings.TrimSpace(*text)
+				for _, option := range options {
+					if cb.Filtering() && !strings.Contains(option, q) {
+						continue
+					}
+					c.Key(option)
+					item := formPointer(cb.Item(option)).Padding(theme.Space(1.5), theme.Space(2)).Radius(theme.RadiusSmall)
+					if item.Highlighted() {
+						item.Background(tok.Press)
+					} else if option == q {
+						item.Background(tok.Fill)
+					}
+					item.Children(func() {
+						ui.Text(c, option).FontSize(theme.Body).TextColor(tok.Text).SingleLine()
+					})
+				}
+			})
+		})
+	})
+	if v, ok := cb.Chosen(); ok {
+		*text = v
+		in.SetChanged()
+	}
+	return in
+}
+
 func formSegmented(c *ui.Context, selected *int, disabled bool, labels ...string) ui.Element {
 	return segmentedControl(c, selected, disabled, labels, theme.Space(3), func(i int, col ui.Color) {
 		ui.Text(c, labels[i]).FontSize(theme.Footnote).FontWeight(500).TextColor(col).SingleLine()

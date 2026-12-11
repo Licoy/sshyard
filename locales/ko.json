@@ -2869,6 +2869,7 @@
   "refreshPorts": "직렬 포트 새로 고침",
   "noSerialPorts": "직렬 포트를 찾지 못했습니다. 장치 이름을 직접 입력하세요.",
   "fieldBaud": "보드레이트",
+  "baudInvalid": "보드레이트는 1~{max} 사이의 정수여야 합니다.",
   "fieldDataBits": "데이터 비트",
   "fieldParity": "패리티",
   "fieldStopBits": "정지 비트",

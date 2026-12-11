@@ -2146,6 +2146,7 @@
   "refreshPorts": "刷新串口列表",
   "noSerialPorts": "未发现串口，可直接输入设备名。",
   "fieldBaud": "波特率",
+  "baudInvalid": "波特率须为 1 到 {max} 之间的整数。",
   "fieldDataBits": "数据位",
   "fieldParity": "校验位",
   "fieldStopBits": "停止位",

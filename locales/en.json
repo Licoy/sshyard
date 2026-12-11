@@ -2869,6 +2869,7 @@
   "refreshPorts": "Refresh serial ports",
   "noSerialPorts": "No serial ports found. Type the device name instead.",
   "fieldBaud": "Baud rate",
+  "baudInvalid": "The baud rate must be a whole number from 1 to {max}.",
   "fieldDataBits": "Data bits",
   "fieldParity": "Parity",
   "fieldStopBits": "Stop bits",
