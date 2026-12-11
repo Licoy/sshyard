@@ -103,10 +103,11 @@ type Platform struct {
 	// SetTheme and SetLocale apply the user's choice to the window.
 	SetTheme  func(theme.Mode)
 	SetLocale func(tag string)
-	// PickFile shows the system's open dialog; it may block.
-	PickFile func(title string) (string, error)
+	// PickFile shows the system's open dialog; it may block. Optional
+	// extensions limit selectable file types; none accepts all files.
+	PickFile func(title string, extensions ...string) (string, error)
 	// PickFiles is PickFile choosing several files.
-	PickFiles func(title string) ([]string, error)
+	PickFiles func(title string, extensions ...string) ([]string, error)
 	// SaveFile shows the system's save dialog, at path to begin with; it
 	// may block. "" with no error is a cancel.
 	SaveFile func(title, path string) (string, error)

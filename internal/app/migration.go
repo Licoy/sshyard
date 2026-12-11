@@ -292,6 +292,37 @@ func (a *App) readTextMigration(m locales.Messages) {
 	f.text = ""
 	a.migration = a.newMigration(migration.Text, result)
 }
+func migrationFileExtensions(source migration.Source) []string {
+	switch source {
+	case migration.Xshell:
+		return []string{"xts", "xsh"}
+	case migration.SecureCRT, migration.WinSCP:
+		return []string{"ini"}
+	case migration.MobaXterm:
+		return []string{"mxtsessions", "ini"}
+	case migration.WindTerm:
+		return []string{"sessions", "json"}
+	case migration.Electerm:
+		return []string{"json"}
+	case migration.Tabby:
+		return []string{"yaml", "yml"}
+	case migration.Netcatty:
+		return []string{"json", "csv"}
+	case migration.ServerBox:
+		return []string{"json", "age"}
+	case migration.Remmina:
+		return []string{"remmina"}
+	case migration.MRemoteNG:
+		return []string{"xml", "csv"}
+	case migration.Text:
+		return []string{"txt"}
+	case migration.CSV:
+		return []string{"csv"}
+	}
+	// PuTTY's Unix session files have no required extension.
+	return nil
+}
+
 func (a *App) readMigration(m locales.Messages, source migration.Source, directory bool) {
 	if source == migration.ServerBox {
 		if !a.serverBoxReading.CompareAndSwap(false, true) {
@@ -308,7 +339,7 @@ func (a *App) readMigration(m locales.Messages, source migration.Source, directo
 		case source == migration.ServerBox:
 			if a.p.PickFile != nil {
 				var path string
-				path, err = a.p.PickFile(m.MigrationChooseServerBoxBackup())
+				path, err = a.p.PickFile(m.MigrationChooseServerBoxBackup(), migrationFileExtensions(source)...)
 				if path != "" {
 					paths = []string{path}
 				}
@@ -330,7 +361,7 @@ func (a *App) readMigration(m locales.Messages, source migration.Source, directo
 				case migration.CSV:
 					title = m.MigrationCSVChooseFile()
 				}
-				paths, err = a.p.PickFiles(title)
+				paths, err = a.p.PickFiles(title, migrationFileExtensions(source)...)
 			}
 		}
 		var result migration.Result
