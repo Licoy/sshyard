@@ -230,14 +230,11 @@ func channelLost(err error) bool {
 }
 
 // withOperation runs f on an SFTP channel of its own, which ending ctx
-// closes, then gives the channel back (release). An idempotent f may
-// take a channel at rest in the pool, and runs again once on a new one
-// when that channel turns out dead; any other f gets a new channel.
+// closes, then gives the channel back (release). Every operation may take
+// a channel at rest in the pool, exclusively. Only an idempotent f runs
+// again once on a new channel when the reused one turns out dead.
 func (c *Client) withOperation(ctx context.Context, idempotent bool, f func(sub *Client) error) error {
 	open := c.operationClient
-	if !idempotent {
-		open = c.newOperation
-	}
 	for {
 		sub, err := open(ctx)
 		if err != nil {
