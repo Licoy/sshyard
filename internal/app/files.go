@@ -262,6 +262,7 @@ type remoteSide struct {
 	connects int    // the connection the client is on
 	opening  bool
 	err      string
+	openErr  error // container open failed; wait for refresh or a new connection
 	// listErr says err came from listing this side. A list that works
 	// clears only that, so a plan or transfer error survives the refresh
 	// a finished transfer triggers in the same frame.
@@ -450,6 +451,7 @@ type filesState struct {
 		sync.Mutex
 		client   *sftpsvc.Client
 		connects int
+		err      error
 	}
 }
 
@@ -501,9 +503,9 @@ func (fs *filesState) close() {
 }
 
 // publish makes c the client transfers use.
-func (fs *filesState) publish(c *sftpsvc.Client, connects int) {
+func (fs *filesState) publish(c *sftpsvc.Client, connects int, err error) {
 	fs.pub.Lock()
-	fs.pub.client, fs.pub.connects = c, connects
+	fs.pub.client, fs.pub.connects, fs.pub.err = c, connects, err
 	fs.pub.Unlock()
 }
 
@@ -522,10 +524,10 @@ func (a *App) transferClient(cn *conn) func(context.Context) (*sftpsvc.Client, e
 				return nil, errors.New("sftp: " + st.State.String())
 			}
 			cn.fs.pub.Lock()
-			c, n := cn.fs.pub.client, cn.fs.pub.connects
+			c, n, err := cn.fs.pub.client, cn.fs.pub.connects, cn.fs.pub.err
 			cn.fs.pub.Unlock()
-			if c != nil && st.State == session.Connected && n == st.Connects {
-				return c, nil
+			if (c != nil || err != nil) && st.State == session.Connected && n == st.Connects {
+				return c, err
 			}
 			if st.State == session.Connected {
 				// the pane may not be showing, to open SFTP itself
@@ -557,16 +559,21 @@ func (a *App) ensureSFTP(cn *conn) {
 	s := &cn.fs.remote
 	st := cn.s.Status()
 	h := a.liveHost(cn.host)
-	sudo := h.SFTPSudo && h.SSH()
+	target := cn.dockerTarget
+	sudo := target == nil && h.SFTPSudo && h.SSH()
 	proto := filesProtocol(h.FileProtocol)
-	if st.State != session.Connected || s.opening || (s.client != nil && s.connects == st.Connects && s.client.Sudo() == sudo && (sudo || s.client.Protocol() == proto)) {
+	if st.State != session.Connected || s.opening {
+		return
+	}
+	if s.connects == st.Connects && (s.openErr != nil || s.client != nil &&
+		(target != nil || s.client.Sudo() == sudo && (sudo || s.client.Protocol() == proto))) {
 		return
 	}
 	if sudo && s.sudoHeld && s.client == nil && s.connects == st.Connects {
 		return
 	}
 	if s.client != nil {
-		cn.fs.publish(nil, 0)
+		cn.fs.publish(nil, 0, nil)
 		s.client.Close()
 		s.client = nil
 	}
@@ -576,18 +583,26 @@ func (a *App) ensureSFTP(cn *conn) {
 	if client == nil {
 		return
 	}
-	s.opening, s.err, s.listErr = true, "", false
+	s.opening, s.err, s.listErr, s.openErr = true, "", false, nil
 	connects := st.Connects
 	dir, start := s.dir, cn.host.RemoteDir
+	if target != nil {
+		start = ""
+	}
 	go func() {
 		var c *sftpsvc.Client
 		var err error
 		var pass string
 		var typed bool
-		if sudo {
+		switch {
+		case target != nil:
+			ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
+			c, err = sftpsvc.NewContainer(ctx, client, target.command, target.id)
+			cancel()
+		case sudo:
 			pass, typed = a.sudoPassword(h)
 			c, err = sftpsvc.NewSudo(context.Background(), client, pass)
-		} else {
+		default:
 			c, err = sftpsvc.NewProtocol(context.Background(), client, proto)
 		}
 		var home string
@@ -614,12 +629,22 @@ func (a *App) ensureSFTP(cn *conn) {
 		}
 		a.post(func() {
 			s.opening = false
+			if a.conns[cn.id] != cn || cn.s.Client() != client || cn.s.Status().Connects != connects {
+				if c != nil {
+					c.Close()
+				}
+				return
+			}
 			if err != nil {
 				s.err, s.listErr = err.Error(), true
 				if c != nil {
 					c.Close()
 				}
 				s.connects = connects
+				if target != nil {
+					s.openErr = err
+					cn.fs.publish(nil, connects, err)
+				}
 				if errors.Is(err, sftpsvc.ErrSudo) || errors.Is(err, sftpsvc.ErrSudoPassword) {
 					a.sudoFailed(cn, h, err, pass != "", typed)
 				}
@@ -630,7 +655,7 @@ func (a *App) ensureSFTP(cn *conn) {
 			s.listSeq++
 			s.cache = []dirListing{{dir: dir, entries: es, unfinished: un}}
 			s.show(dir, es)
-			cn.fs.publish(c, connects)
+			cn.fs.publish(c, connects, nil)
 			if cn.kind == layout.Files {
 				a.readNames(cn, c)
 			}
@@ -788,6 +813,12 @@ func (a *App) listAgain(cn *conn, remote bool) {
 		a.refreshLocal(&cn.fs.local)
 		return
 	}
+	if s := &cn.fs.remote; s.openErr != nil {
+		s.openErr = nil
+		cn.fs.publish(nil, 0, nil)
+		a.ensureSFTP(cn)
+		return
+	}
 	a.goTo(cn, true, cn.fs.remote.dir)
 }
 
@@ -826,7 +857,8 @@ func (a *App) Relay(from, to *conn, paths []string, dir string) {
 // sameServer says the files panes from and to are on the same server as
 // the same user: the same pane, connection or saved host.
 func sameServer(from, to *conn) bool {
-	return from == to || from.s == to.s || from.host.ID != "" && from.host.ID == to.host.ID
+	return sameContainer(from.dockerTarget, to.dockerTarget) &&
+		(from == to || from.s != nil && from.s == to.s || from.host.ID != "" && from.host.ID == to.host.ID)
 }
 
 // plan lists what a transfer of paths into dir copies, then asks about
@@ -1605,8 +1637,8 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 						a.listRemote(s, sftpsvc.RemoteParent(s.dir))
 					}
 				}},
-				barAction{Key: "rrefresh", Button: IconButton{Icon: icons.Refresh, Label: m.RemoteRefresh(), Disabled: off, Size: Tiny},
-					Do: func() { a.listRemote(s, s.dir) }},
+				barAction{Key: "rrefresh", Button: IconButton{Icon: icons.Refresh, Label: m.RemoteRefresh(), Disabled: off && s.openErr == nil, Size: Tiny},
+					Do: func() { a.listAgain(cn, true) }},
 				barAction{Key: "rsearch", Button: IconButton{Icon: icons.Search, Label: m.SearchRemoteFiles(), Active: s.search != nil, Toggle: true, Disabled: off, Size: Tiny},
 					Do: s.toggleSearch},
 				a.hiddenAction("rhidden", m),
@@ -1631,17 +1663,28 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 				remote := sideCard("remote").ObserveInput(func(ui.InputEvent) { fs.localActive = false })
 				remote.Children(func() {
 					if dual {
-						a.sideHeader(c, "rhead:"+strconv.Itoa(cn.id), tok, icons.Host, m.Remote(), remoteActions(), m)
+						if name := cn.containerName(); name != "" {
+							a.sideHeader(c, "rhead:"+strconv.Itoa(cn.id), tok, icons.Docker, a.pv(name), remoteActions(), m)
+						} else {
+							a.sideHeader(c, "rhead:"+strconv.Itoa(cn.id), tok, icons.Host, m.Remote(), remoteActions(), m)
+						}
 					} else {
 						// The breadcrumbs keep room for a few folders.
 						bar := ui.Row(c.Key("rbar")).Gap(2).MinHeight(24).Shrink(0).FillWidth().AlignItems(ui.Center)
 						bar.Children(func() {
+							if name := cn.containerName(); name != "" {
+								containerBadge(c, m, tok, a.pv(name))
+							}
 							ui.Row(c.Key("rcrumbsbox")).Grow(1).Shrink(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
 								if s.client != nil {
 									a.crumbsBar(c, cn, true, tok, m)
 								}
 							})
-							a.actionBar(c, "rbar:"+strconv.Itoa(cn.id), bar.Bounds().W, filesCrumbsMin+2, 2, remoteActions(), nil, m)
+							reserve := float32(filesCrumbsMin + 2)
+							if name := cn.containerName(); name != "" {
+								reserve += containerBadgeWidth(c, a.pv(name)) + 2
+							}
+							a.actionBar(c, "rbar:"+strconv.Itoa(cn.id), bar.Bounds().W, reserve, 2, remoteActions(), nil, m)
 						})
 					}
 					if s.client == nil {
@@ -1654,7 +1697,18 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 									a.reviewHostKey(cn)
 								}
 							}
-							if s.err != "" {
+							if s.openErr != nil {
+								// A container that cannot be opened says why, and
+								// opens again from here once it can.
+								msg, detail := a.containerFilesText(cn, m, s.openErr)
+								ui.Text(c, msg).TextColor(tok.Danger).FontSize(theme.Footnote)
+								if detail != "" {
+									ui.Text(c, detail).TextColor(tok.TextMuted).FontSize(theme.Caption)
+								}
+								if (IconButton{Icon: icons.Refresh, Label: m.RemoteRefresh()}).Clicked(c, "container-retry") {
+									a.listAgain(cn, true)
+								}
+							} else if s.err != "" {
 								ui.Text(c, a.pv(m.ErrGeneric(securityText(m, s.err)))).TextColor(tok.Danger).FontSize(theme.Footnote)
 							}
 							if s.sudoHeld {
@@ -1685,7 +1739,13 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 							ui.Text(c, m.Empty()).TextColor(tok.TextMuted).FontSize(theme.Footnote)
 						}
 					}
-					if s.err != "" {
+					if s.err != "" && cn.containerName() != "" {
+						msg, detail := a.containerFilesText(cn, m, errors.New(s.err))
+						ui.Text(c, msg).TextColor(tok.Danger).FontSize(theme.Footnote)
+						if detail != "" {
+							ui.Text(c, detail).TextColor(tok.TextMuted).FontSize(theme.Caption)
+						}
+					} else if s.err != "" {
 						ui.Text(c, m.ErrGeneric(securityText(m, s.err))).TextColor(tok.Danger).FontSize(theme.Footnote)
 					}
 				})

@@ -5647,6 +5647,18 @@ func (msgs Messages) EditorWindowTitle(name string, place string) string {
 	return Catalog.Format(msgs.locale, "editorWindowTitle", map[string]any{"name": name, "place": place})
 }
 
+// EditorContainerPlace says "{host} · Container {name}"
+// in the language the app shows.
+func EditorContainerPlace(host string, name string) string {
+	return In(i18n.Locale()).EditorContainerPlace(host, name)
+}
+
+// EditorContainerPlace says "{host} · Container {name}"
+// in the language of msgs.
+func (msgs Messages) EditorContainerPlace(host string, name string) string {
+	return Catalog.Format(msgs.locale, "editorContainerPlace", map[string]any{"host": host, "name": name})
+}
+
 // EditorFolders says "Folders"
 // in the language the app shows.
 func EditorFolders() string { return In(i18n.Locale()).EditorFolders() }
@@ -10363,6 +10375,96 @@ func DockerShell() string { return In(i18n.Locale()).DockerShell() }
 // in the language of msgs.
 func (msgs Messages) DockerShell() string {
 	return Catalog.Format(msgs.locale, "dockerShell", nil)
+}
+
+// DockerFilesNoShell says "This container has no sh shell. Its files cannot be opened here."
+// in the language the app shows.
+func DockerFilesNoShell() string { return In(i18n.Locale()).DockerFilesNoShell() }
+
+// DockerFilesNoShell says "This container has no sh shell. Its files cannot be opened here."
+// in the language of msgs.
+func (msgs Messages) DockerFilesNoShell() string {
+	return Catalog.Format(msgs.locale, "dockerFilesNoShell", nil)
+}
+
+// DockerFiles says "Browse Files in Container"
+// in the language the app shows.
+func DockerFiles() string { return In(i18n.Locale()).DockerFiles() }
+
+// DockerFiles says "Browse Files in Container"
+// in the language of msgs.
+func (msgs Messages) DockerFiles() string {
+	return Catalog.Format(msgs.locale, "dockerFiles", nil)
+}
+
+// DockerFilesIn says "Files in container “{name}”"
+// in the language the app shows.
+func DockerFilesIn(name string) string { return In(i18n.Locale()).DockerFilesIn(name) }
+
+// DockerFilesIn says "Files in container “{name}”"
+// in the language of msgs.
+func (msgs Messages) DockerFilesIn(name string) string {
+	return Catalog.Format(msgs.locale, "dockerFilesIn", map[string]any{"name": name})
+}
+
+// DockerFilesStopped says "The container is not running. Start it, then refresh."
+// in the language the app shows.
+func DockerFilesStopped() string { return In(i18n.Locale()).DockerFilesStopped() }
+
+// DockerFilesStopped says "The container is not running. Start it, then refresh."
+// in the language of msgs.
+func (msgs Messages) DockerFilesStopped() string {
+	return Catalog.Format(msgs.locale, "dockerFilesStopped", nil)
+}
+
+// DockerFilesUnavailable says "The Docker daemon on this server cannot be reached, so the container's files cannot be opened."
+// in the language the app shows.
+func DockerFilesUnavailable() string { return In(i18n.Locale()).DockerFilesUnavailable() }
+
+// DockerFilesUnavailable says "The Docker daemon on this server cannot be reached, so the container's files cannot be opened."
+// in the language of msgs.
+func (msgs Messages) DockerFilesUnavailable() string {
+	return Catalog.Format(msgs.locale, "dockerFilesUnavailable", nil)
+}
+
+// DockerFilesShellEncoding says "The container shell could not decode file commands safely."
+// in the language the app shows.
+func DockerFilesShellEncoding() string { return In(i18n.Locale()).DockerFilesShellEncoding() }
+
+// DockerFilesShellEncoding says "The container shell could not decode file commands safely."
+// in the language of msgs.
+func (msgs Messages) DockerFilesShellEncoding() string {
+	return Catalog.Format(msgs.locale, "dockerFilesShellEncoding", nil)
+}
+
+// DockerArchiveCanceling says "Stopping the archive operation…"
+// in the language the app shows.
+func DockerArchiveCanceling() string { return In(i18n.Locale()).DockerArchiveCanceling() }
+
+// DockerArchiveCanceling says "Stopping the archive operation…"
+// in the language of msgs.
+func (msgs Messages) DockerArchiveCanceling() string {
+	return Catalog.Format(msgs.locale, "dockerArchiveCanceling", nil)
+}
+
+// DockerArchiveNeedsSetsid says "The container needs setsid to run archive operations."
+// in the language the app shows.
+func DockerArchiveNeedsSetsid() string { return In(i18n.Locale()).DockerArchiveNeedsSetsid() }
+
+// DockerArchiveNeedsSetsid says "The container needs setsid to run archive operations."
+// in the language of msgs.
+func (msgs Messages) DockerArchiveNeedsSetsid() string {
+	return Catalog.Format(msgs.locale, "dockerArchiveNeedsSetsid", nil)
+}
+
+// DockerArchiveUnconfirmed says "The archive process may still be running. Its output was left in place."
+// in the language the app shows.
+func DockerArchiveUnconfirmed() string { return In(i18n.Locale()).DockerArchiveUnconfirmed() }
+
+// DockerArchiveUnconfirmed says "The archive process may still be running. Its output was left in place."
+// in the language of msgs.
+func (msgs Messages) DockerArchiveUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "dockerArchiveUnconfirmed", nil)
 }
 
 // DockerRemove says "Remove Container"

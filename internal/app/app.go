@@ -252,12 +252,13 @@ type conn struct {
 	// (see shellStart); tmuxConn is the connect it was last seen at,
 	// tmuxUp when, and tmuxAt when the tmux session the terminal is in
 	// was last read (tmuxReading while it is); see watchTmux
-	start       *shellStart
-	container   bool // a container's shell, whose files are not the host's: none listed
-	tmuxConn    int
-	tmuxUp      time.Time
-	tmuxAt      time.Time
-	tmuxReading bool
+	start        *shellStart
+	container    bool          // a terminal running a container shell
+	dockerTarget *dockerTarget // runtime-only filesystem binding
+	tmuxConn     int
+	tmuxUp       time.Time
+	tmuxAt       time.Time
+	tmuxReading  bool
 	// temp is the ID of the temporary host the pane was opened on, kept
 	// after it is saved as a host, so that what was typed for it goes
 	// when its last pane closes
@@ -1249,8 +1250,12 @@ func (a *App) openIn(hostID string, kind layout.Kind, at openAt, from *conn, dir
 			return 0, a.openSystemDesktop(h)
 		}
 	}
+	var target *dockerTarget
+	if kind == layout.Files && from != nil && from.host.ID == hostID {
+		target = from.dockerTarget
+	}
 	if ex := a.singleAt(kind, at); ex != nil {
-		return a.reuse(ex, hostID, 0)
+		return a.reuseTarget(ex, paneTarget{hostID: hostID, docker: target}, 0)
 	}
 	c, err := a.makeConnIn(hostID, kind, 0, dir)
 	var inUse *serialInUseError
@@ -1262,6 +1267,7 @@ func (a *App) openIn(hostID string, kind layout.Kind, at openAt, from *conn, dir
 	if err != nil {
 		return 0, err
 	}
+	c.dockerTarget = target
 	a.place(c, at)
 	return c.id, nil
 }

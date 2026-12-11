@@ -228,6 +228,9 @@ var (
 	ModeFull   = load("lock-unlock-line")
 )
 
+// ContainerFiles browses the files inside a Docker container.
+var ContainerFiles = Folder
+
 // Cloud backup: the section, backing up to a place, restoring from it,
 // and the kinds of place.
 var (

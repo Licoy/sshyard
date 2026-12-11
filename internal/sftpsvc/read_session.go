@@ -48,7 +48,7 @@ func (c *Client) operationClient(ctx context.Context) (*Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if c.sudo == nil && c.protocol != SCPOnly {
+	if c.container == nil && c.sudo == nil && c.protocol != SCPOnly {
 		if sub := c.operations.take(); sub != nil {
 			return sub, nil
 		}
@@ -100,6 +100,9 @@ func (c *Client) newOperation(ctx context.Context) (*Client, error) {
 func (c *Client) negotiateOperation(ctx context.Context) (*Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if c.container != nil {
+		return c.containerOperation()
 	}
 	if c.sudo != nil {
 		return c.sudoOperation(ctx)
