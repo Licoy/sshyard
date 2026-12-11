@@ -34,7 +34,7 @@ func TestAIToolCardStates(t *testing.T) {
 		if !tt.HasText(tc.want) {
 			t.Fatalf("%+v missing %q in %q", tc.card, tc.want, tt.Texts())
 		}
-		if tc.card.Status != "" && !tt.HasText("Approved: You") {
+		if tc.card.Status != "" && !tt.HasText("Approved · You") {
 			t.Fatalf("interrupted card lost approval: %q", tt.Texts())
 		}
 		if tc.card.Verdict == "" && tt.HasText(locales.In("en").AiVerdictReject()) {

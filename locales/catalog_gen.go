@@ -6623,11 +6623,11 @@ func (msgs Messages) AiAutoFull() string {
 	return Catalog.Format(msgs.locale, "aiAutoFull", nil)
 }
 
-// AiWhereRemote says "Remote: {host}"
+// AiWhereRemote says "Remote · {host}"
 // in the language the app shows.
 func AiWhereRemote(host string) string { return In(i18n.Locale()).AiWhereRemote(host) }
 
-// AiWhereRemote says "Remote: {host}"
+// AiWhereRemote says "Remote · {host}"
 // in the language of msgs.
 func (msgs Messages) AiWhereRemote(host string) string {
 	return Catalog.Format(msgs.locale, "aiWhereRemote", map[string]any{"host": host})
@@ -16427,11 +16427,11 @@ func (msgs Messages) AiToolSucceeded() string {
 	return Catalog.Format(msgs.locale, "aiToolSucceeded", nil)
 }
 
-// AiToolApproved says "Approved: {source}"
+// AiToolApproved says "Approved · {source}"
 // in the language the app shows.
 func AiToolApproved(source string) string { return In(i18n.Locale()).AiToolApproved(source) }
 
-// AiToolApproved says "Approved: {source}"
+// AiToolApproved says "Approved · {source}"
 // in the language of msgs.
 func (msgs Messages) AiToolApproved(source string) string {
 	return Catalog.Format(msgs.locale, "aiToolApproved", map[string]any{"source": source})
