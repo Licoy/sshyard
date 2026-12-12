@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Licoy/sshyard/internal/fonts"
 	"github.com/Licoy/sshyard/internal/icons"
@@ -607,7 +608,8 @@ func (a *App) prefTerminal(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 	})
 	a.highlightSection(c, m, tok, s, changed)
 	a.settingsSection(c, tok, icons.Completion, m.CompletionSection(), func(g *settingsGroup) {
-		g.row(m.TerminalCompletion(), m.TerminalCompletionNote(), func() {
+		note := m.TerminalCompletionNote() + "\n" + m.TerminalCompletionShortcut(a.suggestionKeyText(m))
+		g.row(m.TerminalCompletion(), note, func() {
 			codes := []string{settings.CompletionOff, settings.CompletionInline, settings.CompletionAuto}
 			a.completionChoice = max(slices.Index(codes, s.TerminalCompletion), 0)
 			if formSegmented(c.Key("completion"), &a.completionChoice, false, m.CompletionOff(), m.CompletionInline(), m.CompletionAuto()).Label(m.TerminalCompletion()).Changed() {
@@ -1008,8 +1010,48 @@ func keyCaps(goos string, mods ui.Modifiers, key ui.Key) []string {
 		out = append(out, "Backspace")
 	case key == ui.KeyInsert:
 		out = append(out, "Insert")
+	case key == ui.KeyRight:
+		out = append(out, "→")
+	case key == ui.KeyEnd:
+		out = append(out, "End")
+	case key == ui.KeyTab:
+		out = append(out, "Tab")
 	}
 	return out
+}
+
+// shortcutKeys lists the keys to show in settings. Super+Right is the
+// usual End key on Mac keyboards without a dedicated one.
+func (a *App) shortcutKeys(id string) ([]keymap.Combo, bool) {
+	k, custom := shortcutFor(runtime.GOOS, a.settings.Shortcuts, id)
+	if id == actTermSuggest && !custom {
+		if runtime.GOOS == "darwin" {
+			return suggestionDefaults[:], false
+		}
+		return suggestionDefaults[:2], false
+	}
+	return []keymap.Combo{k}, custom
+}
+
+func (a *App) suggestionKeyText(m locales.Messages) string {
+	keys, _ := a.shortcutKeys(actTermSuggest)
+	var names []string
+	for _, k := range keys {
+		names = append(names, shortcutText(runtime.GOOS, k.Mods, k.Key))
+	}
+	return strings.Join(names, " "+m.ShortcutOr()+" ")
+}
+
+func shortcutCaps(c *ui.Context, m locales.Messages, keys []keymap.Combo) {
+	tok := currentTokens(c)
+	for i, k := range keys {
+		if i > 0 {
+			ui.Text(c, m.ShortcutOr()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
+		}
+		for _, cap := range keyCaps(runtime.GOOS, k.Mods, k.Key) {
+			keyCap(c, tok, cap)
+		}
+	}
 }
 
 // shortcutsPage lists the actions with their shortcuts: each records a
@@ -1018,30 +1060,30 @@ func (a *App) shortcutsPage(c *ui.Context, m locales.Messages, tok theme.Tokens)
 	custom := false
 	a.settingsSection(c, tok, nil, "", func(g *settingsGroup) {
 		for _, ac := range actions {
-			k := a.keyOf(ac.id)
+			keys, changed := a.shortcutKeys(ac.id)
 			label := ac.label(m)
 			recording := a.recording == ac.id
 			note := ""
 			switch {
 			case recording:
 				note = m.ShortcutRecordHint()
-			case ac.id == actTermCopy && k == (keymap.Combo{Mods: ui.Ctrl, Key: ui.KeyC}):
+			case ac.id == actTermSuggest:
+				note = m.ShortcutSuggestionNote()
+			case ac.id == actTermCopy && keys[0] == (keymap.Combo{Mods: ui.Ctrl, Key: ui.KeyC}):
 				note = m.ShortcutTerminalCopyCtrlCNote()
 			}
-			custom = custom || k != ac.def
+			custom = custom || changed
 			g.row(label, note, func() {
 				if recording {
 					a.shortcutRecorder(c, m, tok, label)
 					return
 				}
-				for _, cap := range keyCaps(runtime.GOOS, k.Mods, k.Key) {
-					keyCap(c, tok, cap)
-				}
+				shortcutCaps(c, m, keys)
 				if (IconButton{Icon: icons.Record, Label: m.ShortcutRecord(label), Size: Small}).Clicked(c, "sc:rec:"+ac.id) {
 					a.recording, a.recordErr = ac.id, ""
 				}
-				if k != ac.def && (IconButton{Icon: icons.Reset, Label: m.ShortcutReset(label), Size: Small}).Clicked(c, "sc:reset:"+ac.id) {
-					if err := a.setShortcut(ac.id, ac.def); err != nil {
+				if changed && (IconButton{Icon: icons.Reset, Label: m.ShortcutReset(label), Size: Small}).Clicked(c, "sc:reset:"+ac.id) {
+					if err := a.setShortcut(m, ac.id, keymap.Combo{}); err != nil {
 						a.toastError(m.ErrGeneric(err.Error()))
 					}
 				}
@@ -1137,11 +1179,7 @@ func (a *App) recordKey(m locales.Messages, ev ui.InputEvent) {
 		}
 		k = keymap.Combo{Mods: ev.Mods, Key: key}
 	}
-	if p := a.shortcutProblem(m, a.recording, k); p != "" {
-		a.recordErr = p
-		return
-	}
-	if err := a.setShortcut(a.recording, k); err != nil {
+	if err := a.setShortcut(m, a.recording, k); err != nil {
 		a.recordErr = m.ErrGeneric(err.Error())
 		return
 	}
