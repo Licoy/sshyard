@@ -1773,10 +1773,13 @@ func (a *App) finishCloseSession(c *conn) {
 	a.keepRailWidth(c)
 	t, _ := a.ws.Locate(id)
 	active := t != nil && t == a.ws.ActiveTab()
+	held := active && t.Focused().ID == id
 	a.ws.Close(id)
 	delete(a.conns, id)
 	if c.kind == layout.Files && active && a.ws.ActiveTab() == t {
 		a.focusFirstTerminal(t)
+	} else if held {
+		a.refocusAfterClose(t)
 	}
 	if c.kind == layout.Broadcast {
 		// Typing goes to several terminals only while the pane shows.
@@ -1815,6 +1818,23 @@ func (a *App) focusFirstTerminal(t *layout.Tab) {
 	}
 	t.Focus = first.ID
 	a.focusReq = first.Item.ID
+}
+
+// refocusAfterClose passes the keyboard on once the focused pane of the
+// shown tab t closed, so typing goes on without a click: in t, to its
+// terminal opened first unless t already falls back on a terminal; with
+// t gone, to the focused pane of the tab shown in its place.
+func (a *App) refocusAfterClose(t *layout.Tab) {
+	nt := a.ws.ActiveTab()
+	if nt == nil {
+		return
+	}
+	if nt == t {
+		if c := a.conns[t.Focused().ID]; c == nil || c.kind != layout.Terminal {
+			a.focusFirstTerminal(t)
+		}
+	}
+	a.focusReq = nt.Focused().ID
 }
 
 // releaseTermNo forgets a host's pane numbers once its last terminal
