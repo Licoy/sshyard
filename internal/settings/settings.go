@@ -181,7 +181,13 @@ type Settings struct {
 	ExternalUpload string `json:"externalUpload,omitempty"`
 	// ExternalNotify shows a notice after an external edit is uploaded.
 	ExternalNotify bool `json:"externalNotify"`
-	// HideHiddenFiles hides dotfiles in the files pane.
+	// HideHiddenLocal and HideHiddenRemote hide the hidden files (dotfiles,
+	// and on Windows those marked hidden) of the files panes' local and
+	// remote sides, each on its own.
+	HideHiddenLocal  bool `json:"hideHiddenLocal,omitempty"`
+	HideHiddenRemote bool `json:"hideHiddenRemote,omitempty"`
+	// HideHiddenFiles is the one switch older files kept for both sides;
+	// Normalize moves it into HideHiddenLocal and HideHiddenRemote.
 	HideHiddenFiles bool `json:"hideHiddenFiles,omitempty"`
 	// UploadFileMode sets octal permissions for ordinary uploads when nonempty.
 	UploadFileMode string `json:"uploadFileMode,omitempty"`
@@ -1288,6 +1294,9 @@ func (s *Settings) Normalize() {
 	}
 	if s.FilesEdge != FilesBelow {
 		s.FilesEdge = FilesRight
+	}
+	if s.HideHiddenFiles {
+		s.HideHiddenLocal, s.HideHiddenRemote, s.HideHiddenFiles = true, true, false
 	}
 	if s.FilesZoom == 100 || !slices.Contains(FilesZooms, s.FilesZoom) {
 		s.FilesZoom = 0

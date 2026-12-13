@@ -972,7 +972,7 @@ func (a *App) ApplySettings(s settings.Settings) error {
 	}
 	concurrencyChanged := s.TransferConcurrency != old.TransferConcurrency
 	uploadModeChanged := s.UploadFileMode != old.UploadFileMode
-	hiddenChanged := s.HideHiddenFiles != old.HideHiddenFiles
+	hiddenChanged := s.HideHiddenLocal != old.HideHiddenLocal || s.HideHiddenRemote != old.HideHiddenRemote
 	if concurrencyChanged || uploadModeChanged || hiddenChanged {
 		for _, c := range a.conns {
 			if c.fs == nil {
@@ -985,8 +985,8 @@ func (a *App) ApplySettings(s settings.Settings) error {
 				c.fs.transfers.SetUploadMode(s.UploadMode())
 			}
 			if hiddenChanged {
-				c.fs.remote.setShowHidden(!s.HideHiddenFiles)
-				c.fs.local.setShowHidden(!s.HideHiddenFiles)
+				c.fs.remote.setShowHidden(!s.HideHiddenRemote)
+				c.fs.local.setShowHidden(!s.HideHiddenLocal)
 			}
 		}
 	}

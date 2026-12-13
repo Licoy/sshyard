@@ -21623,6 +21623,46 @@ func (msgs Messages) FilesZoomNote() string {
 	return Catalog.Format(msgs.locale, "filesZoomNote", nil)
 }
 
+// FilesZoomIn says "Zoom in files"
+// in the language the app shows.
+func FilesZoomIn() string { return In(i18n.Locale()).FilesZoomIn() }
+
+// FilesZoomIn says "Zoom in files"
+// in the language of msgs.
+func (msgs Messages) FilesZoomIn() string {
+	return Catalog.Format(msgs.locale, "filesZoomIn", nil)
+}
+
+// FilesZoomOut says "Zoom out files"
+// in the language the app shows.
+func FilesZoomOut() string { return In(i18n.Locale()).FilesZoomOut() }
+
+// FilesZoomOut says "Zoom out files"
+// in the language of msgs.
+func (msgs Messages) FilesZoomOut() string {
+	return Catalog.Format(msgs.locale, "filesZoomOut", nil)
+}
+
+// FilesZoomReset says "Reset files zoom"
+// in the language the app shows.
+func FilesZoomReset() string { return In(i18n.Locale()).FilesZoomReset() }
+
+// FilesZoomReset says "Reset files zoom"
+// in the language of msgs.
+func (msgs Messages) FilesZoomReset() string {
+	return Catalog.Format(msgs.locale, "filesZoomReset", nil)
+}
+
+// FilesZoomNow says "Files zoom: {zoom}"
+// in the language the app shows.
+func FilesZoomNow(zoom string) string { return In(i18n.Locale()).FilesZoomNow(zoom) }
+
+// FilesZoomNow says "Files zoom: {zoom}"
+// in the language of msgs.
+func (msgs Messages) FilesZoomNow(zoom string) string {
+	return Catalog.Format(msgs.locale, "filesZoomNow", map[string]any{"zoom": zoom})
+}
+
 // SftpSudo says "Files (SFTP)"
 // in the language the app shows.
 func SftpSudo() string { return In(i18n.Locale()).SftpSudo() }
@@ -23491,14 +23531,84 @@ func (msgs Messages) ShowHiddenFiles() string {
 	return Catalog.Format(msgs.locale, "showHiddenFiles", nil)
 }
 
-// ShowHiddenFilesNote says "Show files and folders whose names start with a dot. A files pane can also switch it from its toolbar, its menu or a …"
+// ShowHiddenLocal says "Show local hidden files"
 // in the language the app shows.
-func ShowHiddenFilesNote() string { return In(i18n.Locale()).ShowHiddenFilesNote() }
+func ShowHiddenLocal() string { return In(i18n.Locale()).ShowHiddenLocal() }
 
-// ShowHiddenFilesNote says "Show files and folders whose names start with a dot. A files pane can also switch it from its toolbar, its menu or a …"
+// ShowHiddenLocal says "Show local hidden files"
 // in the language of msgs.
-func (msgs Messages) ShowHiddenFilesNote() string {
-	return Catalog.Format(msgs.locale, "showHiddenFilesNote", nil)
+func (msgs Messages) ShowHiddenLocal() string {
+	return Catalog.Format(msgs.locale, "showHiddenLocal", nil)
+}
+
+// ShowHiddenLocalNote says "Show the files and folders on this computer whose names start with a dot, or that Windows marks hidden. The local sid…"
+// in the language the app shows.
+func ShowHiddenLocalNote() string { return In(i18n.Locale()).ShowHiddenLocalNote() }
+
+// ShowHiddenLocalNote says "Show the files and folders on this computer whose names start with a dot, or that Windows marks hidden. The local sid…"
+// in the language of msgs.
+func (msgs Messages) ShowHiddenLocalNote() string {
+	return Catalog.Format(msgs.locale, "showHiddenLocalNote", nil)
+}
+
+// ShowHiddenRemote says "Show remote hidden files"
+// in the language the app shows.
+func ShowHiddenRemote() string { return In(i18n.Locale()).ShowHiddenRemote() }
+
+// ShowHiddenRemote says "Show remote hidden files"
+// in the language of msgs.
+func (msgs Messages) ShowHiddenRemote() string {
+	return Catalog.Format(msgs.locale, "showHiddenRemote", nil)
+}
+
+// ShowHiddenRemoteNote says "Show the files and folders on servers whose names start with a dot. The remote side's toolbar, its menu or the shortc…"
+// in the language the app shows.
+func ShowHiddenRemoteNote() string { return In(i18n.Locale()).ShowHiddenRemoteNote() }
+
+// ShowHiddenRemoteNote says "Show the files and folders on servers whose names start with a dot. The remote side's toolbar, its menu or the shortc…"
+// in the language of msgs.
+func (msgs Messages) ShowHiddenRemoteNote() string {
+	return Catalog.Format(msgs.locale, "showHiddenRemoteNote", nil)
+}
+
+// HiddenLocalShown says "Local: hidden files shown"
+// in the language the app shows.
+func HiddenLocalShown() string { return In(i18n.Locale()).HiddenLocalShown() }
+
+// HiddenLocalShown says "Local: hidden files shown"
+// in the language of msgs.
+func (msgs Messages) HiddenLocalShown() string {
+	return Catalog.Format(msgs.locale, "hiddenLocalShown", nil)
+}
+
+// HiddenLocalHidden says "Local: hidden files hidden"
+// in the language the app shows.
+func HiddenLocalHidden() string { return In(i18n.Locale()).HiddenLocalHidden() }
+
+// HiddenLocalHidden says "Local: hidden files hidden"
+// in the language of msgs.
+func (msgs Messages) HiddenLocalHidden() string {
+	return Catalog.Format(msgs.locale, "hiddenLocalHidden", nil)
+}
+
+// HiddenRemoteShown says "Remote: hidden files shown"
+// in the language the app shows.
+func HiddenRemoteShown() string { return In(i18n.Locale()).HiddenRemoteShown() }
+
+// HiddenRemoteShown says "Remote: hidden files shown"
+// in the language of msgs.
+func (msgs Messages) HiddenRemoteShown() string {
+	return Catalog.Format(msgs.locale, "hiddenRemoteShown", nil)
+}
+
+// HiddenRemoteHidden says "Remote: hidden files hidden"
+// in the language the app shows.
+func HiddenRemoteHidden() string { return In(i18n.Locale()).HiddenRemoteHidden() }
+
+// HiddenRemoteHidden says "Remote: hidden files hidden"
+// in the language of msgs.
+func (msgs Messages) HiddenRemoteHidden() string {
+	return Catalog.Format(msgs.locale, "hiddenRemoteHidden", nil)
 }
 
 // UploadFileMode says "Uploaded file permissions"
