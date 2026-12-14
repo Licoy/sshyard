@@ -689,6 +689,12 @@ func (a *App) sendAI(cn *conn) {
 	// when the end is revealed in the same layout, and lands at the top.
 	cn.ai.scroll.Y = 1e9
 	if cn.ai.running {
+		if err := cn.ai.acp.checkAttachments(cn.ai.attach); err != nil {
+			a.toast(func(m locales.Messages) ui.Toast {
+				return ui.Toast{Title: aiErrLine(m, aiErrText(err)), Type: "error"}
+			})
+			return
+		}
 		a.steerAI(cn)
 	} else {
 		a.SendAI(cn.id, cn.ai.input)
@@ -1013,6 +1019,10 @@ func aiErrLine(m locales.Messages, s string) string {
 		return m.AiACPProtocolFailed()
 	case "acp-session":
 		return m.AiACPSessionFailed()
+	case "acp-image":
+		return m.AiACPImageUnsupported()
+	case "acp-pdf":
+		return m.AiACPPDFUnsupported()
 	case "acp-incomplete":
 		return m.AiACPIncomplete()
 	case "acp-warning":

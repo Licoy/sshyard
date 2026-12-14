@@ -34,6 +34,9 @@ type Config struct {
 	CwdFollow  func() string
 	// OnUpdate is called from a background goroutine and must not block.
 	OnUpdate func(Update)
+	// BeforePrompt commits the draft after local validation, just before
+	// submitting to the agent. An error leaves the prompt unsent.
+	BeforePrompt func(context.Context) error
 	// Resume is an earlier session of this agent to load instead of
 	// opening a new one, when the agent can; empty opens a new one.
 	Resume Resume
@@ -49,10 +52,12 @@ type Resume struct {
 	Cwd string
 }
 
-// Resource is an embedded prompt block.
+// Resource is text, or an attachment with its original MIME type and bytes.
 type Resource struct {
 	URI  string
 	Text string
+	MIME string
+	Data []byte
 }
 
 // AuthChoice is one login method the agent offered.
@@ -88,7 +93,10 @@ type Session struct {
 	bridgeToken string
 	mcpHTTP     bool
 	// canLoad is whether the agent offered session/load.
-	canLoad bool
+	canLoad  bool
+	images   bool
+	embedded bool
+	pdfs     bool
 
 	mu          sync.Mutex
 	sid         sdk.SessionId
@@ -336,6 +344,16 @@ func (s *Session) initialize(ctx context.Context) error {
 	}
 	s.mcpHTTP = resp.AgentCapabilities.McpCapabilities.Http
 	s.canLoad = resp.AgentCapabilities.LoadSession
+	caps := resp.AgentCapabilities.PromptCapabilities
+	s.images = caps.Image
+	s.embedded = caps.EmbeddedContext
+	// Embedded context alone doesn't mean the adapter passes PDFs to
+	// the model. Codex, for example, turns a blob into text.
+	claude := s.cfg.Type == "claude"
+	if resp.AgentInfo != nil {
+		claude = resp.AgentInfo.Name == "@agentclientprotocol/claude-agent-acp"
+	}
+	s.pdfs = claude && caps.EmbeddedContext
 	return nil
 }
 
@@ -529,20 +547,9 @@ func (s *Session) Prompt(ctx context.Context, text string, resources []Resource)
 	if sid == "" {
 		return "", errors.New("session is not open")
 	}
-	blocks := make([]sdk.ContentBlock, 0, 2+len(resources))
-	if text != "" {
-		blocks = append(blocks, sdk.TextBlock(s.outbound(text)))
-	}
-	for _, r := range resources {
-		if r.URI == "" {
-			return "", errInvalid
-		}
-		blocks = append(blocks, sdk.ResourceBlock(sdk.EmbeddedResourceResource{
-			TextResourceContents: &sdk.TextResourceContents{Uri: s.outbound(r.URI), Text: s.outbound(r.Text)},
-		}))
-	}
-	if len(blocks) == 0 {
-		return "", errors.New("empty prompt")
+	blocks, err := s.promptBlocks(text, resources)
+	if err != nil {
+		return "", err
 	}
 
 	t, err := s.beginTurn(ctx)
@@ -550,6 +557,11 @@ func (s *Session) Prompt(ctx context.Context, text string, resources []Resource)
 		return "", err
 	}
 	defer s.finishTurn(t)
+	if s.cfg.BeforePrompt != nil {
+		if err := s.cfg.BeforePrompt(t.ctx); err != nil {
+			return "", err
+		}
+	}
 	// An agent without a system prompt of SSHYard's learns where it works
 	// before its first request.
 	s.mu.Lock()
@@ -557,9 +569,7 @@ func (s *Session) Prompt(ctx context.Context, text string, resources []Resource)
 	s.introduced = true
 	s.mu.Unlock()
 	if introduce {
-		blocks = append([]sdk.ContentBlock{sdk.ResourceBlock(sdk.EmbeddedResourceResource{
-			TextResourceContents: &sdk.TextResourceContents{Uri: "sshyard://instructions", Text: Instructions},
-		})}, blocks...)
+		blocks = append([]sdk.ContentBlock{s.textResource("sshyard://instructions", Instructions)}, blocks...)
 	}
 	resp, err := s.conn.Prompt(t.ctx, sdk.PromptRequest{SessionId: sid, Prompt: blocks})
 	s.flushUpdates()

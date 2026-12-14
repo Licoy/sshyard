@@ -16617,14 +16617,24 @@ func (msgs Messages) AiAttachUnsupported(name string) string {
 	return Catalog.Format(msgs.locale, "aiAttachUnsupported", map[string]any{"name": name})
 }
 
-// AiAttachTextOnly says "“{name}” can’t be attached: this agent reads text files only."
+// AiACPImageUnsupported says "This agent doesn’t support images. Remove the images or switch agents to send your question."
 // in the language the app shows.
-func AiAttachTextOnly(name string) string { return In(i18n.Locale()).AiAttachTextOnly(name) }
+func AiACPImageUnsupported() string { return In(i18n.Locale()).AiACPImageUnsupported() }
 
-// AiAttachTextOnly says "“{name}” can’t be attached: this agent reads text files only."
+// AiACPImageUnsupported says "This agent doesn’t support images. Remove the images or switch agents to send your question."
 // in the language of msgs.
-func (msgs Messages) AiAttachTextOnly(name string) string {
-	return Catalog.Format(msgs.locale, "aiAttachTextOnly", map[string]any{"name": name})
+func (msgs Messages) AiACPImageUnsupported() string {
+	return Catalog.Format(msgs.locale, "aiACPImageUnsupported", nil)
+}
+
+// AiACPPDFUnsupported says "This agent doesn’t support PDFs. Remove the PDFs or switch agents to send your question."
+// in the language the app shows.
+func AiACPPDFUnsupported() string { return In(i18n.Locale()).AiACPPDFUnsupported() }
+
+// AiACPPDFUnsupported says "This agent doesn’t support PDFs. Remove the PDFs or switch agents to send your question."
+// in the language of msgs.
+func (msgs Messages) AiACPPDFUnsupported() string {
+	return Catalog.Format(msgs.locale, "aiACPPDFUnsupported", nil)
 }
 
 // AiAttachReadFailed says "Couldn’t read “{name}”."

@@ -524,7 +524,6 @@ func (a *App) SendAI(id int, text string) {
 		return
 	}
 	if settings.IsACP(c.ai.agent) {
-		a.noteQuestion(c, text, files)
 		a.sendACP(c, text, files)
 		return
 	}

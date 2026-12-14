@@ -41,6 +41,7 @@ type acpRuntime struct {
 	// resources have been closed.
 	gone     chan struct{}
 	closeErr error
+	draft    *acpDraft // UI thread only, until the prompt is ready to submit
 }
 
 type acpFailure struct {
@@ -147,6 +148,9 @@ func (a *App) waitACP() {
 
 func (r *acpRuntime) start(ctx context.Context, a *App, cfg session.Config, key, agent string, options acp.Config) error {
 	locateACP(ctx, agent, &options)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	client, release, err := a.pool.Acquire(ctx, key, cfg)
 	if err != nil {
 		return &acpFailure{"host", err}
@@ -214,6 +218,10 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 		return
 	}
 	a.refreshMode(c)
+	if err := state.acp.checkAttachments(files); err != nil {
+		state.items = append(state.items, aiItem{kind: "err", text: aiErrText(err)})
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r := c.ai.acp
 	fresh := r == nil
@@ -250,6 +258,7 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 	id := c.id
 	c.ai.turn++
 	turn := c.ai.turn
+	options.BeforePrompt = a.beforeACPPrompt(c, r)
 	options.OnUpdate = func(update acp.Update) {
 		a.post(func() {
 			current := a.conns[id]
@@ -267,17 +276,14 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 		resources = append(resources, acp.Resource{URI: "sshyard://terminal", Text: agent.WrapUntrusted("terminal", terminal)})
 	}
 	for i, f := range files {
+		uri := "sshyard://attachment/" + strconv.Itoa(i+1) + "/" + url.PathEscape(f.name)
 		if f.text() {
-			uri := "sshyard://attachment/" + strconv.Itoa(i+1) + "/" + url.PathEscape(f.name)
 			resources = append(resources, acp.Resource{URI: uri, Text: agent.WrapUntrusted("file "+f.name, string(f.data))})
+		} else {
+			resources = append(resources, acp.Resource{URI: uri, MIME: f.mime, Data: f.data})
 		}
 	}
-	c.ai.items = append(c.ai.items, aiItem{kind: "user", text: text, files: files})
-	c.ai.turnStart = len(c.ai.items)
-	c.ai.input = ""
-	c.ai.attach = nil
-	c.ai.task = text
-	c.ai.gen++
+	r.takeDraft(state, text)
 	c.ai.running = true
 	c.ai.paused = false
 	c.ai.cancel = cancel
@@ -321,10 +327,7 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 				err = &acpFailure{"incomplete", errors.New("agent did not finish the turn")}
 			}
 			if err != nil && ctx.Err() == nil {
-				var failure *acpFailure
-				if !errors.As(err, &failure) {
-					err = &acpFailure{"session", err}
-				}
+				err = acpPromptFailure(err)
 			}
 		}
 		r.mu.Lock()
@@ -362,11 +365,15 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 			if closing && current.ai.acp == r {
 				current.ai.acp = nil
 			}
-			if sid != "" {
+			if r.draft != nil {
+				r.restoreDraft(state)
+				if onlyAICancellation(err) {
+					// There is no submitted turn to mark interrupted.
+					state.interrupting = false
+				}
+			} else if sid != "" {
 				current.ai.acpSID, current.ai.acpAgent, current.ai.acpCwd = sid, backend, sandbox
 			}
-			// The built-in agent's messages no longer hold all of it.
-			current.ai.msgs = nil
 			a.onAIDone(id, err)
 		})
 	}()
@@ -452,6 +459,9 @@ func (a *App) setAIAgent(c *conn, backend string) {
 		return
 	}
 	a.invalidateAI(c)
+	if r := c.ai.acpLast; r != nil && r.draft != nil {
+		r.restoreDraft(c.ai)
+	}
 	c.ai.turn++
 	c.ai.running = false
 	c.ai.cancel = nil
@@ -476,5 +486,7 @@ func onlyAICancellation(err error) bool {
 	if cause := errors.Unwrap(err); cause != nil {
 		return onlyAICancellation(cause)
 	}
-	return err == context.Canceled || err == context.DeadlineExceeded
+	// A cancelled network dial reports a leaf matching context.Canceled
+	// through Is. Joined cleanup failures must still pass individually.
+	return errors.Is(err, context.Canceled) || err == context.DeadlineExceeded
 }
