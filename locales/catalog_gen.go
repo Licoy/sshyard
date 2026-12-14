@@ -4661,6 +4661,306 @@ func (msgs Messages) ConflictMessage(name string, dir string) string {
 	return Catalog.Format(msgs.locale, "conflictMessage", map[string]any{"name": name, "dir": dir})
 }
 
+// CompareDirs says "Compare Folders"
+// in the language the app shows.
+func CompareDirs() string { return In(i18n.Locale()).CompareDirs() }
+
+// CompareDirs says "Compare Folders"
+// in the language of msgs.
+func (msgs Messages) CompareDirs() string {
+	return Catalog.Format(msgs.locale, "compareDirs", nil)
+}
+
+// ComparingDirs says "Comparing folders…"
+// in the language the app shows.
+func ComparingDirs() string { return In(i18n.Locale()).ComparingDirs() }
+
+// ComparingDirs says "Comparing folders…"
+// in the language of msgs.
+func (msgs Messages) ComparingDirs() string {
+	return Catalog.Format(msgs.locale, "comparingDirs", nil)
+}
+
+// ErrPlanChanged says "Files have changed. Review them again before transferring."
+// in the language the app shows.
+func ErrPlanChanged() string { return In(i18n.Locale()).ErrPlanChanged() }
+
+// ErrPlanChanged says "Files have changed. Review them again before transferring."
+// in the language of msgs.
+func (msgs Messages) ErrPlanChanged() string {
+	return Catalog.Format(msgs.locale, "errPlanChanged", nil)
+}
+
+// ErrPlanTooDeep says "Folders are nested too deeply."
+// in the language the app shows.
+func ErrPlanTooDeep() string { return In(i18n.Locale()).ErrPlanTooDeep() }
+
+// ErrPlanTooDeep says "Folders are nested too deeply."
+// in the language of msgs.
+func (msgs Messages) ErrPlanTooDeep() string {
+	return Catalog.Format(msgs.locale, "errPlanTooDeep", nil)
+}
+
+// ErrPlanTooLarge says "Too many files and folders."
+// in the language the app shows.
+func ErrPlanTooLarge() string { return In(i18n.Locale()).ErrPlanTooLarge() }
+
+// ErrPlanTooLarge says "Too many files and folders."
+// in the language of msgs.
+func (msgs Messages) ErrPlanTooLarge() string {
+	return Catalog.Format(msgs.locale, "errPlanTooLarge", nil)
+}
+
+// ErrPlanLoop says "A folder contains itself."
+// in the language the app shows.
+func ErrPlanLoop() string { return In(i18n.Locale()).ErrPlanLoop() }
+
+// ErrPlanLoop says "A folder contains itself."
+// in the language of msgs.
+func (msgs Messages) ErrPlanLoop() string {
+	return Catalog.Format(msgs.locale, "errPlanLoop", nil)
+}
+
+// OverwriteOlder says "Replace Older Files Only"
+// in the language the app shows.
+func OverwriteOlder() string { return In(i18n.Locale()).OverwriteOlder() }
+
+// OverwriteOlder says "Replace Older Files Only"
+// in the language of msgs.
+func (msgs Messages) OverwriteOlder() string {
+	return Catalog.Format(msgs.locale, "overwriteOlder", nil)
+}
+
+// CompareManual says "Choose what to do with this file. For the rest, only older files will be replaced; conflicts still need your decision."
+// in the language the app shows.
+func CompareManual() string { return In(i18n.Locale()).CompareManual() }
+
+// CompareManual says "Choose what to do with this file. For the rest, only older files will be replaced; conflicts still need your decision."
+// in the language of msgs.
+func (msgs Messages) CompareManual() string {
+	return Catalog.Format(msgs.locale, "compareManual", nil)
+}
+
+// CompareSource says "Source"
+// in the language the app shows.
+func CompareSource() string { return In(i18n.Locale()).CompareSource() }
+
+// CompareSource says "Source"
+// in the language of msgs.
+func (msgs Messages) CompareSource() string {
+	return Catalog.Format(msgs.locale, "compareSource", nil)
+}
+
+// CompareTarget says "Destination"
+// in the language the app shows.
+func CompareTarget() string { return In(i18n.Locale()).CompareTarget() }
+
+// CompareTarget says "Destination"
+// in the language of msgs.
+func (msgs Messages) CompareTarget() string {
+	return Catalog.Format(msgs.locale, "compareTarget", nil)
+}
+
+// CompareSourceNewer says "Source is newer"
+// in the language the app shows.
+func CompareSourceNewer() string { return In(i18n.Locale()).CompareSourceNewer() }
+
+// CompareSourceNewer says "Source is newer"
+// in the language of msgs.
+func (msgs Messages) CompareSourceNewer() string {
+	return Catalog.Format(msgs.locale, "compareSourceNewer", nil)
+}
+
+// CompareTargetNewer says "Destination is newer"
+// in the language the app shows.
+func CompareTargetNewer() string { return In(i18n.Locale()).CompareTargetNewer() }
+
+// CompareTargetNewer says "Destination is newer"
+// in the language of msgs.
+func (msgs Messages) CompareTargetNewer() string {
+	return Catalog.Format(msgs.locale, "compareTargetNewer", nil)
+}
+
+// CompareSame says "Same size, time within 1 s"
+// in the language the app shows.
+func CompareSame() string { return In(i18n.Locale()).CompareSame() }
+
+// CompareSame says "Same size, time within 1 s"
+// in the language of msgs.
+func (msgs Messages) CompareSame() string {
+	return Catalog.Format(msgs.locale, "compareSame", nil)
+}
+
+// CompareReverse says "Will replace {n} newer files"
+// in the language the app shows.
+func CompareReverse(n string) string { return In(i18n.Locale()).CompareReverse(n) }
+
+// CompareReverse says "Will replace {n} newer files"
+// in the language of msgs.
+func (msgs Messages) CompareReverse(n string) string {
+	return Catalog.Format(msgs.locale, "compareReverse", map[string]any{"n": n})
+}
+
+// CompareConflict says "Conflict"
+// in the language the app shows.
+func CompareConflict() string { return In(i18n.Locale()).CompareConflict() }
+
+// CompareConflict says "Conflict"
+// in the language of msgs.
+func (msgs Messages) CompareConflict() string {
+	return Catalog.Format(msgs.locale, "compareConflict", nil)
+}
+
+// CompareBlocked says "Unavailable"
+// in the language the app shows.
+func CompareBlocked() string { return In(i18n.Locale()).CompareBlocked() }
+
+// CompareBlocked says "Unavailable"
+// in the language of msgs.
+func (msgs Messages) CompareBlocked() string {
+	return Catalog.Format(msgs.locale, "compareBlocked", nil)
+}
+
+// CompareLocalNewer says "Local newer"
+// in the language the app shows.
+func CompareLocalNewer() string { return In(i18n.Locale()).CompareLocalNewer() }
+
+// CompareLocalNewer says "Local newer"
+// in the language of msgs.
+func (msgs Messages) CompareLocalNewer() string {
+	return Catalog.Format(msgs.locale, "compareLocalNewer", nil)
+}
+
+// CompareRemoteNewer says "Remote newer"
+// in the language the app shows.
+func CompareRemoteNewer() string { return In(i18n.Locale()).CompareRemoteNewer() }
+
+// CompareRemoteNewer says "Remote newer"
+// in the language of msgs.
+func (msgs Messages) CompareRemoteNewer() string {
+	return Catalog.Format(msgs.locale, "compareRemoteNewer", nil)
+}
+
+// CompareLocalOnly says "Local only"
+// in the language the app shows.
+func CompareLocalOnly() string { return In(i18n.Locale()).CompareLocalOnly() }
+
+// CompareLocalOnly says "Local only"
+// in the language of msgs.
+func (msgs Messages) CompareLocalOnly() string {
+	return Catalog.Format(msgs.locale, "compareLocalOnly", nil)
+}
+
+// CompareRemoteOnly says "Remote only"
+// in the language the app shows.
+func CompareRemoteOnly() string { return In(i18n.Locale()).CompareRemoteOnly() }
+
+// CompareRemoteOnly says "Remote only"
+// in the language of msgs.
+func (msgs Messages) CompareRemoteOnly() string {
+	return Catalog.Format(msgs.locale, "compareRemoteOnly", nil)
+}
+
+// CompareDifferent says "Differences"
+// in the language the app shows.
+func CompareDifferent() string { return In(i18n.Locale()).CompareDifferent() }
+
+// CompareDifferent says "Differences"
+// in the language of msgs.
+func (msgs Messages) CompareDifferent() string {
+	return Catalog.Format(msgs.locale, "compareDifferent", nil)
+}
+
+// CompareAll says "All items"
+// in the language the app shows.
+func CompareAll() string { return In(i18n.Locale()).CompareAll() }
+
+// CompareAll says "All items"
+// in the language of msgs.
+func (msgs Messages) CompareAll() string {
+	return Catalog.Format(msgs.locale, "compareAll", nil)
+}
+
+// CompareEmpty says "No matching items"
+// in the language the app shows.
+func CompareEmpty() string { return In(i18n.Locale()).CompareEmpty() }
+
+// CompareEmpty says "No matching items"
+// in the language of msgs.
+func (msgs Messages) CompareEmpty() string {
+	return Catalog.Format(msgs.locale, "compareEmpty", nil)
+}
+
+// CompareUpload says "Select visible uploads where the remote file is missing or older"
+// in the language the app shows.
+func CompareUpload() string { return In(i18n.Locale()).CompareUpload() }
+
+// CompareUpload says "Select visible uploads where the remote file is missing or older"
+// in the language of msgs.
+func (msgs Messages) CompareUpload() string {
+	return Catalog.Format(msgs.locale, "compareUpload", nil)
+}
+
+// CompareDownload says "Select visible downloads where the local file is missing or older"
+// in the language the app shows.
+func CompareDownload() string { return In(i18n.Locale()).CompareDownload() }
+
+// CompareDownload says "Select visible downloads where the local file is missing or older"
+// in the language of msgs.
+func (msgs Messages) CompareDownload() string {
+	return Catalog.Format(msgs.locale, "compareDownload", nil)
+}
+
+// CompareClear says "Deselect all visible items"
+// in the language the app shows.
+func CompareClear() string { return In(i18n.Locale()).CompareClear() }
+
+// CompareClear says "Deselect all visible items"
+// in the language of msgs.
+func (msgs Messages) CompareClear() string {
+	return Catalog.Format(msgs.locale, "compareClear", nil)
+}
+
+// CompareReplaceNewer says "Replaces a newer file"
+// in the language the app shows.
+func CompareReplaceNewer() string { return In(i18n.Locale()).CompareReplaceNewer() }
+
+// CompareReplaceNewer says "Replaces a newer file"
+// in the language of msgs.
+func (msgs Messages) CompareReplaceNewer() string {
+	return Catalog.Format(msgs.locale, "compareReplaceNewer", nil)
+}
+
+// CompareSummary says "All filters · {up} uploads · {down} downloads"
+// in the language the app shows.
+func CompareSummary(up string, down string) string { return In(i18n.Locale()).CompareSummary(up, down) }
+
+// CompareSummary says "All filters · {up} uploads · {down} downloads"
+// in the language of msgs.
+func (msgs Messages) CompareSummary(up string, down string) string {
+	return Catalog.Format(msgs.locale, "compareSummary", map[string]any{"up": up, "down": down})
+}
+
+// CompareTransfer says "Transfer Selected"
+// in the language the app shows.
+func CompareTransfer() string { return In(i18n.Locale()).CompareTransfer() }
+
+// CompareTransfer says "Transfer Selected"
+// in the language of msgs.
+func (msgs Messages) CompareTransfer() string {
+	return Catalog.Format(msgs.locale, "compareTransfer", nil)
+}
+
+// CompareHint says "Compares size and modification time only. Choose a direction for conflicts."
+// in the language the app shows.
+func CompareHint() string { return In(i18n.Locale()).CompareHint() }
+
+// CompareHint says "Compares size and modification time only. Choose a direction for conflicts."
+// in the language of msgs.
+func (msgs Messages) CompareHint() string {
+	return Catalog.Format(msgs.locale, "compareHint", nil)
+}
+
 // ConflictTitle says "Replace the existing file?"
 // in the language the app shows.
 func ConflictTitle() string { return In(i18n.Locale()).ConflictTitle() }

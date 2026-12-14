@@ -19,7 +19,6 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/session"
-	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
@@ -370,6 +369,7 @@ type filesState struct {
 	delOpen      bool
 	conflict     *conflictAsk
 	conflictOpen bool
+	compare      *compareAsk
 	// unsafeDst confirms uploading or copying into world-writable non-sticky
 	// remote folders (such as 0777); trustedUnsafeDirs remembers folders
 	// approved for this pane's session.
@@ -479,6 +479,11 @@ func (fs *filesState) side(remote bool) *sideList {
 }
 
 func (fs *filesState) close() {
+	fs.cancelCompare()
+	if fs.planning != nil {
+		fs.planning.cancel()
+		fs.planning = nil
+	}
 	fs.stopExternalEdits()
 	fs.transfers.CancelAll()
 	if fs.working != nil {
@@ -875,6 +880,7 @@ func (a *App) plan(cn, from *conn, d sftpsvc.Direction, paths []string, dir stri
 			return
 		}
 	}
+	cn.fs.cancelCompare()
 	if cn.fs.planning != nil {
 		cn.fs.planning.cancel()
 	}
@@ -926,39 +932,7 @@ func (a *App) plan(cn, from *conn, d sftpsvc.Direction, paths []string, dir stri
 			if d == sftpsvc.Relay {
 				ask.from, ask.fromName = a.transferClient(from), from.host.Label()
 			}
-			if d != sftpsvc.Download {
-				policy := a.settings.EffectiveUnsafeUploadDir()
-				switch {
-				case policy == settings.UnsafeUploadAllow:
-					ask.allowAllUnsafe = true
-				case len(unsafeDirs) > 0 && policy == settings.UnsafeUploadDeny:
-					if d != sftpsvc.Upload {
-						cn.fs.skipped = nil
-					} else {
-						cn.fs.uploadSkipped = nil
-					}
-					a.filesErr(cn, true, sftpsvc.ErrUnsafeDestination)
-					return
-				case len(unsafeDirs) > 0:
-					var need []string
-					approved := map[string]bool{}
-					for _, ud := range unsafeDirs {
-						if cn.fs.trustedUnsafeDirs[ud] {
-							approved[ud] = true
-						} else {
-							need = append(need, ud)
-						}
-					}
-					if len(approved) > 0 {
-						ask.allowUnsafeDirs = approved
-					}
-					if len(need) > 0 {
-						cn.fs.unsafeDst, cn.fs.unsafeDstOpen = &unsafeDstAsk{ask: ask, dirs: need}, true
-						return
-					}
-				}
-			}
-			a.resolveConflicts(cn, ask)
+			a.checkUnsafeDst(cn, ask, unsafeDirs)
 		})
 	}()
 }
@@ -991,25 +965,6 @@ func (a *App) filesErr(cn *conn, remote bool, err error) {
 		cn.fs.local.err, cn.fs.local.listErr = msg, false
 	}
 	a.invalidate()
-}
-
-// resolveConflicts goes on through ask's items from ask.at: it asks about
-// the next one already there, or, with none left, queues them.
-func (a *App) resolveConflicts(cn *conn, ask *conflictAsk) {
-	for ; ask.at < len(ask.items); ask.at++ {
-		it := ask.items[ask.at]
-		if it.IsDir || !it.Exists {
-			continue
-		}
-		if ask.all {
-			ask.choice[ask.at] = ask.last
-			continue
-		}
-		cn.fs.conflict, cn.fs.conflictOpen = ask, true
-		return
-	}
-	cn.fs.conflict, cn.fs.conflictOpen = nil, false
-	a.enqueue(cn, ask)
 }
 
 // enqueue makes the folders of a plan resolved and queues its files.
@@ -1048,8 +1003,10 @@ func (a *App) enqueue(cn *conn, ask *conflictAsk) {
 					dst = sftpsvc.UniqueName(dst, up, taken)
 				}
 				chosen[dst] = true
-				allowUnsafe := ask.allowAllUnsafe || ask.allowUnsafeDirs[path.Clean(path.Dir(dst))]
+				allowUnsafe := ask.allowsUnsafe(dst)
 				switch {
+				case ask.checked(i):
+					ts.AddChecked(ask.dir, it, allowUnsafe)
 				case ask.dir == sftpsvc.Relay && allowUnsafe:
 					ts.AddRelayAllowUnsafe(ask.from, ask.fromName, it.Src, dst, it.Rel)
 				case ask.dir == sftpsvc.Relay:
@@ -1312,7 +1269,7 @@ func (a *App) fileTable(c *ui.Context, cn *conn, remote bool, m locales.Messages
 		// The menu closed: the keys go back to the rows, unless a dialog
 		// it opened takes them.
 		sd.refocus = false
-		if !fs.askOpen && !fs.delOpen && !fs.compressOpen && !fs.infoOpen && !fs.previewOpen && !fs.unsafeDstOpen {
+		if !fs.askOpen && !fs.delOpen && !fs.compressOpen && !fs.infoOpen && !fs.previewOpen && !fs.unsafeDstOpen && fs.compare == nil {
 			tb.Focus()
 		}
 	}
@@ -1584,6 +1541,8 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 								}
 							}},
 						a.hiddenAction("lhidden", false, m),
+						{Key: "compare", Button: IconButton{Icon: icons.Forward, Label: m.CompareDirs(), Disabled: !a.canCompare(cn), Size: Tiny},
+							Do: func() { a.compareDirs(cn) }},
 						{Key: "lmkdir", Button: IconButton{Icon: icons.NewFolder, Label: m.LocalNewFolder(), Disabled: l.drivesView, Size: Tiny},
 							Do: func() {
 								if !l.drivesView {
@@ -1791,6 +1750,7 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 	a.deleteView(c, cn, m)
 	a.unsafeDstView(c, cn, m)
 	a.conflictView(c, cn, m)
+	a.compareView(c, cn, m)
 	a.openAskView(c, cn, m)
 	a.withView(c, cn, tok, m)
 	a.extViews(c, cn, tok, m)
