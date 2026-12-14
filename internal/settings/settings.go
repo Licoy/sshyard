@@ -838,6 +838,9 @@ type ACPConfig struct {
 	Command string            `json:"command,omitempty"`
 	Args    []string          `json:"args,omitempty"`
 	Options map[string]string `json:"options,omitempty"`
+	// ModelOptionID identifies the saved model even if an agent stops
+	// offering its selector or changes its ID.
+	ModelOptionID string `json:"modelOptionId,omitempty"`
 }
 
 // SameLaunch says whether two configurations start the same agent the

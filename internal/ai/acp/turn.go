@@ -33,6 +33,9 @@ func (s *Session) beginTurn(ctx context.Context) (*activeTurn, error) {
 	if s.interrupted {
 		return nil, ErrInterruptedSession
 	}
+	if err := s.checkModel(); err != nil {
+		return nil, err
+	}
 	if s.turn != nil {
 		return nil, errors.New("agent turn is already running")
 	}

@@ -672,7 +672,7 @@ func (a *App) aiComposerInput(c *ui.Context, cn *conn, m locales.Messages) {
 }
 
 func (s *aiState) sendBlocked() bool {
-	return s.interrupting || s.running && s.cancel == nil
+	return s.acpBlocked() || s.interrupting || s.running && s.cancel == nil
 }
 
 // sendAI sends the question written in the pane, and follows the reply.
@@ -1016,6 +1016,10 @@ func aiErrLine(m locales.Messages, s string) string {
 		return m.AiACPNeedsSSH()
 	case "acp-protocol":
 		return m.AiACPProtocolFailed()
+	case "acp-model":
+		return m.AiACPModelFailed()
+	case "acp-option":
+		return m.AiACPThoughtFailed()
 	case "acp-session":
 		return m.AiACPSessionFailed()
 	case "acp-image":

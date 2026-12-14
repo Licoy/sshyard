@@ -15707,6 +15707,56 @@ func (msgs Messages) AiACPOptionFailed() string {
 	return Catalog.Format(msgs.locale, "aiACPOptionFailed", nil)
 }
 
+// AiACPThoughtFailed says "The ACP agent did not confirm the thinking level. Select a model or thinking level again, or clear the saved thinking…"
+// in the language the app shows.
+func AiACPThoughtFailed() string { return In(i18n.Locale()).AiACPThoughtFailed() }
+
+// AiACPThoughtFailed says "The ACP agent did not confirm the thinking level. Select a model or thinking level again, or clear the saved thinking…"
+// in the language of msgs.
+func (msgs Messages) AiACPThoughtFailed() string {
+	return Catalog.Format(msgs.locale, "aiACPThoughtFailed", nil)
+}
+
+// AiACPClearThought says "Clear saved thinking level"
+// in the language the app shows.
+func AiACPClearThought() string { return In(i18n.Locale()).AiACPClearThought() }
+
+// AiACPClearThought says "Clear saved thinking level"
+// in the language of msgs.
+func (msgs Messages) AiACPClearThought() string {
+	return Catalog.Format(msgs.locale, "aiACPClearThought", nil)
+}
+
+// AiACPModelFailed says "The ACP agent did not confirm the model. Select a model again or clear the saved model before sending."
+// in the language the app shows.
+func AiACPModelFailed() string { return In(i18n.Locale()).AiACPModelFailed() }
+
+// AiACPModelFailed says "The ACP agent did not confirm the model. Select a model again or clear the saved model before sending."
+// in the language of msgs.
+func (msgs Messages) AiACPModelFailed() string {
+	return Catalog.Format(msgs.locale, "aiACPModelFailed", nil)
+}
+
+// AiACPClearModel says "Clear saved model"
+// in the language the app shows.
+func AiACPClearModel() string { return In(i18n.Locale()).AiACPClearModel() }
+
+// AiACPClearModel says "Clear saved model"
+// in the language of msgs.
+func (msgs Messages) AiACPClearModel() string {
+	return Catalog.Format(msgs.locale, "aiACPClearModel", nil)
+}
+
+// AiACPChanging says "Applying selection…"
+// in the language the app shows.
+func AiACPChanging() string { return In(i18n.Locale()).AiACPChanging() }
+
+// AiACPChanging says "Applying selection…"
+// in the language of msgs.
+func (msgs Messages) AiACPChanging() string {
+	return Catalog.Format(msgs.locale, "aiACPChanging", nil)
+}
+
 // Snippets says "Snippets"
 // in the language the app shows.
 func Snippets() string { return In(i18n.Locale()).Snippets() }

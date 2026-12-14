@@ -21,6 +21,7 @@ import (
 	"github.com/Licoy/sshyard/internal/ai/policy"
 	"github.com/Licoy/sshyard/internal/ai/remote"
 	"github.com/Licoy/sshyard/internal/session"
+	"github.com/Licoy/sshyard/internal/settings"
 )
 
 // acpRuntime owns only this pane's process, SFTP subsystem and pool reference
@@ -42,6 +43,10 @@ type acpRuntime struct {
 	gone     chan struct{}
 	closeErr error
 	draft    *acpDraft // UI thread only, until the prompt is ready to submit
+
+	// UI thread only. Other panes can change the agent's defaults.
+	config   settings.ACPConfig
+	changing bool
 }
 
 type acpFailure struct {
@@ -240,6 +245,8 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 		earlier = acpTranscript(c.ai.items, replayMax)
 		a.acpWG.Add(1)
 		r = &acpRuntime{ready: make(chan struct{}), done: a.acpWG.Done, gone: make(chan struct{})}
+		r.config = acpCfg
+		r.config.Options = maps.Clone(acpCfg.Options)
 		c.ai.acpLast = r
 		c.ai.acp = r
 		c.ai.acpOpts = nil
@@ -253,8 +260,8 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 		gate = a.aiGate(c)
 	}
 	agentID := acpCfg.Agent
-	options := acp.Config{Command: acpCfg.Command, Args: append([]string(nil), acpCfg.Args...), Type: detect.Type(agentID), Gate: gate, Redact: a.settings.AIRedact, Resume: resume}
-	prefer := maps.Clone(acpCfg.Options)
+	options := acp.Config{Command: acpCfg.Command, Args: append([]string(nil), acpCfg.Args...), Type: detect.Type(agentID), Gate: gate, Redact: a.settings.AIRedact, Resume: resume, ModelOptionID: acpCfg.ModelOptionID}
+	prefer := r.config.Options
 	id := c.id
 	c.ai.turn++
 	turn := c.ai.turn
@@ -309,8 +316,9 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 				resources = append([]acp.Resource{{URI: "sshyard://conversation", Text: earlier}}, resources...)
 			}
 			if err == nil {
-				// A choice that fails to apply leaves the agent's own value.
-				_ = r.session.Prefer(ctx, prefer)
+				setup, stop := context.WithTimeout(ctx, acpOptionTimeout)
+				err = acpOptionError(r.session.Prefer(setup, prefer))
+				stop()
 				opts := r.session.Options()
 				a.post(func() {
 					if current := a.conns[id]; current == c && current.ai == state && state.acp == r {
@@ -319,10 +327,16 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 				})
 			}
 		}
+		if err == nil && !fresh {
+			err = acpOptionError(r.session.ConfirmModel())
+		}
 		if err == nil {
 			r.runner.BeginTurn()
 			var reason string
 			reason, err = r.session.Prompt(ctx, text, resources)
+			if errors.Is(err, acp.ErrModel) {
+				err = acpOptionError(err)
+			}
 			if err == nil && reason != "end_turn" {
 				err = &acpFailure{"incomplete", errors.New("agent did not finish the turn")}
 			}
@@ -441,7 +455,9 @@ func (a *App) onACPUpdate(c *conn, u acp.Update) {
 		}
 		a.onAIEvent(c.id, agent.Event{Kind: agent.EventTool, Tool: &card})
 	case "config":
-		a.setACPOptions(c, u.Options)
+		if !c.ai.acpChanging() {
+			a.setACPOptions(c, u.Options)
+		}
 	case "warning":
 		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: "acp-warning"})
 	case "notice":

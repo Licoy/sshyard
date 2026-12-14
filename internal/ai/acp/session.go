@@ -40,6 +40,9 @@ type Config struct {
 	// Resume is an earlier session of this agent to load instead of
 	// opening a new one, when the agent can; empty opens a new one.
 	Resume Resume
+	// ModelOptionID is the saved selector's ID, which the agent may
+	// no longer offer when opening or loading a session.
+	ModelOptionID string
 
 	// probe opens the session only to read its options: no remote tools.
 	probe bool
@@ -105,6 +108,8 @@ type Session struct {
 	pinned      string
 	bounced     bool
 	options     []Option
+	modelID     string
+	wantedModel string // explicit choice to check before prompting
 	closing     bool
 	turn        *activeTurn
 	interrupted bool

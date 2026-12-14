@@ -71,8 +71,40 @@ func TestACPAttachmentDrafts(t *testing.T) {
 	t.Run("mixed", bin.mixed)
 	t.Run("image-only", bin.imageOnly)
 	t.Run("rejected", bin.rejected)
+	t.Run("missing-model", bin.missingModel)
 	t.Run("interrupt", bin.interrupt)
 	t.Run("cancel", bin.cancel)
+}
+
+func (bin attachmentAgent) missingModel(t *testing.T) {
+	a, c := bin.pane(t, "model model gpt-6.3 gpt-6.3\nimage\n---\nmessage must not run\n")
+	s := a.Settings()
+	s.AIACPAgents[0].Options = map[string]string{"model": "gpt-6.3-astra"}
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	a.setAIAgent(c, "acp")
+	const input = "  read this screenshot\n"
+	data := pngBytes(t)
+	c.ai.input = input
+	a.addAttach(c, &aiAttach{name: "shot.png", mime: "image/png", data: slices.Clone(data)})
+	a.sendAI(c)
+	r := c.ai.acp
+	waitAttachmentTurn(t, a, c)
+	if r == nil || r.session == nil {
+		t.Fatal("model check did not reach the local ACP session")
+	}
+	if strings.Contains(r.session.Diagnostics(), "prompt ") {
+		t.Error("the agent received a prompt despite the unavailable model")
+	}
+	if c.ai.input != input || len(c.ai.attach) != 1 || c.ai.attach[0].name != "shot.png" ||
+		c.ai.attach[0].mime != "image/png" || !slices.Equal(c.ai.attach[0].data, data) {
+		t.Error("the original text and image were not preserved")
+	}
+	if c.ai.conv != "" || c.ai.title != "" || c.ai.acpSID != "" || len(c.ai.items) != 1 ||
+		c.ai.items[0].kind != "err" || c.ai.items[0].text != "acp-model" {
+		t.Error("expected only acp-model, with no conversation or sent question")
+	}
 }
 
 func (bin attachmentAgent) mixed(t *testing.T) {

@@ -40,6 +40,7 @@ type script struct {
 	modelID      string
 	modelCurrent string
 	modelValues  []string
+	configReply  string
 	effortID     string
 	effortCur    string
 	effortValues []string
@@ -81,6 +82,8 @@ func parseScript(s string) script {
 			case "model":
 				sc.modelID, sc.modelCurrent = f[1], f[2]
 				sc.modelValues = append([]string(nil), f[3:]...)
+			case "config-reply":
+				sc.configReply = f[1]
 			case "effort":
 				sc.effortID, sc.effortCur = f[1], f[2]
 				sc.effortValues = append([]string(nil), f[3:]...)
@@ -797,11 +800,24 @@ func (a *agent) ResumeSession(context.Context, sdk.ResumeSessionRequest) (sdk.Re
 func (a *agent) SetSessionConfigOption(_ context.Context, params sdk.SetSessionConfigOptionRequest) (sdk.SetSessionConfigOptionResponse, error) {
 	if params.ValueId != nil {
 		fmt.Fprintf(os.Stderr, "set_config %s=%s\n", params.ValueId.ConfigId, params.ValueId.Value)
+		switch a.sc.configReply {
+		case "reject":
+			return sdk.SetSessionConfigOptionResponse{}, sdk.NewInvalidParams("untrusted-agent-message")
+		case "empty":
+			return sdk.SetSessionConfigOptionResponse{ConfigOptions: []sdk.SessionConfigOption{}}, nil
+		case "omit":
+			return sdk.SetSessionConfigOptionResponse{ConfigOptions: a.configOptions()[1:]}, nil
+		case "unchanged":
+			return sdk.SetSessionConfigOptionResponse{ConfigOptions: a.configOptions()}, nil
+		}
 		switch string(params.ValueId.ConfigId) {
 		case a.sc.modelID:
 			a.sc.modelCurrent = string(params.ValueId.Value)
 		case a.sc.effortID:
 			a.sc.effortCur = string(params.ValueId.Value)
+			if a.sc.configReply == "reset-model" {
+				a.sc.modelCurrent = a.sc.modelValues[0]
+			}
 		}
 	}
 	return sdk.SetSessionConfigOptionResponse{ConfigOptions: a.configOptions()}, nil
