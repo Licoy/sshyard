@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -158,6 +159,9 @@ func (r *acpRuntime) start(ctx context.Context, a *App, cfg session.Config, key,
 	}
 	client, release, err := a.pool.Acquire(ctx, key, cfg)
 	if err != nil {
+		if cancelledSSHHandshake(ctx, err) {
+			return ctx.Err()
+		}
 		return &acpFailure{"host", err}
 	}
 	r.release = release
@@ -311,7 +315,6 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 			if err == nil {
 				err = r.start(ctx, a, cfg, key, agentID, options)
 			}
-			close(r.ready)
 			if err == nil && earlier != "" && !r.session.Resumed() {
 				resources = append([]acp.Resource{{URI: "sshyard://conversation", Text: earlier}}, resources...)
 			}
@@ -326,6 +329,9 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 					}
 				})
 			}
+			// Let cancelled setup requests finish before Close tears
+			// down their connection and turns cancellation into EOF.
+			close(r.ready)
 		}
 		if err == nil && !fresh {
 			err = acpOptionError(r.session.ConfirmModel())
@@ -489,18 +495,33 @@ func (a *App) setAIAgent(c *conn, backend string) {
 	a.saveLayout()
 }
 
+// Cancelling an in-flight SSH handshake closes the socket. dialHop wraps
+// that read with a timeout and, before the greeting, ErrNoBanner. Accept
+// this combination only before acquiring the connection.
+func cancelledSSHHandshake(ctx context.Context, err error) bool {
+	return ctx.Err() == context.Canceled && errors.Is(err, context.DeadlineExceeded) &&
+		errors.Is(err, net.ErrClosed) && onlyCancelCauses(err, true)
+}
+
 // A cancellation can also carry a failed remote cleanup; keep that failure visible
 func onlyAICancellation(err error) bool {
+	return onlyCancelCauses(err, false)
+}
+
+func onlyCancelCauses(err error, handshake bool) bool {
 	if many, ok := err.(interface{ Unwrap() []error }); ok {
 		for _, cause := range many.Unwrap() {
-			if !onlyAICancellation(cause) {
+			if !onlyCancelCauses(cause, handshake) {
 				return false
 			}
 		}
 		return true
 	}
 	if cause := errors.Unwrap(err); cause != nil {
-		return onlyAICancellation(cause)
+		return onlyCancelCauses(cause, handshake)
+	}
+	if handshake && (err == session.ErrNoBanner || err == net.ErrClosed) {
+		return true
 	}
 	// A cancelled network dial reports a leaf matching context.Canceled
 	// through Is. Joined cleanup failures must still pass individually.

@@ -144,7 +144,7 @@ func (s *Session) SetOption(ctx context.Context, id, value string) ([]Option, er
 		},
 	})
 	if err != nil {
-		return nil, err
+		return nil, setupRequestError(ctx, err)
 	}
 	// Earlier notifications must not overwrite this response.
 	s.flushUpdates()

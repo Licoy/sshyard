@@ -73,6 +73,7 @@ func TestACPAttachmentDrafts(t *testing.T) {
 	t.Run("rejected", bin.rejected)
 	t.Run("missing-model", bin.missingModel)
 	t.Run("interrupt", bin.interrupt)
+	t.Run("cancel-handshake", bin.cancelHandshake)
 	t.Run("cancel", bin.cancel)
 }
 

@@ -27,6 +27,11 @@ type activeTurn struct {
 func (s *Session) beginTurn(ctx context.Context) (*activeTurn, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Close can win the race while a cancelled prompt is still being
+	// encoded. No request or callback belongs to this turn yet.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if s.closing || s.sid == "" {
 		return nil, errSession
 	}
@@ -38,9 +43,6 @@ func (s *Session) beginTurn(ctx context.Context) (*activeTurn, error) {
 	}
 	if s.turn != nil {
 		return nil, errors.New("agent turn is already running")
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
 	}
 	tctx, cancel := context.WithCancel(ctx)
 	t := &activeTurn{ctx: tctx, cancel: cancel}

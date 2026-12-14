@@ -339,10 +339,20 @@ func initRequest() sdk.InitializeRequest {
 	}
 }
 
+// The SDK maps local cancellation to a JSON-RPC error without wrapping
+// context.Canceled. Recognize it only on the cancelled setup request,
+// before any independent cleanup errors are joined to its result.
+func setupRequestError(ctx context.Context, err error) error {
+	if rpc, ok := err.(*sdk.RequestError); ok && rpc.Code == -32800 && ctx.Err() == context.Canceled {
+		return context.Canceled
+	}
+	return err
+}
+
 func (s *Session) initialize(ctx context.Context) error {
 	resp, err := s.conn.Initialize(ctx, initRequest())
 	if err != nil {
-		return err
+		return setupRequestError(ctx, err)
 	}
 	if resp.ProtocolVersion != sdk.ProtocolVersionNumber {
 		return fmt.Errorf("%w: agent speaks %d", ErrProtocolVersion, resp.ProtocolVersion)
@@ -390,6 +400,8 @@ func (s *Session) openSession(ctx context.Context) error {
 			s.resumed, s.introduced = true, true
 			s.mu.Unlock()
 			return s.applyMode(ctx, resp.Modes)
+		} else if ctx.Err() != nil {
+			return setupRequestError(ctx, err)
 		}
 	}
 	resp, err := s.conn.NewSession(ctx, newSessionRequest(s.sandbox, s.cfg.Type, s.bridgeServer()))
@@ -398,7 +410,7 @@ func (s *Session) openSession(ctx context.Context) error {
 		if errors.As(err, &re) && re.Code == -32000 {
 			return s.authRequired(re.Data)
 		}
-		return err
+		return setupRequestError(ctx, err)
 	}
 	s.mu.Lock()
 	s.sid = resp.SessionId
@@ -508,7 +520,7 @@ func (s *Session) applyMode(ctx context.Context, modes *sdk.SessionModeState) er
 		SessionId: sid,
 		ModeId:    sdk.SessionModeId(mode),
 	}); err != nil {
-		return fmt.Errorf("set session mode %s: %w", mode, err)
+		return fmt.Errorf("set session mode %s: %w", mode, setupRequestError(ctx, err))
 	}
 	return nil
 }
