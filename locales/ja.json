@@ -1199,6 +1199,8 @@
   "materialTranslucent": "半透明",
   "materialOpaque": "不透明",
   "materialUnsupported": "半透明効果はmacOSでのみ利用できます。",
+  "aiCommandStartUnconfirmed": "リモートコマンドが開始されたか確認できませんでした",
+  "aiCommandNullByte": "コマンドまたは作業ディレクトリにヌルバイトが含まれています",
   "aiCommandOutputLimit": "コマンド出力が制限を超えたため、実行をキャンセルし出力を切り詰めました",
   "securitySftpReadLimit": "ファイルが読み取りサイズの制限を超えています",
   "securitySftpUnsafePath": "シンボリックリンクや安全でないパスは使用できません",

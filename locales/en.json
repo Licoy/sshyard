@@ -1199,6 +1199,8 @@
   "materialTranslucent": "Translucent",
   "materialOpaque": "Opaque",
   "materialUnsupported": "Translucency is available on macOS only.",
+  "aiCommandStartUnconfirmed": "Could not confirm that the remote command started",
+  "aiCommandNullByte": "The command or working directory contains a null byte",
   "aiCommandOutputLimit": "Command output limit exceeded; execution cancelled and output truncated",
   "securitySftpReadLimit": "The file exceeds the read limit",
   "securitySftpUnsafePath": "Symbolic links and unsafe paths are not allowed",

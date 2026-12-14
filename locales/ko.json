@@ -1199,6 +1199,8 @@
   "materialTranslucent": "반투명",
   "materialOpaque": "불투명",
   "materialUnsupported": "반투명 효과는 macOS에서만 사용할 수 있습니다.",
+  "aiCommandStartUnconfirmed": "원격 명령이 시작되었는지 확인할 수 없습니다",
+  "aiCommandNullByte": "명령 또는 작업 디렉터리에 널 바이트가 포함되어 있습니다",
   "aiCommandOutputLimit": "명령 출력 제한을 초과하여 실행을 취소하고 출력을 잘랐습니다",
   "securitySftpReadLimit": "파일이 읽기 제한을 초과합니다",
   "securitySftpUnsafePath": "심볼릭 링크 및 안전하지 않은 경로는 허용되지 않습니다",

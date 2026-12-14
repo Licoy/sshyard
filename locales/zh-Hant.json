@@ -1199,6 +1199,8 @@
   "materialTranslucent": "半透明",
   "materialOpaque": "不透明",
   "materialUnsupported": "半透明效果僅支援 macOS。",
+  "aiCommandStartUnconfirmed": "無法確認遠端命令是否已啟動",
+  "aiCommandNullByte": "命令或工作目錄中含有空位元組",
   "aiCommandOutputLimit": "命令輸出超過上限，已取消執行並截斷輸出",
   "securitySftpReadLimit": "檔案超過讀取大小上限",
   "securitySftpUnsafePath": "不允許符號連結或不安全的路徑",

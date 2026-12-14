@@ -1199,6 +1199,8 @@
   "materialTranslucent": "半透明",
   "materialOpaque": "不透明",
   "materialUnsupported": "半透明效果仅支持 macOS。",
+  "aiCommandStartUnconfirmed": "无法确认远程命令是否已启动",
+  "aiCommandNullByte": "命令或工作目录中含有空字节",
   "aiCommandOutputLimit": "命令输出超过上限，已取消执行并截断输出",
   "securitySftpReadLimit": "文件超过读取大小上限",
   "securitySftpUnsafePath": "不允许符号链接或不安全的路径",

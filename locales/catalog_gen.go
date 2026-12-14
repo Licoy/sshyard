@@ -12131,6 +12131,26 @@ func (msgs Messages) MaterialUnsupported() string {
 	return Catalog.Format(msgs.locale, "materialUnsupported", nil)
 }
 
+// AiCommandStartUnconfirmed says "Could not confirm that the remote command started"
+// in the language the app shows.
+func AiCommandStartUnconfirmed() string { return In(i18n.Locale()).AiCommandStartUnconfirmed() }
+
+// AiCommandStartUnconfirmed says "Could not confirm that the remote command started"
+// in the language of msgs.
+func (msgs Messages) AiCommandStartUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "aiCommandStartUnconfirmed", nil)
+}
+
+// AiCommandNullByte says "The command or working directory contains a null byte"
+// in the language the app shows.
+func AiCommandNullByte() string { return In(i18n.Locale()).AiCommandNullByte() }
+
+// AiCommandNullByte says "The command or working directory contains a null byte"
+// in the language of msgs.
+func (msgs Messages) AiCommandNullByte() string {
+	return Catalog.Format(msgs.locale, "aiCommandNullByte", nil)
+}
+
 // AiCommandOutputLimit says "Command output limit exceeded; execution cancelled and output truncated"
 // in the language the app shows.
 func AiCommandOutputLimit() string { return In(i18n.Locale()).AiCommandOutputLimit() }
