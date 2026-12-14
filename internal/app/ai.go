@@ -45,6 +45,9 @@ type aiState struct {
 	dirty    bool
 	scope    policy.Scope
 
+	// The user explicitly chose this unlisted ID for provider.
+	customModel bool
+
 	sess     *agent.Session
 	box      *modelBox
 	cancel   context.CancelFunc
@@ -509,6 +512,10 @@ func (a *App) SendAI(id int, text string) {
 	if c == nil || c.ai == nil || (text == "" && len(c.ai.attach) == 0) || c.ai.running || c.ai.steer != nil {
 		return
 	}
+	if a.unlistedModel(c) != nil {
+		// The composer asks for a choice before consent or keychain access.
+		return
+	}
 	if !a.consented(c.host.ID) {
 		a.consent = &consentAsk{host: c.host.ID, conn: id, text: text, open: true}
 		return
@@ -597,6 +604,9 @@ func (a *App) ContinueAI(id int) {
 	if c == nil || c.ai == nil || c.ai.sess == nil || !c.ai.paused || c.ai.running {
 		return
 	}
+	if a.unlistedModel(c) != nil {
+		return
+	}
 	session := c.ai.sess
 	a.launch(c, func(ctx context.Context, emit func(agent.Event)) error {
 		return session.Continue(ctx, emit)
@@ -609,6 +619,10 @@ func (a *App) ContinueAI(id int) {
 func (a *App) RetryAI(id, i int) {
 	c := a.conns[id]
 	if c == nil || c.ai == nil || c.ai.running || c.ai.steer != nil || i != len(c.ai.items)-1 || !c.ai.items[i].retry {
+		return
+	}
+	if a.unlistedModel(c) != nil {
+		// Leave the retryable error in place while the user chooses.
 		return
 	}
 	if !a.unlocked() && a.aiNeedsSecrets(c) {

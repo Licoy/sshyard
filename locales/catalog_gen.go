@@ -16577,6 +16577,38 @@ func (msgs Messages) AiNoModels() string {
 	return Catalog.Format(msgs.locale, "aiNoModels", nil)
 }
 
+// AiUnlistedModel says "“{model}” isn’t in this provider’s model list. Switch to the default “{defaultModel}” or keep the current…"
+// in the language the app shows.
+func AiUnlistedModel(model string, defaultModel string) string {
+	return In(i18n.Locale()).AiUnlistedModel(model, defaultModel)
+}
+
+// AiUnlistedModel says "“{model}” isn’t in this provider’s model list. Switch to the default “{defaultModel}” or keep the current…"
+// in the language of msgs.
+func (msgs Messages) AiUnlistedModel(model string, defaultModel string) string {
+	return Catalog.Format(msgs.locale, "aiUnlistedModel", map[string]any{"model": model, "defaultModel": defaultModel})
+}
+
+// AiUseDefaultModel says "Use Default"
+// in the language the app shows.
+func AiUseDefaultModel() string { return In(i18n.Locale()).AiUseDefaultModel() }
+
+// AiUseDefaultModel says "Use Default"
+// in the language of msgs.
+func (msgs Messages) AiUseDefaultModel() string {
+	return Catalog.Format(msgs.locale, "aiUseDefaultModel", nil)
+}
+
+// AiKeepCustomModel says "Keep Custom ID"
+// in the language the app shows.
+func AiKeepCustomModel() string { return In(i18n.Locale()).AiKeepCustomModel() }
+
+// AiKeepCustomModel says "Keep Custom ID"
+// in the language of msgs.
+func (msgs Messages) AiKeepCustomModel() string {
+	return Catalog.Format(msgs.locale, "aiKeepCustomModel", nil)
+}
+
 // AiAttach says "Attach Files"
 // in the language the app shows.
 func AiAttach() string { return In(i18n.Locale()).AiAttach() }
