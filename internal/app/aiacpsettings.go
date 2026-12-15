@@ -470,15 +470,17 @@ func (a *App) stopACPProbes() {
 	a.acpProbes = nil
 }
 
-// acpOptionChips show an ACP pane's model and thinking level and choose
-// others, among the values the agent offers. Before the agent has said
-// what it offers, opening the model menu asks it.
+// acpOptionChips asks for the model and thinking level as soon as the
+// pane is shown. Panes share the probe, including a failure until retry.
 func (a *App) acpOptionChips(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages, fit aiFit) {
 	cfg, ok := a.settings.ACP(cn.ai.agent)
 	if !ok {
 		return
 	}
-	opts, _ := a.acpOptions(cn, cfg)
+	opts, probe := a.acpOptions(cn, cfg)
+	if probe == nil && cn.ai.acp == nil && cn.ai.acpRefused.category == "" {
+		a.startACPProbe(cfg)
+	}
 	model, hasModel := firstOption(opts, acp.CategoryModel)
 	ch := chip{Icon: icons.Model, Tip: m.AiModel(), Label: m.AiACPAgentDefault()}
 	if hasModel {
@@ -521,10 +523,7 @@ func (a *App) acpModelEntries(cn *conn, cfg settings.ACPConfig, m locales.Messag
 	}
 	switch {
 	case cn.ai.acpRefused.category != "" || cn.ai.acp != nil && cn.ai.acpOpts != nil:
-	case probe == nil:
-		a.startACPProbe(cfg)
-		return []menuEntry{{Label: m.AiACPLoadingOptions(), Disabled: true}}
-	case probe.running:
+	case probe == nil || probe.running:
 		return []menuEntry{{Label: m.AiACPLoadingOptions(), Disabled: true}}
 	case probe.failed:
 		return []menuEntry{{Label: m.AiACPOptionsFailed(), Disabled: true}, {Icon: icons.Refresh, Label: m.AiACPRetryOptions(), Do: func() { a.startACPProbe(cfg) }}}
