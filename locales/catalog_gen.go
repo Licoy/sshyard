@@ -13093,6 +13093,76 @@ func (msgs Messages) GistTokenNote() string {
 	return Catalog.Format(msgs.locale, "gistTokenNote", nil)
 }
 
+// ReadGitHubCLIToken says "Read token from GitHub CLI"
+// in the language the app shows.
+func ReadGitHubCLIToken() string { return In(i18n.Locale()).ReadGitHubCLIToken() }
+
+// ReadGitHubCLIToken says "Read token from GitHub CLI"
+// in the language of msgs.
+func (msgs Messages) ReadGitHubCLIToken() string {
+	return Catalog.Format(msgs.locale, "readGitHubCLIToken", nil)
+}
+
+// GistTokenCLINote says "Or read the token GitHub CLI (gh) is logged in with. It usually has wider scopes, such as repo; read it again after l…"
+// in the language the app shows.
+func GistTokenCLINote() string { return In(i18n.Locale()).GistTokenCLINote() }
+
+// GistTokenCLINote says "Or read the token GitHub CLI (gh) is logged in with. It usually has wider scopes, such as repo; read it again after l…"
+// in the language of msgs.
+func (msgs Messages) GistTokenCLINote() string {
+	return Catalog.Format(msgs.locale, "gistTokenCLINote", nil)
+}
+
+// GitHubCLITokenRead says "Token read from GitHub CLI. Save to keep it."
+// in the language the app shows.
+func GitHubCLITokenRead() string { return In(i18n.Locale()).GitHubCLITokenRead() }
+
+// GitHubCLITokenRead says "Token read from GitHub CLI. Save to keep it."
+// in the language of msgs.
+func (msgs Messages) GitHubCLITokenRead() string {
+	return Catalog.Format(msgs.locale, "gitHubCLITokenRead", nil)
+}
+
+// ErrGitHubCLINotFound says "GitHub CLI (gh) was not found. Install it, or enter a token."
+// in the language the app shows.
+func ErrGitHubCLINotFound() string { return In(i18n.Locale()).ErrGitHubCLINotFound() }
+
+// ErrGitHubCLINotFound says "GitHub CLI (gh) was not found. Install it, or enter a token."
+// in the language of msgs.
+func (msgs Messages) ErrGitHubCLINotFound() string {
+	return Catalog.Format(msgs.locale, "errGitHubCLINotFound", nil)
+}
+
+// ErrGitHubCLIFailed says "GitHub CLI gave no token ({detail}). Log in with gh auth login, then try again."
+// in the language the app shows.
+func ErrGitHubCLIFailed(detail string) string { return In(i18n.Locale()).ErrGitHubCLIFailed(detail) }
+
+// ErrGitHubCLIFailed says "GitHub CLI gave no token ({detail}). Log in with gh auth login, then try again."
+// in the language of msgs.
+func (msgs Messages) ErrGitHubCLIFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "errGitHubCLIFailed", map[string]any{"detail": detail})
+}
+
+// ErrGitHubCLITimeout says "GitHub CLI did not answer in time."
+// in the language the app shows.
+func ErrGitHubCLITimeout() string { return In(i18n.Locale()).ErrGitHubCLITimeout() }
+
+// ErrGitHubCLITimeout says "GitHub CLI did not answer in time."
+// in the language of msgs.
+func (msgs Messages) ErrGitHubCLITimeout() string {
+	return Catalog.Format(msgs.locale, "errGitHubCLITimeout", nil)
+}
+
+// ErrGitHubCLIInvalid says "GitHub CLI did not print a valid token."
+// in the language the app shows.
+func ErrGitHubCLIInvalid() string { return In(i18n.Locale()).ErrGitHubCLIInvalid() }
+
+// ErrGitHubCLIInvalid says "GitHub CLI did not print a valid token."
+// in the language of msgs.
+func (msgs Messages) ErrGitHubCLIInvalid() string {
+	return Catalog.Format(msgs.locale, "errGitHubCLIInvalid", nil)
+}
+
 // GistID says "Gist ID"
 // in the language the app shows.
 func GistID() string { return In(i18n.Locale()).GistID() }
