@@ -28,6 +28,10 @@ type Settings struct {
 	Language string `json:"language"`
 	// CloseBehavior controls whether closing the main window hides it or quits.
 	CloseBehavior string `json:"closeBehavior"`
+	// LoginShowWindow shows the main window when the system starts the app
+	// as the user logs in; by default it starts in the tray. Whether it
+	// starts at login is the system's (the login items), not a setting.
+	LoginShowWindow bool `json:"loginShowWindow,omitempty"`
 	// RememberLayout restores window geometry and the workspace on next launch.
 	RememberLayout bool `json:"rememberLayout"`
 	// ToolPanes is how the right rail opens its tools: "", the default,

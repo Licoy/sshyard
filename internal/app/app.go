@@ -142,6 +142,11 @@ type Platform struct {
 	// Relaunch quits the app and starts it again, unless the quit is
 	// cancelled; nil can't.
 	Relaunch func()
+	// OpenAtLogin reports whether the system starts the app as the user
+	// logs in, and SetOpenAtLogin changes it; both run on the UI thread.
+	// nil SetOpenAtLogin can't.
+	OpenAtLogin    func() bool
+	SetOpenAtLogin func(bool) error
 }
 
 // WindowSpec is a window the app opens beside the main one.
@@ -705,6 +710,8 @@ type App struct {
 	// owns this state.
 	launchActions []func()
 	launchReady   bool
+	// login is the start at login (login.go).
+	login loginState
 	// logs is the session logs pane's.
 	logs logsState
 	// toolNames are what the tool panes are called, in the language of
@@ -1029,6 +1036,10 @@ func (a *App) Start() {
 	}
 	if !a.ready() {
 		a.unlock.modal = true
+		if a.login.inTray {
+			// What keeps the app from starting is in its window.
+			a.activateMainWindow()
+		}
 		return
 	}
 	a.startIndependent()

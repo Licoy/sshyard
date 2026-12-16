@@ -55,6 +55,8 @@ var settingEntries = []settingEntry{
 	{prefGeneral, locales.Messages.RenewalNotify, locales.Messages.RenewalNotifyNote},
 	{prefGeneral, locales.Messages.NotificationTest, locales.Messages.NotificationTestNote},
 	{prefGeneral, locales.Messages.WindowTraySection, nil},
+	{prefGeneral, locales.Messages.OpenAtLogin, locales.Messages.OpenAtLoginNote},
+	{prefGeneral, locales.Messages.LoginShowWindow, locales.Messages.LoginShowWindowNote},
 	{prefGeneral, locales.Messages.CloseBehavior, locales.Messages.CloseBehaviorNote},
 	{prefGeneral, locales.Messages.TrayIconStyle, locales.Messages.TrayIconStyleNote},
 	{prefGeneral, locales.Messages.TrayClick, locales.Messages.TrayClickNote},

@@ -257,6 +257,86 @@ func (msgs Messages) CloseBehaviorNote() string {
 	return Catalog.Format(msgs.locale, "closeBehaviorNote", nil)
 }
 
+// OpenAtLogin says "Open at login"
+// in the language the app shows.
+func OpenAtLogin() string { return In(i18n.Locale()).OpenAtLogin() }
+
+// OpenAtLogin says "Open at login"
+// in the language of msgs.
+func (msgs Messages) OpenAtLogin() string {
+	return Catalog.Format(msgs.locale, "openAtLogin", nil)
+}
+
+// OpenAtLoginNote says "Starts SSHYard when you log in to this computer. If its saved secrets cannot unlock without asking, as with a master …"
+// in the language the app shows.
+func OpenAtLoginNote() string { return In(i18n.Locale()).OpenAtLoginNote() }
+
+// OpenAtLoginNote says "Starts SSHYard when you log in to this computer. If its saved secrets cannot unlock without asking, as with a master …"
+// in the language of msgs.
+func (msgs Messages) OpenAtLoginNote() string {
+	return Catalog.Format(msgs.locale, "openAtLoginNote", nil)
+}
+
+// OpenAtLoginFailed says "Could not change whether SSHYard opens at login."
+// in the language the app shows.
+func OpenAtLoginFailed() string { return In(i18n.Locale()).OpenAtLoginFailed() }
+
+// OpenAtLoginFailed says "Could not change whether SSHYard opens at login."
+// in the language of msgs.
+func (msgs Messages) OpenAtLoginFailed() string {
+	return Catalog.Format(msgs.locale, "openAtLoginFailed", nil)
+}
+
+// OpenAtLoginApprove says "Could not open SSHYard at login. If macOS asks for approval, allow SSHYard in System Settings › General › Login I…"
+// in the language the app shows.
+func OpenAtLoginApprove() string { return In(i18n.Locale()).OpenAtLoginApprove() }
+
+// OpenAtLoginApprove says "Could not open SSHYard at login. If macOS asks for approval, allow SSHYard in System Settings › General › Login I…"
+// in the language of msgs.
+func (msgs Messages) OpenAtLoginApprove() string {
+	return Catalog.Format(msgs.locale, "openAtLoginApprove", nil)
+}
+
+// LoginShowWindow says "Show the window when opened at login"
+// in the language the app shows.
+func LoginShowWindow() string { return In(i18n.Locale()).LoginShowWindow() }
+
+// LoginShowWindow says "Show the window when opened at login"
+// in the language of msgs.
+func (msgs Messages) LoginShowWindow() string {
+	return Catalog.Format(msgs.locale, "loginShowWindow", nil)
+}
+
+// LoginShowWindowNote says "Off: SSHYard starts in the system tray, with its background services running."
+// in the language the app shows.
+func LoginShowWindowNote() string { return In(i18n.Locale()).LoginShowWindowNote() }
+
+// LoginShowWindowNote says "Off: SSHYard starts in the system tray, with its background services running."
+// in the language of msgs.
+func (msgs Messages) LoginShowWindowNote() string {
+	return Catalog.Format(msgs.locale, "loginShowWindowNote", nil)
+}
+
+// McpLockedTitle says "SSHYard is running in the background"
+// in the language the app shows.
+func McpLockedTitle() string { return In(i18n.Locale()).McpLockedTitle() }
+
+// McpLockedTitle says "SSHYard is running in the background"
+// in the language of msgs.
+func (msgs Messages) McpLockedTitle() string {
+	return Catalog.Format(msgs.locale, "mcpLockedTitle", nil)
+}
+
+// McpLockedBody says "AI agents can connect (MCP) once the saved secrets are unlocked. Click to unlock."
+// in the language the app shows.
+func McpLockedBody() string { return In(i18n.Locale()).McpLockedBody() }
+
+// McpLockedBody says "AI agents can connect (MCP) once the saved secrets are unlocked. Click to unlock."
+// in the language of msgs.
+func (msgs Messages) McpLockedBody() string {
+	return Catalog.Format(msgs.locale, "mcpLockedBody", nil)
+}
+
 // TrayOpenHosts says "Open Host Popup"
 // in the language the app shows.
 func TrayOpenHosts() string { return In(i18n.Locale()).TrayOpenHosts() }
