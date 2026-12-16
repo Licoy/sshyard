@@ -3049,6 +3049,7 @@
   "logStart": "Start Logging",
   "logStop": "Stop Logging",
   "logSaveOutput": "Save Terminal Output",
+  "copyAuthTrace": "Copy Authentication Log",
   "logOpenFile": "Open Log File",
   "logNoTerminal": "Open a terminal to log its session.",
   "logNote": "A log keeps, as text, what a terminal shows from the moment logging starts, commands echoed back included. Input it does not show, such as passwords, and full-screen programs such as vim are left out. A raw log keeps everything printed, full-screen programs included.",

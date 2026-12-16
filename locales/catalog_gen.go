@@ -21603,6 +21603,16 @@ func (msgs Messages) LogSaveOutput() string {
 	return Catalog.Format(msgs.locale, "logSaveOutput", nil)
 }
 
+// CopyAuthTrace says "Copy Authentication Log"
+// in the language the app shows.
+func CopyAuthTrace() string { return In(i18n.Locale()).CopyAuthTrace() }
+
+// CopyAuthTrace says "Copy Authentication Log"
+// in the language of msgs.
+func (msgs Messages) CopyAuthTrace() string {
+	return Catalog.Format(msgs.locale, "copyAuthTrace", nil)
+}
+
 // LogOpenFile says "Open Log File"
 // in the language the app shows.
 func LogOpenFile() string { return In(i18n.Locale()).LogOpenFile() }
