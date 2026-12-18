@@ -413,6 +413,7 @@ func (r *serverBoxResult) addHost(host serverBoxHost, keys serverBoxKeys) error 
 	if ssh["user"].kind != '"' {
 		e.User = "root"
 	}
+	e.LegacyAlgorithms = ssh["allowLegacyAlgorithms"].active()
 	switch field := ssh["port"]; field.kind {
 	case '0':
 		e.Port = port(json.Number(field.raw))
@@ -552,6 +553,5 @@ func (r *serverBoxResult) serverBoxSSHOptions(e *Entry, ssh serverBoxFields) err
 	return r.unsupported(e,
 		serverBoxWarning{"fileTransport", transport != "" && transport != "sftp"},
 		serverBoxWarning{"forwardAgent", ssh["forwardAgent"].active()},
-		serverBoxWarning{"allowLegacyAlgorithms", ssh["allowLegacyAlgorithms"].active()},
 	)
 }

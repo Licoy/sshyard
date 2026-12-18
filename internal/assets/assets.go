@@ -160,6 +160,11 @@ type Host struct {
 	// and handshake may take, up to ConnectMaxTimeout; 0 is
 	// session.DefaultTimeout.
 	ConnectTimeout int `json:"connectTimeout,omitempty"`
+	// LegacyAlgorithms offers the old SSH algorithms many network devices
+	// require, alongside the modern ones: ssh-rsa host keys, the
+	// diffie-hellman-group14-sha1 and diffie-hellman-group1-sha1 key
+	// exchanges, aes128-cbc ciphers and hmac-sha1 MACs.
+	LegacyAlgorithms bool `json:"legacyAlgorithms,omitempty"`
 	// OSC52 overrides the global OSC 52 write policy (allow, ask or
 	// deny). Empty follows the global setting.
 	OSC52 string `json:"osc52,omitempty"`

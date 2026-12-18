@@ -37,7 +37,7 @@ func testServerBoxObjectTables(t *testing.T) {
 			"sb_lastUpdateTs":42,
 			"_host":{"ssh":{"ip":"underscore.example"}},
 			"a":{"name":"  App  ","ip":"unused.example","tags":[" ","  prod  ","extra"],
-				"ssh":{"ip":"  2001:db8::001  ","port":2222,"user":"  ops  ","unrelated":"UNUSED-SERVERBOX-VALUE"},
+				"ssh":{"ip":"  2001:db8::001  ","port":2222,"user":"  ops  ","allowLegacyAlgorithms":true,"unrelated":"UNUSED-SERVERBOX-VALUE"},
 				"monitorHttp":{"url":"https://monitor.example"}}
 		},
 		"keys":{"_lastModTime":42,"__lkpt_internal":false,"_sbi_internal":17,"deleted":null},
@@ -58,6 +58,9 @@ func testServerBoxObjectTables(t *testing.T) {
 	}
 	if flat.Name != "Flat" || flat.Address != "legacy.example" || flat.User != "admin" || flat.Port != 2200 || got.Entries[0].User != "root" {
 		t.Fatal("legacy flat SSH fields or upstream default user were lost")
+	}
+	if !app.LegacyAlgorithms || flat.LegacyAlgorithms {
+		t.Fatal("allowLegacyAlgorithms was not mapped")
 	}
 	if !hasIssue(app.Issues, "unsupported-field", "tags") || !hasIssue(app.Issues, "unsupported-field", "monitorHttp") {
 		t.Fatal("additional tag or monitor configuration lacked a diagnostic")

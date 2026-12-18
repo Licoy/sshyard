@@ -60,6 +60,11 @@ type Entry struct {
 	// IdentitiesOnly offers only the IdentityFiles, not the agent's other
 	// keys.
 	IdentitiesOnly bool
+	// LegacyAlgorithms reports that an algorithm directive asks for an old
+	// algorithm network devices require: an ssh-rsa host key, the
+	// diffie-hellman-group14-sha1 or group1-sha1 key exchange, an
+	// aes128-cbc cipher or an hmac-sha1 MAC.
+	LegacyAlgorithms bool
 	// ProxyJump is the jump chain, first hop first; nil for none.
 	ProxyJump []Hop
 	// Unsupported names the directives applying to the host that are not
@@ -103,7 +108,37 @@ type block struct {
 var keep = map[string]string{
 	"hostname": "HostName", "user": "User", "port": "Port",
 	"identityfile": "IdentityFile", "proxyjump": "ProxyJump",
-	"identitiesonly": "IdentitiesOnly",
+	"identitiesonly":    "IdentitiesOnly",
+	"hostkeyalgorithms": "HostKeyAlgorithms", "kexalgorithms": "KexAlgorithms",
+	"ciphers": "Ciphers", "macs": "MACs",
+}
+
+// legacyAlgorithmNames are the old algorithms a config may ask for that
+// make the host use legacy mode.
+var legacyAlgorithmNames = map[string]bool{
+	"ssh-rsa": true, "ssh-dss": true,
+	"ssh-rsa-cert-v01@openssh.com": true, "ssh-dss-cert-v01@openssh.com": true,
+	"diffie-hellman-group14-sha1": true, "diffie-hellman-group1-sha1": true,
+	"diffie-hellman-group-exchange-sha1": true,
+	"aes128-cbc":                         true, "3des-cbc": true,
+	"arcfour": true, "arcfour128": true, "arcfour256": true,
+	"hmac-sha1": true, "hmac-sha1-96": true,
+}
+
+// asksLegacyAlgorithm reports whether an algorithm list asks for one of
+// the old algorithms, ignoring entries an OpenSSH "-name" removes.
+func asksLegacyAlgorithm(list string) bool {
+	for _, tok := range strings.Split(list, ",") {
+		tok = strings.ToLower(strings.TrimSpace(tok))
+		if tok == "" || strings.HasPrefix(tok, "-") {
+			continue
+		}
+		tok = strings.TrimLeft(tok, "+^")
+		if legacyAlgorithmNames[tok] {
+			return true
+		}
+	}
+	return false
 }
 
 // Parse reads the config at path and the files it includes.
@@ -370,6 +405,10 @@ func (c *Config) Resolve(name string) Entry {
 				jump = d.val
 			case "IdentitiesOnly":
 				e.IdentitiesOnly = strings.EqualFold(d.val, "yes")
+			case "HostKeyAlgorithms", "KexAlgorithms", "Ciphers", "MACs":
+				if asksLegacyAlgorithm(d.val) {
+					e.LegacyAlgorithms = true
+				}
 			}
 		}
 	}

@@ -42,6 +42,9 @@ func (a *App) migrationSnapshot(m locales.Messages, f *migrationForm) (assets.Sn
 			h = old
 		}
 		h.Name, h.Address, h.Port, h.User, h.Group = r.name, e.Address, e.Port, e.User, r.group
+		if f.source == migration.ServerBox {
+			h.LegacyAlgorithms = e.LegacyAlgorithms
+		}
 		h.Updated = time.Now()
 		if f.source != migration.ServerBox && len(e.Jumps) > 0 {
 			h.JumpChain = nil

@@ -101,6 +101,11 @@ type Config struct {
 	// Timeout bounds dialing and the SSH handshake of the host; 0 is
 	// DefaultTimeout. Each jump host has its own (Hop.Timeout).
 	Timeout time.Duration
+	// LegacyAlgorithms offers the old SSH algorithms many network devices
+	// require, alongside the modern ones: ssh-rsa host keys, the
+	// diffie-hellman-group14-sha1 and diffie-hellman-group1-sha1 key
+	// exchanges, aes128-cbc ciphers and hmac-sha1 MACs.
+	LegacyAlgorithms bool
 	// Pool, when set, shares the connection under Key with the other
 	// sessions of the pool on the same Key: they open their own channel
 	// (a shell, SFTP) on one authenticated connection.
@@ -246,6 +251,9 @@ type Hop struct {
 	// Timeout bounds dialing the hop and its SSH handshake; 0 is
 	// DefaultTimeout.
 	Timeout time.Duration
+	// LegacyAlgorithms offers the old SSH algorithms many network devices
+	// require, alongside the modern ones (see Config.LegacyAlgorithms).
+	LegacyAlgorithms bool
 }
 
 // HopError is a failure at one hop of a jump chain: Index 0 is the first
@@ -273,7 +281,7 @@ func Dial(ctx context.Context, cfg Config) (*ssh.Client, error) {
 			return nil, err
 		}
 	}
-	hops := append(slices.Clone(cfg.Jumps), Hop{Name: cfg.Name, Addr: cfg.Addr, User: cfg.User, Credentials: cfg.Credentials, HostKey: cfg.HostKey, ID: cfg.ID, Timeout: cfg.Timeout})
+	hops := append(slices.Clone(cfg.Jumps), Hop{Name: cfg.Name, Addr: cfg.Addr, User: cfg.User, Credentials: cfg.Credentials, HostKey: cfg.HostKey, ID: cfg.ID, Timeout: cfg.Timeout, LegacyAlgorithms: cfg.LegacyAlgorithms})
 	tr := newAuthTrace()
 	var under []*ssh.Client
 	closeUnder := func() {
@@ -316,6 +324,22 @@ func Dial(ctx context.Context, cfg Config) (*ssh.Client, error) {
 		}()
 	}
 	return client, nil
+}
+
+// legacyAlgorithms returns the client algorithms offered when a host
+// enables LegacyAlgorithms: the package's supported algorithms followed
+// by its insecure ones, so a modern server still negotiates a modern
+// algorithm while an old device can pick ssh-rsa, group14-sha1,
+// group1-sha1, aes128-cbc or hmac-sha1.
+func legacyAlgorithms() (hostKeys []string, cfg ssh.Config) {
+	supported, insecure := ssh.SupportedAlgorithms(), ssh.InsecureAlgorithms()
+	cfg = ssh.Config{
+		KeyExchanges: slices.Concat(supported.KeyExchanges, insecure.KeyExchanges),
+		Ciphers:      slices.Concat(supported.Ciphers, insecure.Ciphers),
+		MACs:         slices.Concat(supported.MACs, insecure.MACs),
+	}
+	hostKeys = slices.Concat(supported.HostKeys, insecure.HostKeys)
+	return hostKeys, cfg
 }
 
 // dialHop connects and logs in to one hop, asking the user with ask the
@@ -373,7 +397,7 @@ func dialHop(ctx context.Context, hop Hop, dial func(ctx context.Context, networ
 	kbd.ctx, kbd.pause, kbd.resume = ctx, clock.pause, clock.resume
 	heard := &heardConn{Conn: conn}
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	c, chans, reqs, err := ssh.NewClientConn(heard, hop.Addr, &ssh.ClientConfig{
+	clientCfg := &ssh.ClientConfig{
 		User:            user,
 		Auth:            methods,
 		AuthCallback:    next,
@@ -381,7 +405,11 @@ func dialHop(ctx context.Context, hop Hop, dial func(ctx context.Context, networ
 		HostKeyCallback: hop.HostKey,
 		Timeout:         timeout,
 		ClientVersion:   "SSH-2.0-SSHYard",
-	})
+	}
+	if hop.LegacyAlgorithms {
+		clientCfg.HostKeyAlgorithms, clientCfg.Config = legacyAlgorithms()
+	}
+	c, chans, reqs, err := ssh.NewClientConn(heard, hop.Addr, clientCfg)
 	if !stop() || err != nil {
 		conn.Close()
 		if err == nil {

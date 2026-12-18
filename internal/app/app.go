@@ -1495,18 +1495,19 @@ func (a *App) connectionNeedsSecrets(h assets.Host) bool {
 // credentials (typed ones held for c), and the proxy of the first hop.
 func (a *App) hostConfig(h assets.Host, c *conn, creds func(context.Context) (session.Credentials, error)) session.Config {
 	cfg := session.Config{
-		Pool:        a.pool,
-		Key:         a.poolKey(h),
-		Name:        h.Label(),
-		ID:          h.ID,
-		Addr:        h.Addr(),
-		User:        h.User,
-		HostKey:     a.known.Callback(),
-		Dial:        a.p.Dial,
-		Credentials: creds,
-		Ask:         a.challengeAsker(c),
-		PreConnect:  a.preConnect(h, c),
-		Timeout:     time.Duration(h.ConnectTimeout) * time.Second,
+		Pool:             a.pool,
+		Key:              a.poolKey(h),
+		Name:             h.Label(),
+		ID:               h.ID,
+		Addr:             h.Addr(),
+		User:             h.User,
+		HostKey:          a.known.Callback(),
+		Dial:             a.p.Dial,
+		Credentials:      creds,
+		Ask:              a.challengeAsker(c),
+		PreConnect:       a.preConnect(h, c),
+		Timeout:          time.Duration(h.ConnectTimeout) * time.Second,
+		LegacyAlgorithms: h.LegacyAlgorithms,
 	}
 	path, err := a.store.JumpPath(h.ID)
 	if err != nil && !errors.Is(err, assets.ErrNotFound) {
@@ -1516,8 +1517,9 @@ func (a *App) hostConfig(h assets.Host, c *conn, creds func(context.Context) (se
 	for _, j := range path {
 		cfg.Jumps = append(cfg.Jumps, session.Hop{
 			Name: j.Label(), ID: j.ID, Addr: j.Addr(), User: j.User, HostKey: a.known.Callback(),
-			Timeout:     time.Duration(j.ConnectTimeout) * time.Second,
-			Credentials: func(context.Context) (session.Credentials, error) { return a.credentials(c, j) },
+			Timeout:          time.Duration(j.ConnectTimeout) * time.Second,
+			LegacyAlgorithms: j.LegacyAlgorithms,
+			Credentials:      func(context.Context) (session.Credentials, error) { return a.credentials(c, j) },
 		})
 	}
 	// The proxy is the host's; with none, the first jump host's own, as
@@ -1586,6 +1588,9 @@ func (a *App) hopKey(h assets.Host) string {
 	key += "|" + h.ProxyID
 	if p, ok := a.store.Proxy(h.ProxyID); ok {
 		key += ":" + string(p.Kind) + ":" + p.User + "@" + net.JoinHostPort(p.Address, strconv.Itoa(p.Port))
+	}
+	if h.LegacyAlgorithms {
+		key += "|legacy"
 	}
 	return key
 }

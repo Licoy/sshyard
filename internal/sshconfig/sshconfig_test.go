@@ -194,3 +194,55 @@ func TestParseQuick(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyAlgorithms(t *testing.T) {
+	home := t.TempDir()
+	cfg := filepath.Join(home, ".ssh", "config")
+	write(t, cfg, `Host hostkey
+  HostName 192.0.2.1
+  HostKeyAlgorithms +ssh-rsa
+Host kex
+  HostName 192.0.2.2
+  KexAlgorithms +diffie-hellman-group14-sha1
+Host cipher
+  HostName 192.0.2.3
+  Ciphers aes128-cbc
+Host mac
+  HostName 192.0.2.4
+  MACs hmac-sha1
+Host modern
+  HostName 192.0.2.5
+  HostKeyAlgorithms ssh-ed25519,rsa-sha2-512
+  KexAlgorithms curve25519-sha256
+  Ciphers aes128-ctr
+  MACs hmac-sha2-256
+Host removed
+  HostName 192.0.2.6
+  HostKeyAlgorithms -ssh-rsa
+  KexAlgorithms -diffie-hellman-group14-sha1
+  Ciphers -aes128-cbc
+`)
+	c, err := Parse(cfg, Env{Home: home, LocalUser: "me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		alias string
+		want  bool
+	}{
+		{"hostkey", true},
+		{"kex", true},
+		{"cipher", true},
+		{"mac", true},
+		{"modern", false},
+		{"removed", false},
+	} {
+		e := c.Resolve(tc.alias)
+		if e.LegacyAlgorithms != tc.want {
+			t.Errorf("%s: legacy = %v, want %v", tc.alias, e.LegacyAlgorithms, tc.want)
+		}
+		if len(e.Unsupported) != 0 {
+			t.Errorf("%s: unsupported %v", tc.alias, e.Unsupported)
+		}
+	}
+}

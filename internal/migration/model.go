@@ -56,6 +56,9 @@ type Entry struct {
 	KeyName      string
 	// KeyPathHint names a path on the export machine for the user to locate.
 	KeyPathHint string
+	// LegacyAlgorithms offers the old SSH algorithms network devices
+	// require (ServerBox's allowLegacyAlgorithms).
+	LegacyAlgorithms bool
 }
 type Hop struct {
 	Ref, Name, Address, User string

@@ -267,6 +267,7 @@ func (a *App) Import(m locales.Messages) (importResult, bool) {
 		if strings.TrimSpace(h.Name) == "" {
 			h.Name = r.e.Alias
 		}
+		h.LegacyAlgorithms = r.e.LegacyAlgorithms
 		if err := a.importAuth(m, f, &h, r.key, &res); err != nil {
 			res.errs = append(res.errs, r.e.Alias+": "+err.Error())
 		}
@@ -487,7 +488,7 @@ func (a *App) importHop(m locales.Messages, f *importForm, hop sshconfig.Hop, id
 	if h, ok := a.findHost(r.HostName, port, user); ok {
 		return h.ID, nil
 	}
-	h := assets.Host{Name: hop.Host, Address: r.HostName, Port: port, User: user, CwdFollow: true}
+	h := assets.Host{Name: hop.Host, Address: r.HostName, Port: port, User: user, CwdFollow: true, LegacyAlgorithms: r.LegacyAlgorithms}
 	if row := f.row(hop.Host); row != nil {
 		h.Name, h.Group = row.name, row.group
 	}

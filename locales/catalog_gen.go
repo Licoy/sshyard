@@ -11957,6 +11957,36 @@ func (msgs Messages) ConnectTimeoutInvalid(max string) string {
 	return Catalog.Format(msgs.locale, "connectTimeoutInvalid", map[string]any{"max": max})
 }
 
+// LegacyAlgorithms says "Legacy algorithms"
+// in the language the app shows.
+func LegacyAlgorithms() string { return In(i18n.Locale()).LegacyAlgorithms() }
+
+// LegacyAlgorithms says "Legacy algorithms"
+// in the language of msgs.
+func (msgs Messages) LegacyAlgorithms() string {
+	return Catalog.Format(msgs.locale, "legacyAlgorithms", nil)
+}
+
+// LegacyAlgorithmsHint says "Offer older algorithms (ssh-rsa, diffie-hellman-group14-sha1, diffie-hellman-group1-sha1, aes128-cbc, hmac-sha1) alon…"
+// in the language the app shows.
+func LegacyAlgorithmsHint() string { return In(i18n.Locale()).LegacyAlgorithmsHint() }
+
+// LegacyAlgorithmsHint says "Offer older algorithms (ssh-rsa, diffie-hellman-group14-sha1, diffie-hellman-group1-sha1, aes128-cbc, hmac-sha1) alon…"
+// in the language of msgs.
+func (msgs Messages) LegacyAlgorithmsHint() string {
+	return Catalog.Format(msgs.locale, "legacyAlgorithmsHint", nil)
+}
+
+// LegacyAlgorithmsOn says "Offer legacy algorithms"
+// in the language the app shows.
+func LegacyAlgorithmsOn() string { return In(i18n.Locale()).LegacyAlgorithmsOn() }
+
+// LegacyAlgorithmsOn says "Offer legacy algorithms"
+// in the language of msgs.
+func (msgs Messages) LegacyAlgorithmsOn() string {
+	return Catalog.Format(msgs.locale, "legacyAlgorithmsOn", nil)
+}
+
 // StatePreConnect says "Running the pre-connect command…"
 // in the language the app shows.
 func StatePreConnect() string { return In(i18n.Locale()).StatePreConnect() }

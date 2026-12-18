@@ -78,6 +78,9 @@ type hostForm struct {
 	// connectTimeout is how long, in seconds as typed, dialing an SSH or
 	// Telnet host may take (Host.ConnectTimeout), "" the default
 	connectTimeout string
+	// legacyAlgorithms offers the old SSH algorithms network devices
+	// require (Host.LegacyAlgorithms)
+	legacyAlgorithms bool
 	// encoding is the output encoding of the host's new terminals
 	// (Host.Encoding)
 	encoding vt.OutputEncoding
@@ -189,6 +192,7 @@ func (a *App) openEditor(h *assets.Host) {
 		if h.ConnectTimeout > 0 {
 			f.connectTimeout = strconv.Itoa(h.ConnectTimeout)
 		}
+		f.legacyAlgorithms = h.LegacyAlgorithms
 		f.netOpen = f.proxy != "" || len(f.jumps) > 0 || f.connectTimeout != ""
 		f.termDir, f.remoteDir, f.localDir = h.TerminalDir, h.RemoteDir, h.LocalDir
 		f.tmux = h.Tmux
@@ -429,6 +433,7 @@ func (a *App) SaveForm(m locales.Messages) bool {
 		f.err = msg
 		return false
 	}
+	h.LegacyAlgorithms = h.SSH() && f.legacyAlgorithms
 	h.OSC52 = osc52CodeFrom(m, f)
 	mode := ""
 	if f.aiIdx >= 0 && f.aiIdx < 4 {
@@ -639,6 +644,7 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 							})
 							exitCloseField(c, m, f)
 							a.antiIdleField(c, m, tok, f)
+							legacyAlgorithmsField(c, m, tok, f)
 						} else if proto == assets.ProtoRDP {
 							a.rdpFields(c, m, tok, f)
 						} else if !isADB {
@@ -748,6 +754,17 @@ func (a *App) hostLoginFields(c *ui.Context, m locales.Messages, tok theme.Token
 	} else if proto != assets.ProtoSSH && proto != assets.ProtoRDP && f.auth != m.AuthManual() {
 		sideField(c, "", func() { ui.Text(c, m.AutoLoginHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
 	}
+}
+
+// legacyAlgorithmsField enables the old SSH algorithms network devices
+// require, for SSH hosts.
+func legacyAlgorithmsField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(c, m.LegacyAlgorithms(), func() {
+		ui.Column(c).Gap(4).FillWidth().Children(func() {
+			formCheckbox(c.Key("f:legacy"), &f.legacyAlgorithms, m.LegacyAlgorithmsOn())
+			ui.Text(c, m.LegacyAlgorithmsHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+		})
+	})
 }
 
 // networkFields are the editor's network section: the proxy of the first
