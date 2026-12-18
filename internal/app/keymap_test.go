@@ -470,3 +470,37 @@ func TestToggleSidebarShortcut(t *testing.T) {
 		t.Fatal("the recorded shortcut must reach the app")
 	}
 }
+
+// On the welcome page Command+W hides the window when closing is set to
+// hide, but never takes the place of Command+Q.
+func TestClosePaneWithoutSessionHides(t *testing.T) {
+	a, _ := newTestApp(t)
+	hidden := 0
+	a.p.HideMainWindow = func() { hidden++ }
+	a.settings.CloseBehavior = settings.CloseToTray
+	a.runAction(actClosePane)
+	if hidden != 1 {
+		t.Fatalf("hide called %d times with no pane, want 1", hidden)
+	}
+
+	a.settings.CloseBehavior = settings.CloseQuit
+	a.runAction(actClosePane)
+	if hidden != 1 {
+		t.Fatal("Command+W hid the window when closing is set to quit")
+	}
+}
+
+// A focused pane still gets Command+W: the window is not hidden behind it.
+func TestClosePaneWithSessionDoesNotHide(t *testing.T) {
+	a, tt := newTestApp(t)
+	hidden := 0
+	a.p.HideMainWindow = func() { hidden++ }
+	a.settings.CloseBehavior = settings.CloseToTray
+	id := openLocal(t, a)
+	tt.Frame()
+	a.runAction(actClosePane)
+	waitFor(t, tt, "pane closed", func() bool { return a.conns[id] == nil })
+	if hidden != 0 {
+		t.Fatal("Command+W hid the window with a pane open")
+	}
+}

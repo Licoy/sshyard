@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"runtime"
+	"time"
 
 	"github.com/Licoy/sshyard/icon"
 	"github.com/Licoy/sshyard/internal/app"
@@ -175,6 +176,32 @@ func (d *desktop) close(e *mygo.CloseEvent) {
 func (d *desktop) hide() {
 	d.app.SetMinimized(true)
 	d.changingVisibility = true
+	// A full-screen window owns its own Space. Hiding it with orderOut leaves
+	// that Space empty and restores into it; leaving full screen is animated
+	// and a toggle during the entry animation can be ignored, so retry until
+	// the window reports the normal Space before hiding.
+	if !d.window.IsFullScreen() {
+		d.hideWindows()
+		return
+	}
+	var leave func(int)
+	leave = func(attempt int) {
+		if !d.window.IsFullScreen() {
+			d.hideWindows()
+			return
+		}
+		d.window.SetFullScreen(false)
+		if attempt >= 20 {
+			d.hideWindows()
+			return
+		}
+		time.AfterFunc(100*time.Millisecond, func() { postUI(func() { leave(attempt + 1) }) })
+	}
+	leave(0)
+}
+
+// hideWindows does the actual hiding, after any full-screen exit completes.
+func (d *desktop) hideWindows() {
 	defer func() { d.changingVisibility = false }()
 	d.window.Hide()
 	for w := range workspaceWindows {
