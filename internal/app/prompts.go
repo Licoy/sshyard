@@ -185,6 +185,10 @@ func errText(m locales.Messages, h assets.Host, err error) string {
 	switch session.Classify(err) {
 	case session.KindAuth:
 		return m.ErrAuth(h.User, name)
+	case session.KindNegotiation:
+		var mismatch *ssh.AlgorithmNegotiationError
+		errors.As(err, &mismatch)
+		return negotiationText(m, name, mismatch.What)
 	case session.KindNetwork:
 		return m.ErrNetwork(name, netReason(m, err))
 	case session.KindTimeout:
@@ -237,6 +241,24 @@ func errText(m locales.Messages, h assets.Host, err error) string {
 		return m.ErrLocalKeyPassphrase(filepath.Base(le.Path))
 	}
 	return m.ErrGeneric(rootCause(err))
+}
+
+// negotiationText names only categories defined by x/crypto/ssh. Never
+// show a peer's algorithm lists or interpolate an unknown category.
+func negotiationText(m locales.Messages, host, what string) string {
+	switch what {
+	case "host key":
+		return m.ErrHandshakeHostKey(host)
+	case "key exchange":
+		return m.ErrHandshakeKeyExchange(host)
+	case "client to server cipher", "server to client cipher":
+		return m.ErrHandshakeCipher(host)
+	case "client to server MAC", "server to client MAC":
+		return m.ErrHandshakeMac(host)
+	case "client to server compression", "server to client compression":
+		return m.ErrHandshakeCompression(host)
+	}
+	return m.ErrHandshakeAlgorithm(host)
 }
 
 func rootCause(err error) string {
