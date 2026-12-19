@@ -75,9 +75,8 @@ type Platform struct {
 	// MainWindowBackground and ActivateMainWindow run on the UI thread.
 	MainWindowBackground func() bool
 	ActivateMainWindow   func()
-	// HideMainWindow hides the main window and its workspace windows while
-	// the app stays alive in the tray. It is invoked through Post, so it may
-	// run on the UI thread. Nil means the platform cannot hide it.
+	// HideMainWindow hides only the main window from the welcome page.
+	// Nil disables closing an empty workspace with the close-pane action.
 	HideMainWindow func()
 	// MainWindowPosition is where the main window's top-left corner is on
 	// the screen, for a tab torn out of it; nil can't tell.

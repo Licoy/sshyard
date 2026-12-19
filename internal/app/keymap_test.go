@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/keymap"
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/settings"
+	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
 	"github.com/Licoy/sshyard/locales"
@@ -479,12 +481,17 @@ func TestClosePaneWithoutSessionHides(t *testing.T) {
 	a.p.HideMainWindow = func() { hidden++ }
 	a.settings.CloseBehavior = settings.CloseToTray
 	a.runAction(actClosePane)
+	if hidden != 0 {
+		t.Fatal("hid the window during the frame that took the shortcut")
+	}
+	a.drain()
 	if hidden != 1 {
 		t.Fatalf("hide called %d times with no pane, want 1", hidden)
 	}
 
 	a.settings.CloseBehavior = settings.CloseQuit
 	a.runAction(actClosePane)
+	a.drain()
 	if hidden != 1 {
 		t.Fatal("Command+W hid the window when closing is set to quit")
 	}
@@ -500,7 +507,127 @@ func TestClosePaneWithSessionDoesNotHide(t *testing.T) {
 	tt.Frame()
 	a.runAction(actClosePane)
 	waitFor(t, tt, "pane closed", func() bool { return a.conns[id] == nil })
+	a.drain()
 	if hidden != 0 {
 		t.Fatal("Command+W hid the window with a pane open")
+	}
+}
+
+func TestClosePanePreservesSettingsAndDrafts(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.settings.CloseBehavior = settings.CloseToTray
+	a.p.HideMainWindow = func() { t.Fatal("hid a window outside the welcome page") }
+	a.openSettings(prefShortcuts)
+	a.runAction(actClosePane)
+	a.drain()
+	if a.page != pageSettings {
+		t.Fatal("closed settings")
+	}
+	a.closeSettings()
+	a.runAction(actClosePane)
+	a.openEditor(nil) // also veto a close already queued
+	f := a.form
+	f.name = "draft"
+	a.drain()
+	a.runAction(actClosePane)
+	a.drain()
+	a.editing = false // the editor can yield to a nested sheet
+	a.runAction(actClosePane)
+	a.drain()
+	if a.form != f || f.name != "draft" || a.CanHideMainWindow() {
+		t.Fatal("host draft lost or ignored")
+	}
+}
+
+func TestClosePaneDuringTransfer(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.settings.CloseBehavior = settings.CloseToTray
+	a.awake.SetEnabled(false)
+	hidden := 0
+	a.p.HideMainWindow = func() { hidden++ }
+	a.runAction(actClosePane)
+	x := &xferPane{keep: a.awake}
+	ctx := x.begin(t.Context())
+	x.going(&xferRun{proto: protoZmodem})
+	a.drain()
+	a.runAction(actClosePane)
+	a.drain()
+	if hidden != 0 || a.CanHideMainWindow() || ctx.Err() != nil || x.running() == nil {
+		t.Fatal("hid the window or stopped a transfer")
+	}
+	x.end()
+	a.runAction(actClosePane)
+	a.drain()
+	if hidden != 1 {
+		t.Fatal("did not hide after the transfer finished")
+	}
+}
+
+func TestClosePaneKeepsFileQueue(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.settings.CloseBehavior = settings.CloseToTray
+	a.p.HideMainWindow = func() { t.Fatal("hid main window with a busy file queue") }
+	fs := a.newFiles()
+	ts := fs.transfers
+	defer ts.Wait()
+	defer fs.close()
+	ts.Client = func(ctx context.Context) (*sftpsvc.Client, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	ts.SetConcurrency(1)
+	dir := t.TempDir()
+	ts.Add(sftpsvc.Download, "/one", filepath.Join(dir, "one"), "one")
+	ts.Add(sftpsvc.Download, "/two", filepath.Join(dir, "two"), "two")
+	a.runAction(actClosePane)
+	a.drain()
+	if jobs := ts.List(); len(jobs) != 2 || jobs[0].State != sftpsvc.Running || jobs[1].State != sftpsvc.Queued {
+		t.Fatal("close changed the running or queued transfer")
+	}
+}
+
+func TestClosePaneEmptyWorkspaceWindows(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.settings.CloseBehavior = settings.CloseToTray
+	ws := fakeWindows(a)
+	w := a.NewWindow()
+	tw := openedWin(t, a, tt, ws, w, 1)
+	// No hook on other platforms, even in an empty secondary window.
+	back := a.enter(w)
+	a.runAction(actClosePane)
+	a.drain()
+	back()
+	hidden := 0
+	a.p.HideMainWindow = func() { hidden++ }
+	a.runAction(actClosePane)
+	a.drain()
+	if _, _, closed, _ := tw.state(); hidden != 1 || closed || len(a.wins) != 2 {
+		t.Fatal("closing the empty main window affected a secondary window")
+	}
+	back = a.enter(w)
+	a.runAction(actClosePane)
+	back()
+	waitFor(t, tt, "empty secondary window closed", func() bool { return len(a.wins) == 1 })
+	if _, _, closed, _ := tw.state(); !closed || hidden != 1 || a.wins[0] != a.main {
+		t.Fatal("closing a secondary window must leave the main window alone")
+	}
+}
+
+func TestClosePaneQueuedBeforeNewTab(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.settings.CloseBehavior = settings.CloseToTray
+	a.p.HideMainWindow = func() { t.Fatal("hid main window from a secondary window") }
+	w := a.NewWindow()
+	defer a.enter(w)()
+	a.runAction(actClosePane)
+	a.ToggleTool(layout.Snippets)
+	a.drain()
+	if !slices.Contains(a.wins, w) || a.toolPane(layout.Snippets) == nil {
+		t.Fatal("destroyed a window that acquired a tab after the shortcut")
+	}
+	a.runAction(actClosePane)
+	a.drain()
+	if a.toolPane(layout.Snippets) != nil {
+		t.Fatal("close-pane did not close the tool pane")
 	}
 }
