@@ -552,6 +552,16 @@ func (a *App) prefTerminal(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 				s.TabTitle, *changed = codes[max(slices.Index(names, cur), 0)], true
 			}
 		})
+		g.row(m.DuplicateTabPosition(), "", func() {
+			names := []string{m.DuplicateTabEnd(), m.DuplicateTabRight()}
+			cur := names[0]
+			if s.DuplicateTabRight {
+				cur = names[1]
+			}
+			if formSelect(c.Key("duplicatetab"), &cur, names).Label(m.DuplicateTabPosition()).Width(180).Changed() {
+				s.DuplicateTabRight, *changed = cur == names[1], true
+			}
+		})
 		g.row(m.CommandDoneNotify(), m.CommandDoneNotifyNote(), func() {
 			if formSwitch(c.Key("cmddonenotify"), &s.CommandDoneNotify).Label(m.CommandDoneNotify()).Changed() {
 				*changed = true

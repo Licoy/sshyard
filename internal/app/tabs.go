@@ -919,16 +919,23 @@ func (a *App) SetTabColor(id int, name string) {
 // duplicateTab opens a new session on tab t's host in a new tab: a files
 // pane for a files pane, a terminal for any other.
 func (a *App) duplicateTab(m locales.Messages, t *layout.Tab) {
+	ws := a.ws
 	cn := a.conns[t.Focused().ID]
-	if cn == nil || cn.host.ID == "" {
+	if cn == nil || cn.host.ID == "" || !slices.Contains(ws.Tabs, t) {
 		return
 	}
 	kind := layout.Terminal
 	if cn.kind == layout.Files {
 		kind = layout.Files
 	}
+	n := len(ws.Tabs)
 	if _, err := a.open(cn.host.ID, kind, openAt{}, cn); err != nil {
 		a.toastError(m.ErrGeneric(err.Error()))
+		return
+	}
+	// Only move a newly appended tab. Opening a serial port can reuse a pane.
+	if a.settings.DuplicateTabRight && len(ws.Tabs) > n && ws.MoveTab(ws.Tabs[n].ID, t.ID, true) {
+		a.saveLayout()
 	}
 }
 
