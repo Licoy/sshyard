@@ -287,9 +287,11 @@ func Match(patterns []string, name string) bool {
 	return ok
 }
 
-// glob matches * and ? case-insensitively, as ssh's match_pattern.
+// glob matches * and ? case-sensitively, as OpenSSH's match_pattern does.
+// ssh_config keywords are case-insensitive but arguments (Host patterns and
+// the host name) are case-sensitive; see man ssh_config(5). Lowercasing here
+// would attach a Host block to hosts differing only in case.
 func glob(p, s string) bool {
-	p, s = strings.ToLower(p), strings.ToLower(s)
 	for len(p) > 0 {
 		switch p[0] {
 		case '*':
