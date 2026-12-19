@@ -35,6 +35,9 @@ func (a *App) statusText(m locales.Messages, h assets.Host, st session.Status, n
 		if st.PreConnect {
 			return m.StatePreConnect()
 		}
+		if st.Attempt == 0 { // hostState summarizes sessions without a retry schedule.
+			return m.FwdStateReconnecting()
+		}
 		secs := int(st.Retry.Sub(now).Round(time.Second) / time.Second)
 		if secs < 0 {
 			secs = 0
