@@ -1049,7 +1049,7 @@ func (a *App) Mkdir(cn *conn, remote bool, name string) error {
 		if fs.local.drivesView || fs.local.dir == "" {
 			return errLocalDirNotDir
 		}
-		if _, err := sftpsvc.MkdirLocal(fs.local.dir, name); err != nil {
+		if _, err := sftpsvc.MkdirPathLocal(fs.local.dir, name); err != nil {
 			return err
 		}
 		a.listLocal(&fs.local, fs.local.dir)
@@ -1059,7 +1059,7 @@ func (a *App) Mkdir(cn *conn, remote bool, name string) error {
 	if s.client == nil {
 		return session.ErrNoCredentials
 	}
-	if _, err := s.client.Mkdir(s.dir, name); err != nil {
+	if _, err := s.client.MkdirPath(s.dir, name); err != nil {
 		return err
 	}
 	a.listRemote(s, s.dir)

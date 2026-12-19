@@ -11,6 +11,7 @@ import (
 )
 
 var (
+	errParentNotDir      = errors.New("sftp: parent is not a directory")
 	ErrUnsafePath        = errors.New("sftp: symbolic link or unsafe path is not allowed")
 	ErrUnsafeDestination = errors.New("sftp: destination folder is writable by everyone")
 	ErrPartChanged       = errors.New("sftp: partial file identity changed")
@@ -118,7 +119,7 @@ func (c *Client) resolvePath(ctx context.Context, p string) (string, error) {
 			return "", ErrUnsafePath
 		}
 		if i < len(parts)-1 && !fi.IsDir() {
-			return "", errors.New("sftp: parent is not a directory")
+			return "", errParentNotDir
 		}
 	}
 	return p, nil

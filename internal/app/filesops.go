@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -358,10 +359,12 @@ func (a *App) askView(c *ui.Context, cn *conn, m locales.Messages) {
 				}
 			})
 			if submit {
-				if err := a.doAsk(cn, ask); err != nil {
-					ask.err = err.Error()
-				} else {
+				if err := a.doAsk(cn, ask); err == nil {
 					fs.askOpen = false
+				} else if ask.kind == askMkdir && errors.Is(err, os.ErrExist) {
+					ask.err = m.ErrNameExists(ask.value)
+				} else {
+					ask.err = err.Error()
 				}
 			}
 		})
