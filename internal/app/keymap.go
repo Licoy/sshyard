@@ -11,6 +11,7 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/keymap"
 	"github.com/Licoy/sshyard/internal/layout"
+	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -537,8 +538,19 @@ func (a *App) runAction(id string) {
 	case actNewWindow:
 		a.NewWindow()
 	case actClosePane:
-		if a.page == pageWorkspace {
+		if a.page == pageWorkspace && a.focusedPane() != nil {
 			a.CloseFocused()
+			return
+		}
+		// With no pane to close, Command+W hides the window in the menu
+		// bar when closing is set to hide. Quit stays on Command+Q and on
+		// the explicit "close window quits" choice.
+		if a.Settings().CloseBehavior == settings.CloseToTray && a.p.HideMainWindow != nil {
+			if a.p.Post != nil {
+				a.p.Post(a.p.HideMainWindow)
+			} else {
+				a.p.HideMainWindow()
+			}
 		}
 	case actSplitRight:
 		a.SplitFocused(layout.Right)

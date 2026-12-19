@@ -282,6 +282,11 @@ func main() {
 			d.show()
 			d.window.Focus()
 		}
+		// macOS has no system tray: Command+W with no pane to close hides
+		// the window in the menu bar instead of leaving a keystroke unused.
+		if runtime.GOOS == "darwin" {
+			p.HideMainWindow = d.hide
+		}
 		p.MainWindowPosition = func() (x, y int) {
 			mygo.RunOnMain(func() { x, y = d.window.Position() })
 			return x, y

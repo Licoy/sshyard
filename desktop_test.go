@@ -44,7 +44,7 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	if os.Getenv("SSHYARD_NATIVE_TEST") != "1" {
 		t.Skip("set SSHYARD_NATIVE_TEST=1 on a desktop session to run real MyGo windows and tray")
 	}
-	for _, mode := range []string{"tray", "quit", "unavailable", "panel"} {
+	for _, mode := range []string{"tray", "quit", "unavailable", "panel", "fullscreen"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 			defer cancel()
@@ -169,8 +169,41 @@ func nativeMCP(base, token string) error {
 // MCP and restore evidence in one place rather than hiding ordering in fixtures.
 func driveNativeDesktop(mode string, d *desktop, draft *string, base, token string, release, completed chan struct{}) {
 	defer close(completed)
+	var beforeFull, afterHideFull, afterShowFull bool
+	var beforeBounds, afterBounds mygo.Rectangle
+	if mode == "fullscreen" {
+		mygo.RunOnMain(func() {
+			beforeBounds = d.window.Bounds()
+			d.window.SetFullScreen(true)
+		})
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			mygo.RunOnMain(func() { beforeFull = d.window.IsFullScreen() })
+			if beforeFull {
+				break
+			}
+			nativeCheck(time.Now().Before(deadline), "window did not enter fullscreen")
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	mygo.RunOnMain(func() { d.window.Close() })
+	if mode == "fullscreen" {
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			var hidden bool
+			mygo.RunOnMain(func() {
+				afterHideFull = d.window.IsFullScreen()
+				hidden = !d.window.IsVisible()
+			})
+			if !afterHideFull && hidden {
+				break
+			}
+			nativeCheck(time.Now().Before(deadline), "fullscreen window did not hide")
+			time.Sleep(50 * time.Millisecond)
+		}
+		nativeCheck(!afterHideFull, "hide left the window fullscreen")
+	}
 	mygo.RunOnMain(func() {
-		d.window.Close()
 		nativeCheck(!d.window.IsDestroyed() && !d.window.IsVisible(), "close must hide same native window")
 		nativeCheck(len(mygo.Windows()) == 1, "hide must not create another window")
 		nativeDock(false)
@@ -209,7 +242,16 @@ func driveNativeDesktop(mode string, d *desktop, draft *string, base, token stri
 		nativeCheck(d.window.IsVisible() && !d.window.IsDestroyed(), "restore lost original window")
 		nativeCheck(len(mygo.Windows()) == 1 && *draft == "retained native draft", "restore duplicated window or lost draft")
 		nativeDock(true)
+		if mode == "fullscreen" {
+			afterShowFull = d.window.IsFullScreen()
+			afterBounds = d.window.Bounds()
+			nativeCheck(!afterShowFull && afterBounds == beforeBounds,
+				fmt.Sprintf("restore lost pre-fullscreen layout: full=%v bounds=%+v want %+v", afterShowFull, afterBounds, beforeBounds))
+		}
 	})
+	if mode == "fullscreen" {
+		fmt.Printf("fullscreen probe: before=%v %+v hideFull=%v showFull=%v after=%+v\n", beforeFull, beforeBounds, afterHideFull, afterShowFull, afterBounds)
+	}
 	nativeCheck(nativeMCP(base, token) == nil, "restore blocked MCP")
 	var editor *mygo.Window
 	allowEditor := false
