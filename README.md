@@ -48,7 +48,7 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
 - **Terminal**
   - Tabs, split panes and terminal search, with tabs you can reorder and rename
   - True colour, wide characters, input methods and mouse support for tmux, vim and htop
-  - Ten built-in colour schemes plus `.itermcolors` import, keyword highlighting, line numbers and timestamps, and adjustable cursor, line height and character width
+  - Ten built-in colour schemes plus iTerm2 (`.itermcolors`) and Xshell (`.scs`) import, keyword highlighting, line numbers and timestamps, and adjustable cursor, line height and character width
   - Many output encodings, set per host; ⌘ / Ctrl-click to open links in the terminal, ⌥ / Alt-drag for block selection
   - Command suggestions from the host's shell history as you type, with a customizable shortcut (→ or End by default) and a list of files for path completion
   - Telnet, RDP remote desktop, Android devices over ADB, serial ports and local terminals besides SSH (PowerShell, CMD, Git Bash and WSL on Windows)

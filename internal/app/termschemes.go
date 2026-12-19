@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -94,16 +96,33 @@ func schemeCard(c *ui.Context, tok theme.Tokens, font string, id, name string, p
 	return b.Clicked()
 }
 
-// readSchemeFile reads a color scheme file, refusing one too large to be.
+var errSchemeTooLarge = errors.New("color scheme file too large")
+
+// readSchemeFile bounds the read even if the file grows after Stat.
 func readSchemeFile(path string) ([]byte, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
-	if st.Size() > theme.MaxITermColors {
-		return nil, theme.ErrNotITermColors
+	if !st.Mode().IsRegular() {
+		return nil, &os.PathError{Op: "read", Path: path, Err: os.ErrInvalid}
 	}
-	return os.ReadFile(path)
+	if st.Size() > theme.MaxSchemeBytes {
+		return nil, errSchemeTooLarge
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, theme.MaxSchemeBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > theme.MaxSchemeBytes {
+		return nil, errSchemeTooLarge
+	}
+	return data, nil
 }
 
 // pickScheme imports a scheme through the system's open dialog, off the
@@ -127,14 +146,22 @@ func (a *App) pickScheme(m locales.Messages) {
 // chooses it; one of the same name is replaced.
 func (a *App) addScheme(m locales.Messages, path string, data []byte, err error) {
 	base := filepath.Base(path)
-	name := strings.TrimSuffix(base, filepath.Ext(base))
-	if err != nil && err != theme.ErrNotITermColors {
+	if err == errSchemeTooLarge {
+		a.toastError(m.ErrSchemeTooLarge(base, humanSize(theme.MaxSchemeBytes)))
+		return
+	}
+	if err != nil {
 		a.toastError(m.ErrReadFile(base, err.Error()))
 		return
 	}
-	sc, err := theme.ParseITermColors(name, data)
+	ext := filepath.Ext(base)
+	parse, invalid := theme.ParseITermColors, m.ErrSchemeImport
+	if strings.EqualFold(ext, ".scs") {
+		parse, invalid = theme.ParseXshellColors, m.ErrXshellSchemeImport
+	}
+	sc, err := parse(strings.TrimSuffix(base, ext), data)
 	if err != nil {
-		a.toastError(m.ErrSchemeImport(base))
+		a.toastError(invalid(base))
 		return
 	}
 	s := a.settings

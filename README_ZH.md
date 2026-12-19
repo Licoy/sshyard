@@ -48,7 +48,7 @@ SSHYard 是一款原生桌面 SSH / SFTP 客户端，支持 macOS、Windows 和 
 - **终端**
   - 多标签、分屏与终端搜索，标签可拖动排序和重命名
   - 真彩色、宽字符、输入法，以及 tmux、vim、htop 鼠标操作
-  - 十套内置配色方案并可导入 `.itermcolors`，支持关键字高亮、行号与时间戳，可调光标、行高和字宽
+  - 十套内置配色方案并可导入 iTerm2（`.itermcolors`）和 Xshell（`.scs`）配色，支持关键字高亮、行号与时间戳，可调光标、行高和字宽
   - 多种输出编码，可按主机设置；⌘ / Ctrl + 点击打开终端中的网址，⌥ / Alt + 拖动进行矩形块选择
   - 输入时根据主机的 Shell 历史提示命令，默认按 → 或 End 采纳，可自定义快捷键，也可列出文件夹中的文件来补全路径
   - 除 SSH 外还支持 Telnet、RDP 远程桌面、ADB（Android 设备）、串口和本地终端（Windows 可选 PowerShell、CMD、Git Bash 与 WSL）

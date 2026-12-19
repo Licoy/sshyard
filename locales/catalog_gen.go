@@ -18063,11 +18063,11 @@ func (msgs Messages) SchemeImport() string {
 	return Catalog.Format(msgs.locale, "schemeImport", nil)
 }
 
-// SchemeImportNote says "An .itermcolors file, as the iTerm2-Color-Schemes collection publishes them. You can also drop it on the schemes above."
+// SchemeImportNote says "Choose an iTerm2 (.itermcolors) or Xshell (.scs) file, or drop it on the schemes above."
 // in the language the app shows.
 func SchemeImportNote() string { return In(i18n.Locale()).SchemeImportNote() }
 
-// SchemeImportNote says "An .itermcolors file, as the iTerm2-Color-Schemes collection publishes them. You can also drop it on the schemes above."
+// SchemeImportNote says "Choose an iTerm2 (.itermcolors) or Xshell (.scs) file, or drop it on the schemes above."
 // in the language of msgs.
 func (msgs Messages) SchemeImportNote() string {
 	return Catalog.Format(msgs.locale, "schemeImportNote", nil)
@@ -18083,11 +18083,11 @@ func (msgs Messages) SchemeImportButton() string {
 	return Catalog.Format(msgs.locale, "schemeImportButton", nil)
 }
 
-// SchemeChooseFile says "Choose an .itermcolors File"
+// SchemeChooseFile says "Choose an .itermcolors or .scs File"
 // in the language the app shows.
 func SchemeChooseFile() string { return In(i18n.Locale()).SchemeChooseFile() }
 
-// SchemeChooseFile says "Choose an .itermcolors File"
+// SchemeChooseFile says "Choose an .itermcolors or .scs File"
 // in the language of msgs.
 func (msgs Messages) SchemeChooseFile() string {
 	return Catalog.Format(msgs.locale, "schemeChooseFile", nil)
@@ -18121,6 +18121,28 @@ func ErrSchemeImport(name string) string { return In(i18n.Locale()).ErrSchemeImp
 // in the language of msgs.
 func (msgs Messages) ErrSchemeImport(name string) string {
 	return Catalog.Format(msgs.locale, "errSchemeImport", map[string]any{"name": name})
+}
+
+// ErrXshellSchemeImport says "{name} is not a valid Xshell (.scs) color scheme."
+// in the language the app shows.
+func ErrXshellSchemeImport(name string) string { return In(i18n.Locale()).ErrXshellSchemeImport(name) }
+
+// ErrXshellSchemeImport says "{name} is not a valid Xshell (.scs) color scheme."
+// in the language of msgs.
+func (msgs Messages) ErrXshellSchemeImport(name string) string {
+	return Catalog.Format(msgs.locale, "errXshellSchemeImport", map[string]any{"name": name})
+}
+
+// ErrSchemeTooLarge says "{name} exceeds the color scheme file size limit of {limit}."
+// in the language the app shows.
+func ErrSchemeTooLarge(name string, limit string) string {
+	return In(i18n.Locale()).ErrSchemeTooLarge(name, limit)
+}
+
+// ErrSchemeTooLarge says "{name} exceeds the color scheme file size limit of {limit}."
+// in the language of msgs.
+func (msgs Messages) ErrSchemeTooLarge(name string, limit string) string {
+	return Catalog.Format(msgs.locale, "errSchemeTooLarge", map[string]any{"name": name, "limit": limit})
 }
 
 // CommandPalette says "Command Palette"

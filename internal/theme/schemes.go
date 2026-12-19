@@ -7,6 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// MaxSchemeBytes bounds imported terminal color scheme files.
+const MaxSchemeBytes = 256 << 10
+
 // Scheme is a terminal color scheme, its colors as #RRGGBB: one of the
 // built-in Schemes, or one the user imported (kept in the settings).
 // Search matches keep the app's colors.
