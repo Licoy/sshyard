@@ -15,7 +15,7 @@ import (
 var ErrNotITermColors = errors.New("theme: not an .itermcolors color scheme")
 
 // MaxITermColors bounds the file read: a scheme is a few kilobytes.
-const MaxITermColors = 256 << 10
+const MaxITermColors = MaxSchemeBytes
 
 // iTerm2's names of the colors a Scheme keeps.
 var itermKeys = map[string]func(*Scheme) *string{

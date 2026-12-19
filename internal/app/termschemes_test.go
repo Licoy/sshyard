@@ -1,11 +1,16 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/egoist/mygo/ui"
 )
@@ -69,5 +74,61 @@ func TestTerminalSchemes(t *testing.T) {
 	tt.Frame()
 	if len(a.settings.TerminalSchemes) != 0 || a.settings.TerminalScheme != "" || tt.HasText("Imported") {
 		t.Errorf("not deleted: %+v", a.settings.TerminalSchemes)
+	}
+}
+
+func TestImportXshellScheme(t *testing.T) {
+	dir := t.TempDir()
+	a, _ := newLaunchTestApp(t, Platform{DataDir: dir})
+	const name = "深蓝.夜"
+	const id = theme.CustomPrefix + name
+	// An iTerm2 property list still works under an unknown extension.
+	a.addScheme(en, name+".plist", itermcolors(theme.Schemes[0]), nil)
+	previous, ok := theme.FindScheme(id, a.settings.TerminalSchemes)
+	if !ok || a.settings.TerminalScheme != id {
+		t.Fatal("iTerm2 scheme with unknown extension was not selected")
+	}
+	var b strings.Builder
+	b.WriteString("[Color Scheme]\ntext=001122\ntext(bold)=334455\nbackground=667788\n")
+	for _, key := range []string{"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"} {
+		fmt.Fprintf(&b, "%s=000001\n%s(bold)=000002\n", key, key)
+	}
+	path := filepath.Join(dir, name+".SCS")
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := readSchemeFile(path)
+	a.addScheme(en, path, data, err)
+	s, err := settings.Load(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.TerminalScheme != id || len(s.TerminalSchemes) != 1 || s.TerminalSchemes[0] == previous {
+		t.Fatalf("same-name scheme was not replaced and saved: %+v", s.TerminalSchemes)
+	}
+	a.addScheme(en, name+".scs", itermcolors(previous), nil)
+	a.addScheme(en, "wrong.txt", data, nil)
+	if a.settings.TerminalScheme != id || !slices.Equal(a.settings.TerminalSchemes, s.TerminalSchemes) {
+		t.Fatal("invalid imports changed the selected scheme")
+	}
+}
+
+func TestReadSchemeFileLimit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "large.scs")
+	if _, err := readSchemeFile(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing scheme: %v", err)
+	}
+	if err := os.WriteFile(path, make([]byte, theme.MaxSchemeBytes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := readSchemeFile(path); err != nil || len(data) != theme.MaxSchemeBytes {
+		t.Fatalf("at size limit: %d bytes, %v", len(data), err)
+	}
+	if err := os.Truncate(path, theme.MaxSchemeBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := readSchemeFile(path); !errors.Is(err, errSchemeTooLarge) || len(data) != 0 {
+		t.Fatalf("oversized file: %d bytes, %v", len(data), err)
 	}
 }
