@@ -153,7 +153,7 @@ func (a *App) OpenImport(m locales.Messages, path string) {
 // row is the preview row of alias, nil for none.
 func (f *importForm) row(alias string) *impRow {
 	for _, r := range f.rows {
-		if strings.EqualFold(r.e.Alias, alias) {
+		if r.e.Alias == alias {
 			return r
 		}
 	}
@@ -246,14 +246,14 @@ func (a *App) Import(m locales.Messages) (importResult, bool) {
 		a.withSecrets(func() { a.retryImport(m, f) })
 		return res, false
 	}
-	ids := map[string]string{}   // alias → host ID
+	ids := map[string]string{}   // case-sensitive Host alias → host ID
 	res.skipped = len(f.skipped) // as the preview counts them
 	for _, r := range f.rows {
 		if !r.pick {
 			continue
 		}
 		if r.conflict != "" && r.action == actions[0] {
-			ids[strings.ToLower(r.e.Alias)] = r.conflict
+			ids[r.e.Alias] = r.conflict
 			res.skipped++
 			continue
 		}
@@ -287,11 +287,11 @@ func (a *App) Import(m locales.Messages) (importResult, bool) {
 			res.errs = append(res.errs, r.e.Alias+": "+fieldError(m, err))
 			continue
 		}
-		ids[strings.ToLower(r.e.Alias)] = h.ID
+		ids[r.e.Alias] = h.ID
 	}
 	// Then the jump chains, which may name hosts saved above.
 	for _, r := range f.rows {
-		id, ok := ids[strings.ToLower(r.e.Alias)]
+		id, ok := ids[r.e.Alias]
 		if !r.pick || !ok || id == r.conflict && r.action == actions[0] || len(r.e.ProxyJump) == 0 {
 			continue
 		}
@@ -466,8 +466,7 @@ func (a *App) importChain(m locales.Messages, f *importForm, id string, e sshcon
 }
 
 func (a *App) importHop(m locales.Messages, f *importForm, hop sshconfig.Hop, ids map[string]string, res *importResult, depth int) (string, error) {
-	alias := strings.ToLower(hop.Host)
-	if id, ok := ids[alias]; ok && hop.User == "" && hop.Port == 0 {
+	if id, ok := ids[hop.Host]; ok && hop.User == "" && hop.Port == 0 {
 		return id, nil
 	}
 	r := f.cfg.Resolve(hop.Host)
@@ -500,7 +499,7 @@ func (a *App) importHop(m locales.Messages, f *importForm, hop sshconfig.Hop, id
 	}
 	res.jumps++
 	if hop.User == "" && hop.Port == 0 {
-		ids[alias] = h.ID
+		ids[hop.Host] = h.ID
 	}
 	if len(r.ProxyJump) > 0 {
 		a.importChain(m, f, h.ID, r, ids, res, depth+1)

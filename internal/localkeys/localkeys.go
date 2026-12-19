@@ -68,7 +68,7 @@ func Find(home, localUser, name, address string) Found {
 // in SSHYard when that block points at address, else address itself.
 func resolve(cfg *sshconfig.Config, name, address string) sshconfig.Entry {
 	for _, e := range cfg.Entries {
-		if !e.Pattern && (e.Alias == name || e.Alias == address) && strings.EqualFold(e.HostName, address) {
+		if !e.Pattern && e.Alias == name && strings.EqualFold(e.HostName, address) {
 			return e
 		}
 	}

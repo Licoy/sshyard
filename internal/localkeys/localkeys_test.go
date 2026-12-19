@@ -92,6 +92,45 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// Even when one alias is also the shared address, the named Host block
+// selects the key and IdentitiesOnly for that alias.
+func TestFindCaseSensitiveAliases(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".ssh")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lower := writeKey(t, filepath.Join(dir, "deploy"), "pw")
+	upper := writeKey(t, filepath.Join(dir, "admin"), "pw")
+	cfg := `Host prod
+  User deploy
+  IdentityFile ~/.ssh/deploy
+  IdentitiesOnly yes
+Host PROD
+  HostName prod
+  User admin
+  IdentityFile ~/.ssh/admin
+  IdentitiesOnly no
+`
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		key  ssh.PublicKey
+		only bool
+	}{
+		{"prod", lower, true},
+		{"PROD", upper, false},
+	} {
+		f := Find(home, "me", tc.name, "prod")
+		got := ids(f.Keys)
+		if len(got) != 1 || got[0] != session.KeyID(tc.key) || !f.Keys[0].Explicit || f.IdentitiesOnly != tc.only {
+			t.Errorf("%s: keys %v, IdentitiesOnly %v, want %s and %v", tc.name, got, f.IdentitiesOnly, session.KeyID(tc.key), tc.only)
+		}
+	}
+}
+
 // TestState: what is kept survives a reopen, and is written only when it
 // changes.
 func TestState(t *testing.T) {
