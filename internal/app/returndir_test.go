@@ -189,8 +189,22 @@ func TestReturnToFolderAfterReconnect(t *testing.T) {
 
 	reconnect := func(n int) {
 		t.Helper()
+		dropped := time.Now()
 		srv.Drop()
-		waitFor(t, tt, "reconnected", func() bool {
+		var retry session.Status
+		waitFor(t, tt, "automatic retry scheduled", func() bool {
+			retry = cn.s.Status()
+			return retry.State == session.Reconnecting
+		})
+		// Each short session adds one retry. The schedule was set
+		// between the drop and our observation, even on a busy runner.
+		attempt := n - 1
+		delay := time.Second << (attempt - 1)
+		if retry.Attempt != attempt || retry.Retry.Before(dropped.Add(delay)) || retry.Retry.After(time.Now().Add(delay)) {
+			t.Fatalf("retry %d scheduled %v after drop, want retry %d with %v backoff", retry.Attempt, retry.Retry.Sub(dropped), attempt, delay)
+		}
+		// Give the connection itself five seconds after the backoff.
+		waitForIn(t, tt, time.Until(retry.Retry)+5*time.Second, "reconnected", func() bool {
 			st := cn.s.Status()
 			return st.State == session.Connected && st.Connects == n
 		})
