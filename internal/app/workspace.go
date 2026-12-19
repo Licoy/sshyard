@@ -631,7 +631,9 @@ func (a *App) termElement(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn
 	cn.drawn = a.frame
 	term := ui.Box(c.Key("term")).Grow(1).FillWidth().Focusable().FocusRing(false).Clip().
 		Cursor(ui.CursorText).Label(m.Terminal() + " " + cn.host.Label())
-	if a.focusReq == cn.id && a.page == pageWorkspace {
+	// Let the multiline paste dialog keep the keyboard until it closes.
+	waiting := a.bc.pasteAsk && a.bc.pasteFrom == cn.id
+	if a.focusReq == cn.id && a.page == pageWorkspace && !waiting {
 		tv.blink.at = time.Time{}
 		term.Focus()
 		a.focusReq = 0
@@ -746,7 +748,10 @@ func (a *App) termEntries(t *layout.Tab, n *layout.Node, cn *conn, tv *termView,
 	}
 	entries := []menuEntry{
 		a.bound(actTermCopy, menuEntry{Icon: icons.Copy, Label: m.Copy(), Disabled: sel == "", Do: func() { svc.WriteClipboard(sel) }}),
-		a.bound(actTermPaste, menuEntry{Icon: icons.Paste, Label: m.Paste(), Do: func() { tv.pasteClipboard(svc) }}),
+		a.bound(actTermPaste, menuEntry{Icon: icons.Paste, Label: m.Paste(), Do: focus(func() {
+			tv.pasteClipboard(svc)
+			a.focusReq = cn.id
+		})}),
 		a.bound(actFind, menuEntry{Icon: icons.Search, Label: m.Find(), Do: focus(func() { a.finding = true })}),
 		a.bound(actClearScreen, menuEntry{Icon: icons.Clear, Label: m.ClearScreen(), Do: focus(func() { tv.clearScreen() })}),
 	}
