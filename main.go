@@ -202,6 +202,15 @@ func windowVibrancy() mygo.Vibrancy {
 // bar: on Linux and Windows. macOS keeps its traffic lights.
 func ownWindowButtons() bool { return runtime.GOOS != "darwin" }
 
+// The platform is installed before newDesktop runs. Resolve its receiver
+// on the UI thread when the shortcut actually fires.
+func welcomeClose(goos string, current func() *desktop) func() {
+	if goos != "darwin" {
+		return nil
+	}
+	return func() { current().hide(hideMain) }
+}
+
 // appMenu is MyGo's default menu bar (macOS) with Close Window on ⇧⌘W:
 // ⌘W closes the focused pane, as in Terminal, and the menu would take it
 // before the window does. The View menu leaves out the page's items
@@ -282,11 +291,7 @@ func main() {
 			d.show()
 			d.window.Focus()
 		}
-		// macOS has no system tray: Command+W with no pane to close hides
-		// the window in the menu bar instead of leaving a keystroke unused.
-		if runtime.GOOS == "darwin" {
-			p.HideMainWindow = d.hide
-		}
+		p.HideMainWindow = welcomeClose(runtime.GOOS, func() *desktop { return d })
 		p.MainWindowPosition = func() (x, y int) {
 			mygo.RunOnMain(func() { x, y = d.window.Position() })
 			return x, y

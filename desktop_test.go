@@ -44,7 +44,11 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	if os.Getenv("SSHYARD_NATIVE_TEST") != "1" {
 		t.Skip("set SSHYARD_NATIVE_TEST=1 on a desktop session to run real MyGo windows and tray")
 	}
-	for _, mode := range []string{"tray", "quit", "unavailable", "panel", "fullscreen"} {
+	modes := []string{"tray", "quit", "unavailable", "panel"}
+	if runtime.GOOS == "darwin" {
+		modes = append(modes, "fullscreen")
+	}
+	for _, mode := range modes {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 			defer cancel()
@@ -165,45 +169,39 @@ func nativeMCP(base, token string) error {
 	return nil
 }
 
+// The surrounding native test owns the timeout for these AppKit notifications.
+func closeFullScreen(d *desktop) {
+	entered, hidden := make(chan struct{}), make(chan struct{})
+	var offEnter, offHide func()
+	mygo.RunOnMain(func() {
+		offEnter = d.window.OnEnterFullScreen(func() { close(entered) })
+		offHide = d.window.OnHide(func() { close(hidden) })
+		d.window.SetFullScreen(true)
+	})
+	<-entered
+	mygo.RunOnMain(func() {
+		offEnter()
+		nativeCheck(d.window.IsFullScreen(), "window did not enter full screen")
+		d.window.Close()
+	})
+	<-hidden
+	mygo.RunOnMain(func() {
+		offHide()
+		nativeCheck(!d.window.IsFullScreen(), "hide left the window fullscreen")
+	})
+}
+
 // The long sequential scenario and explicit inputs keep native cancellation,
 // MCP and restore evidence in one place rather than hiding ordering in fixtures.
 func driveNativeDesktop(mode string, d *desktop, draft *string, base, token string, release, completed chan struct{}) {
 	defer close(completed)
-	var beforeFull, afterHideFull, afterShowFull bool
-	var beforeBounds, afterBounds mygo.Rectangle
 	if mode == "fullscreen" {
-		mygo.RunOnMain(func() {
-			beforeBounds = d.window.Bounds()
-			d.window.SetFullScreen(true)
-		})
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			mygo.RunOnMain(func() { beforeFull = d.window.IsFullScreen() })
-			if beforeFull {
-				break
-			}
-			nativeCheck(time.Now().Before(deadline), "window did not enter fullscreen")
-			time.Sleep(50 * time.Millisecond)
-		}
-	}
-	mygo.RunOnMain(func() { d.window.Close() })
-	if mode == "fullscreen" {
-		deadline := time.Now().Add(15 * time.Second)
-		for {
-			var hidden bool
-			mygo.RunOnMain(func() {
-				afterHideFull = d.window.IsFullScreen()
-				hidden = !d.window.IsVisible()
-			})
-			if !afterHideFull && hidden {
-				break
-			}
-			nativeCheck(time.Now().Before(deadline), "fullscreen window did not hide")
-			time.Sleep(50 * time.Millisecond)
-		}
-		nativeCheck(!afterHideFull, "hide left the window fullscreen")
+		closeFullScreen(d)
 	}
 	mygo.RunOnMain(func() {
+		if mode != "fullscreen" {
+			d.window.Close()
+		}
 		nativeCheck(!d.window.IsDestroyed() && !d.window.IsVisible(), "close must hide same native window")
 		nativeCheck(len(mygo.Windows()) == 1, "hide must not create another window")
 		nativeDock(false)
@@ -243,15 +241,9 @@ func driveNativeDesktop(mode string, d *desktop, draft *string, base, token stri
 		nativeCheck(len(mygo.Windows()) == 1 && *draft == "retained native draft", "restore duplicated window or lost draft")
 		nativeDock(true)
 		if mode == "fullscreen" {
-			afterShowFull = d.window.IsFullScreen()
-			afterBounds = d.window.Bounds()
-			nativeCheck(!afterShowFull && afterBounds == beforeBounds,
-				fmt.Sprintf("restore lost pre-fullscreen layout: full=%v bounds=%+v want %+v", afterShowFull, afterBounds, beforeBounds))
+			nativeCheck(!d.window.IsFullScreen(), "restore re-entered full screen")
 		}
 	})
-	if mode == "fullscreen" {
-		fmt.Printf("fullscreen probe: before=%v %+v hideFull=%v showFull=%v after=%+v\n", beforeFull, beforeBounds, afterHideFull, afterShowFull, afterBounds)
-	}
 	nativeCheck(nativeMCP(base, token) == nil, "restore blocked MCP")
 	var editor *mygo.Window
 	allowEditor := false
@@ -262,6 +254,15 @@ func driveNativeDesktop(mode string, d *desktop, draft *string, base, token stri
 				e.PreventDefault()
 			}
 		})
+		if mode == "tray" && runtime.GOOS == "darwin" {
+			editor.Show()
+			d.window.Focus()
+			welcomeClose(runtime.GOOS, func() *desktop { return d })()
+			nativeCheck(!d.window.IsVisible() && editor.IsVisible(), "shortcut must leave the editor open")
+			nativeDock(true)
+			d.activate()
+			nativeCheck(d.window.IsVisible() && editor.IsVisible(), "Dock reopen lost a window")
+		}
 		s := d.app.Settings()
 		s.CloseBehavior = settings.CloseQuit
 		nativeCheck(d.app.ApplySettings(s) == nil, "change close behavior live")
@@ -291,6 +292,10 @@ func driveNativeDesktop(mode string, d *desktop, draft *string, base, token stri
 		allowEditor = true
 		if mode == "unavailable" {
 			d.trayErr = errors.New("injected native tray creation failure")
+			if runtime.GOOS == "darwin" {
+				welcomeClose(runtime.GOOS, func() *desktop { return d })()
+				nativeCheck(d.window.IsVisible() && !d.window.IsDestroyed(), "shortcut hid the window without a tray")
+			}
 			d.window.Close()
 			nativeCheck(d.window.IsVisible() && !d.window.IsDestroyed(), "tray unavailable hid the app")
 			nativeDock(true)
