@@ -19555,6 +19555,36 @@ func (msgs Messages) TabTitleCwd() string {
 	return Catalog.Format(msgs.locale, "tabTitleCwd", nil)
 }
 
+// DuplicateTabPosition says "New tab position for Duplicate Session"
+// in the language the app shows.
+func DuplicateTabPosition() string { return In(i18n.Locale()).DuplicateTabPosition() }
+
+// DuplicateTabPosition says "New tab position for Duplicate Session"
+// in the language of msgs.
+func (msgs Messages) DuplicateTabPosition() string {
+	return Catalog.Format(msgs.locale, "duplicateTabPosition", nil)
+}
+
+// DuplicateTabEnd says "End of tab bar"
+// in the language the app shows.
+func DuplicateTabEnd() string { return In(i18n.Locale()).DuplicateTabEnd() }
+
+// DuplicateTabEnd says "End of tab bar"
+// in the language of msgs.
+func (msgs Messages) DuplicateTabEnd() string {
+	return Catalog.Format(msgs.locale, "duplicateTabEnd", nil)
+}
+
+// DuplicateTabRight says "Right of original tab"
+// in the language the app shows.
+func DuplicateTabRight() string { return In(i18n.Locale()).DuplicateTabRight() }
+
+// DuplicateTabRight says "Right of original tab"
+// in the language of msgs.
+func (msgs Messages) DuplicateTabRight() string {
+	return Catalog.Format(msgs.locale, "duplicateTabRight", nil)
+}
+
 // RenameTab says "Rename Tab"
 // in the language the app shows.
 func RenameTab() string { return In(i18n.Locale()).RenameTab() }

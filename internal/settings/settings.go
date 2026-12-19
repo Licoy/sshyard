@@ -126,6 +126,9 @@ type Settings struct {
 	// host's name, TabTitleProgram the title its terminal's program set,
 	// or TabTitleCwd the directory its shell reported.
 	TabTitle string `json:"tabTitle,omitempty"`
+	// DuplicateTabRight opens a duplicate immediately after its source.
+	// By default, duplicates go to the end of the tab bar.
+	DuplicateTabRight bool `json:"duplicateTabRight,omitempty"`
 	// CommandDoneNotify highlights a background tab's status dot when a
 	// command finishes in its terminal; on by default.
 	CommandDoneNotify bool `json:"commandDoneNotify"`
