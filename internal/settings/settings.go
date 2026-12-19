@@ -906,8 +906,8 @@ func (s *Settings) normalizeACP() {
 // the API key is keychain.AIKey(ID). Model is the default model a pane
 // asks; Models are the endpoint's chat models, as last fetched.
 //
-// A nil Temperature, TopP or MaxTokens is not sent, so the provider's
-// default applies. LegacyMaxTokens sends a Chat Completions limit as
+// Optional parameters override provider defaults. A per-model output limit
+// applies only if enabled and MaxTokens is nil. LegacyMaxTokens sends the limit as
 // max_tokens instead of max_completion_tokens.
 type AIProvider struct {
 	ID              string            `json:"id"`
@@ -924,6 +924,8 @@ type AIProvider struct {
 	// Proxy is how the requests go out: "" the system's proxy settings,
 	// ProxyDirect none, else a proxy's ID.
 	Proxy string `json:"proxy,omitempty"`
+	// ModelDefaults is keyed by exact wire ID, independent of Models.
+	ModelDefaults map[string]AIModelDefaults `json:"modelDefaults,omitempty"`
 }
 
 // ProxyDirect is the proxy choice of AIProvider.Proxy and UpdateProxy
@@ -1493,6 +1495,7 @@ func (p *AIProvider) normalize() {
 			p.MaxTokens = &v
 		}
 	}
+	p.normalizeModelDefaults()
 	p.Models = cleanList(p.Models)
 	if len(p.Models) > AIModelsMax {
 		p.Models = p.Models[:AIModelsMax]

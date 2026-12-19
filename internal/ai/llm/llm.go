@@ -60,7 +60,7 @@ var ErrTooBig = errors.New("llm: response exceeds the size cap")
 var ErrBaseURL = errors.New("llm: base URL must be http or https with a host")
 
 // Client talks to one endpoint. A nil Temperature or TopP, or a zero
-// MaxTokens, is omitted so the provider's default applies; an Anthropic
+// output limit, is omitted so the provider's default applies; an Anthropic
 // request, which needs max_tokens, then sends AnthropicMaxTokens.
 type Client struct {
 	Format      string
@@ -71,6 +71,9 @@ type Client struct {
 	Temperature *float64
 	TopP        *float64
 	MaxTokens   int
+	// ModelMaxTokens holds opt-in limits by wire ID. The request model
+	// can differ from Model, e.g. after a pane switches models.
+	ModelMaxTokens map[string]int
 	// LegacyMaxTokens sends a Chat Completions limit as max_tokens rather
 	// than max_completion_tokens, for endpoints that know only the old name.
 	LegacyMaxTokens bool
@@ -204,7 +207,9 @@ func (c *Client) Test(ctx context.Context) error {
 	if c.format() == FormatAnthropic {
 		req.MaxTokens = 16
 	}
-	_, err := c.Stream(ctx, req, nil)
+	probe := *c
+	probe.ModelMaxTokens = nil
+	_, err := probe.Stream(ctx, req, nil)
 	// An explicit token-limit completion is expected for the limited probe;
 	// missing completion or malformed responses must still fail.
 	if errors.Is(err, ErrTokenLimit) {
