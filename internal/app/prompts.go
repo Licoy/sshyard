@@ -47,6 +47,13 @@ func (a *App) statusText(m locales.Messages, h assets.Host, st session.Status, n
 		return m.StateExited()
 	case session.Failed:
 		return a.errText(m, h, st.Err)
+	case session.Disconnected:
+		if hasSSH(h) && st.LostAfterReconnect() {
+			if errors.Is(st.Err, session.ErrKeepAliveTimeout) || session.Classify(st.Err) == session.KindTimeout {
+				return m.ErrReconnectTimeout(h.Label())
+			}
+			return m.ErrReconnectLost(h.Label())
+		}
 	}
 	if st.Err != nil {
 		return a.errText(m, h, st.Err)

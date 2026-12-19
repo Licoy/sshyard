@@ -1011,6 +1011,26 @@ func (msgs Messages) ErrNoShell(host string) string {
 	return Catalog.Format(msgs.locale, "errNoShell", map[string]any{"host": host})
 }
 
+// ErrReconnectLost says "SSH reconnected to {host}, but the connection dropped again. Automatic retries have stopped."
+// in the language the app shows.
+func ErrReconnectLost(host string) string { return In(i18n.Locale()).ErrReconnectLost(host) }
+
+// ErrReconnectLost says "SSH reconnected to {host}, but the connection dropped again. Automatic retries have stopped."
+// in the language of msgs.
+func (msgs Messages) ErrReconnectLost(host string) string {
+	return Catalog.Format(msgs.locale, "errReconnectLost", map[string]any{"host": host})
+}
+
+// ErrReconnectTimeout says "SSH reconnected to {host}, but the server stopped responding. Automatic retries have stopped."
+// in the language the app shows.
+func ErrReconnectTimeout(host string) string { return In(i18n.Locale()).ErrReconnectTimeout(host) }
+
+// ErrReconnectTimeout says "SSH reconnected to {host}, but the server stopped responding. Automatic retries have stopped."
+// in the language of msgs.
+func (msgs Messages) ErrReconnectTimeout(host string) string {
+	return Catalog.Format(msgs.locale, "errReconnectTimeout", map[string]any{"host": host})
+}
+
 // ErrClosed says "The session ended: {detail}"
 // in the language the app shows.
 func ErrClosed(detail string) string { return In(i18n.Locale()).ErrClosed(detail) }

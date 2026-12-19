@@ -97,6 +97,8 @@
   "errTimeout": "連線 {host} 逾時。",
   "errNoBanner": "{host} 接受了連線，但 SSH 服務沒有任何響應。請檢查 sshd 是否在正常執行、流量是否被防火牆攔截。",
   "errNoShell": "{host} 已登入，但一直沒有開啟終端機。伺服器或它前面的閘道可能卡住了，請稍後重試。",
+  "errReconnectLost": "重新連上 {host} 後 SSH 連線再次中斷，已停止自動重新連線。",
+  "errReconnectTimeout": "重新連上 {host} 後 SSH 連線逾時，已停止自動重新連線。",
   "errClosed": "工作階段已結束：{detail}",
   "errGeneric": "{detail}",
   "hostKeyUnknownTitle": "未知主機金鑰",

@@ -97,6 +97,8 @@
   "errTimeout": "{host}への接続がタイムアウトしました。",
   "errNoBanner": "{host}は接続を受け入れましたが、SSHサーバーから応答がありません。sshdが起動していることと、ファイアウォールが通信を遮断していないことを確認してください。",
   "errNoShell": "{host}にログインしましたが、ターミナルが開きませんでした。サーバーまたはその手前のゲートウェイが停止している可能性があります。しばらくしてから再試行してください。",
+  "errReconnectLost": "{host} に SSH で再接続しましたが、接続が再び切れたため自動再接続を停止しました。",
+  "errReconnectTimeout": "{host} に SSH で再接続しましたが、接続がタイムアウトしたため自動再接続を停止しました。",
   "errClosed": "セッションが終了しました：{detail}",
   "errGeneric": "{detail}",
   "hostKeyUnknownTitle": "不明なホスト鍵",

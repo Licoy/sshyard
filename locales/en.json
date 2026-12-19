@@ -97,6 +97,8 @@
   "errTimeout": "Connection to {host} timed out.",
   "errNoBanner": "{host} accepted the connection, but its SSH server sent nothing. Check that sshd is running and that no firewall drops the traffic.",
   "errNoShell": "{host} logged you in, but never opened a terminal. The server or a gateway in front of it may be stuck; try again later.",
+  "errReconnectLost": "SSH reconnected to {host}, but the connection dropped again. Automatic retries have stopped.",
+  "errReconnectTimeout": "SSH reconnected to {host}, but the server stopped responding. Automatic retries have stopped.",
   "errClosed": "The session ended: {detail}",
   "errGeneric": "{detail}",
   "hostKeyUnknownTitle": "Unknown Host Key",

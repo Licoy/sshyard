@@ -110,6 +110,13 @@ type Status struct {
 	HasExitCode bool
 }
 
+// LostAfterReconnect distinguishes a connection lost again on the last
+// retry from a failed dial or a session with automatic retries off.
+func (st Status) LostAfterReconnect() bool {
+	return st.State == Disconnected && st.Attempt > 0 && st.Connects > 1 &&
+		(errors.Is(st.Err, errConnectionLost) || errors.Is(st.Err, ErrKeepAliveTimeout))
+}
+
 // exitStatus is the code a shell exited with, when it is known.
 type exitStatus struct {
 	code int

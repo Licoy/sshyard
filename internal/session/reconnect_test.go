@@ -31,7 +31,8 @@ func TestReconnectShortSSHConnections(t *testing.T) {
 				st := s.Status()
 				return st.State == Disconnected || st.Connects > 1+opts.MaxAttempts
 			})
-			if st := s.Status(); st.State != Disconnected || st.Connects != 1+opts.MaxAttempts || st.Attempt != opts.MaxAttempts || !errors.Is(st.Err, errConnectionLost) {
+			if st := s.Status(); st.State != Disconnected || st.Connects != 1+opts.MaxAttempts || st.Attempt != opts.MaxAttempts ||
+				!errors.Is(st.Err, errConnectionLost) || !st.LostAfterReconnect() {
 				t.Fatalf("after %d retries: %+v", opts.MaxAttempts, st)
 			}
 			<-s.Done()
