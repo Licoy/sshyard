@@ -86,6 +86,13 @@ var ErrNoBanner = errors.New("session: the server sent no SSH greeting")
 // the shell within shellWait: it left a request unanswered.
 var ErrNoShell = errors.New("session: the server did not start the shell")
 
+// negotiationError hides the peer's algorithm lists from error text
+// while keeping the full handshake error available through errors.As.
+type negotiationError struct{ err error }
+
+func (*negotiationError) Error() string   { return "session: SSH algorithm negotiation failed" }
+func (e *negotiationError) Unwrap() error { return e.err }
+
 // Config is how to connect to a host.
 type Config struct {
 	Addr string // host:port
@@ -402,6 +409,11 @@ func (cfg *Config) dialHop(ctx context.Context, hop Hop, dial func(ctx context.C
 		if err == nil {
 			err = ctx.Err()
 		}
+		// The peer's algorithm names can contain text that looks like
+		// an authentication failure. Match the typed error first.
+		if errors.As(err, new(*ssh.AlgorithmNegotiationError)) {
+			return nil, &negotiationError{err}
+		}
 		var ne net.Error
 		timedOut := ctx.Err() != nil || errors.As(err, &ne) && ne.Timeout()
 		if timedOut && !heard.heard.Load() {
@@ -545,6 +557,8 @@ const (
 	// KindPreConnect: the host's pre-connect command failed, or could
 	// not be read (PreConnectError, ErrPreConnectRead).
 	KindPreConnect
+	// KindNegotiation: no common algorithm during the SSH handshake.
+	KindNegotiation
 	KindOther
 )
 
@@ -568,6 +582,8 @@ func Classify(err error) Kind {
 		return KindProxyAuth
 	case errors.As(err, new(*netproxy.Error)), errors.As(err, new(*netproxy.RefusedError)):
 		return KindProxy
+	case errors.As(err, new(*ssh.AlgorithmNegotiationError)):
+		return KindNegotiation
 	case errors.As(err, new(*LocalKeyError)):
 		return KindLocalKey
 	case errors.As(err, new(*KeysRefusedError)):

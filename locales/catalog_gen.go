@@ -961,6 +961,70 @@ func (msgs Messages) ErrAuth(user string, host string) string {
 	return Catalog.Format(msgs.locale, "errAuth", map[string]any{"user": user, "host": host})
 }
 
+// ErrHandshakeHostKey says "SSH handshake with {host} failed because the two sides have no host key algorithm in common."
+// in the language the app shows.
+func ErrHandshakeHostKey(host string) string { return In(i18n.Locale()).ErrHandshakeHostKey(host) }
+
+// ErrHandshakeHostKey says "SSH handshake with {host} failed because the two sides have no host key algorithm in common."
+// in the language of msgs.
+func (msgs Messages) ErrHandshakeHostKey(host string) string {
+	return Catalog.Format(msgs.locale, "errHandshakeHostKey", map[string]any{"host": host})
+}
+
+// ErrHandshakeKeyExchange says "SSH handshake with {host} failed because the two sides have no key exchange algorithm in common."
+// in the language the app shows.
+func ErrHandshakeKeyExchange(host string) string {
+	return In(i18n.Locale()).ErrHandshakeKeyExchange(host)
+}
+
+// ErrHandshakeKeyExchange says "SSH handshake with {host} failed because the two sides have no key exchange algorithm in common."
+// in the language of msgs.
+func (msgs Messages) ErrHandshakeKeyExchange(host string) string {
+	return Catalog.Format(msgs.locale, "errHandshakeKeyExchange", map[string]any{"host": host})
+}
+
+// ErrHandshakeCipher says "SSH handshake with {host} failed because the two sides have no cipher in common."
+// in the language the app shows.
+func ErrHandshakeCipher(host string) string { return In(i18n.Locale()).ErrHandshakeCipher(host) }
+
+// ErrHandshakeCipher says "SSH handshake with {host} failed because the two sides have no cipher in common."
+// in the language of msgs.
+func (msgs Messages) ErrHandshakeCipher(host string) string {
+	return Catalog.Format(msgs.locale, "errHandshakeCipher", map[string]any{"host": host})
+}
+
+// ErrHandshakeMac says "SSH handshake with {host} failed because the two sides have no message authentication code (MAC) algorithm in common."
+// in the language the app shows.
+func ErrHandshakeMac(host string) string { return In(i18n.Locale()).ErrHandshakeMac(host) }
+
+// ErrHandshakeMac says "SSH handshake with {host} failed because the two sides have no message authentication code (MAC) algorithm in common."
+// in the language of msgs.
+func (msgs Messages) ErrHandshakeMac(host string) string {
+	return Catalog.Format(msgs.locale, "errHandshakeMac", map[string]any{"host": host})
+}
+
+// ErrHandshakeCompression says "SSH handshake with {host} failed because the two sides have no compression algorithm in common."
+// in the language the app shows.
+func ErrHandshakeCompression(host string) string {
+	return In(i18n.Locale()).ErrHandshakeCompression(host)
+}
+
+// ErrHandshakeCompression says "SSH handshake with {host} failed because the two sides have no compression algorithm in common."
+// in the language of msgs.
+func (msgs Messages) ErrHandshakeCompression(host string) string {
+	return Catalog.Format(msgs.locale, "errHandshakeCompression", map[string]any{"host": host})
+}
+
+// ErrHandshakeAlgorithm says "SSH handshake with {host} failed because the two sides have no algorithm in common."
+// in the language the app shows.
+func ErrHandshakeAlgorithm(host string) string { return In(i18n.Locale()).ErrHandshakeAlgorithm(host) }
+
+// ErrHandshakeAlgorithm says "SSH handshake with {host} failed because the two sides have no algorithm in common."
+// in the language of msgs.
+func (msgs Messages) ErrHandshakeAlgorithm(host string) string {
+	return Catalog.Format(msgs.locale, "errHandshakeAlgorithm", map[string]any{"host": host})
+}
+
 // ErrNetwork says "Cannot reach {host}: {detail}"
 // in the language the app shows.
 func ErrNetwork(host string, detail string) string { return In(i18n.Locale()).ErrNetwork(host, detail) }
@@ -1009,6 +1073,26 @@ func ErrNoShell(host string) string { return In(i18n.Locale()).ErrNoShell(host) 
 // in the language of msgs.
 func (msgs Messages) ErrNoShell(host string) string {
 	return Catalog.Format(msgs.locale, "errNoShell", map[string]any{"host": host})
+}
+
+// ErrReconnectLost says "SSH reconnected to {host}, but the connection dropped again. Automatic retries have stopped."
+// in the language the app shows.
+func ErrReconnectLost(host string) string { return In(i18n.Locale()).ErrReconnectLost(host) }
+
+// ErrReconnectLost says "SSH reconnected to {host}, but the connection dropped again. Automatic retries have stopped."
+// in the language of msgs.
+func (msgs Messages) ErrReconnectLost(host string) string {
+	return Catalog.Format(msgs.locale, "errReconnectLost", map[string]any{"host": host})
+}
+
+// ErrReconnectTimeout says "SSH reconnected to {host}, but the server stopped responding. Automatic retries have stopped."
+// in the language the app shows.
+func ErrReconnectTimeout(host string) string { return In(i18n.Locale()).ErrReconnectTimeout(host) }
+
+// ErrReconnectTimeout says "SSH reconnected to {host}, but the server stopped responding. Automatic retries have stopped."
+// in the language of msgs.
+func (msgs Messages) ErrReconnectTimeout(host string) string {
+	return Catalog.Format(msgs.locale, "errReconnectTimeout", map[string]any{"host": host})
 }
 
 // ErrClosed says "The session ended: {detail}"
