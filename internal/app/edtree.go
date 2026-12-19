@@ -479,9 +479,9 @@ func (a *App) doTreeAsk(cn *conn, ask *nameAsk) error {
 	var err error
 	switch {
 	case ask.kind == askMkdir && ask.remote:
-		p, err = c.Mkdir(ask.dir, ask.value)
+		p, err = c.MkdirPath(ask.dir, ask.value)
 	case ask.kind == askMkdir:
-		p, err = sftpsvc.MkdirLocal(ask.dir, ask.value)
+		p, err = sftpsvc.MkdirPathLocal(ask.dir, ask.value)
 	case ask.kind == askNewFile && ask.remote:
 		p, err = c.CreateFile(ask.dir, ask.value)
 	case ask.kind == askNewFile:
