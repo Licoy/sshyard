@@ -13,7 +13,10 @@ func (c *Client) maxTokens(req Request) int {
 	if req.MaxTokens > 0 {
 		return req.MaxTokens
 	}
-	return c.MaxTokens
+	if c.MaxTokens > 0 {
+		return c.MaxTokens
+	}
+	return c.ModelMaxTokens[req.Model]
 }
 
 func (c *Client) chatPayload(req Request) ([]byte, error) {

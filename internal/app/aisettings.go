@@ -45,6 +45,7 @@ type providerForm struct {
 	hold     focusHold
 	// proxy is the proxy choice (settings.AIProvider.Proxy)
 	proxy string
+	meta  providerMetadata
 }
 
 // providerFormats are the wire formats in the order the sheet lists them.
@@ -105,6 +106,15 @@ func (a *App) llmClient(p settings.AIProvider, key string) *llm.Client {
 		}}
 	if p.MaxTokens != nil {
 		cl.MaxTokens = *p.MaxTokens
+	} else if p.CanChat() {
+		for id, d := range p.ModelDefaults {
+			if n := d.RequestLimit(); n > 0 {
+				if cl.ModelMaxTokens == nil {
+					cl.ModelMaxTokens = make(map[string]int)
+				}
+				cl.ModelMaxTokens[id] = n
+			}
+		}
 	}
 	return cl
 }
@@ -310,6 +320,7 @@ func (a *App) openProvider(p *settings.AIProvider) {
 		f.id, f.name, f.base, f.model = p.ID, p.Name, p.BaseURL, p.Model
 		f.format, f.models, f.legacy = formatIndex(p.Format), append([]string(nil), p.Models...), p.LegacyMaxTokens
 		f.proxy = p.Proxy
+		f.editModelDefaults(p.ModelDefaults)
 		if p.Temperature != nil {
 			f.useTemp, f.temp = true, *p.Temperature
 		}
@@ -417,9 +428,24 @@ func (a *App) providerSheet(c *ui.Context, m locales.Messages, tok theme.Tokens)
 				default:
 					note(m.AiDefaultModelNote())
 				}
+				if !typesafe {
+					a.modelMetadataView(c, m, f)
+				}
 				ui.Collapsible(c.Key("ap:adv"), m.AiAdvanced(), &f.advanced, func() {
 					a.providerAdvanced(c, m, tok, f)
 				})
+				if f.discardsModels() {
+					confirmed := f.discardConfirmed()
+					if formCheckbox(c.Key("ap:meta:discard"), &confirmed, m.AiMetaDiscard()).Changed() {
+						f.meta.discardFor = nil
+						if confirmed {
+							key := f.modelKey()
+							f.meta.discardFor = &key
+						}
+					}
+				} else {
+					f.meta.discardFor = nil
+				}
 				if f.warn != "" {
 					ui.Text(c, f.warn).FontSize(theme.Footnote).FillWidth().TextColor(tok.Warning)
 				}
@@ -449,6 +475,9 @@ func (a *App) providerSheet(c *ui.Context, m locales.Messages, tok theme.Tokens)
 		})
 	}), tok)
 	if !a.provOpen && !a.proxyKeeps(f) {
+		if f.meta.cancel != nil {
+			f.meta.cancel()
+		}
 		a.prov = nil
 	}
 }
@@ -466,7 +495,11 @@ func (a *App) providerAdvanced(c *ui.Context, m locales.Messages, tok theme.Toke
 	ui.Column(c).Gap(theme.Space(2)).FillWidth().Padding(theme.Space(2), 0, 0, 0).Children(func() {
 		// A decision model takes no sampling parameters.
 		if providerFormats[f.format] != settings.AIFormatTypeSafe {
-			ui.Text(c, m.AiParamsNote()).FontSize(theme.Caption).FillWidth().TextColor(tok.TextMuted)
+			note := m.AiParamsNote()
+			if d := f.meta.drafts[f.modelKey()]; d != nil && d.useOutput {
+				note = m.AiMetaOverride()
+			}
+			ui.Text(c, note).FontSize(theme.Caption).FillWidth().TextColor(tok.TextMuted)
 			hi := 2.0
 			if anthropic {
 				hi = 1
@@ -479,7 +512,9 @@ func (a *App) providerAdvanced(c *ui.Context, m locales.Messages, tok theme.Toke
 		case settings.AIFormatChat:
 			formCheckbox(c.Key("ap:legacy"), &f.legacy, m.AiLegacyTokens())
 		case settings.AIFormatAnthropic:
-			ui.Text(c, m.AiAnthropicTokensNote(strconv.Itoa(llm.AnthropicMaxTokens))).FontSize(theme.Caption).FillWidth().TextColor(tok.TextMuted)
+			if d := f.meta.drafts[f.modelKey()]; d == nil || !d.useOutput {
+				ui.Text(c, m.AiAnthropicTokensNote(strconv.Itoa(llm.AnthropicMaxTokens))).FontSize(theme.Caption).FillWidth().TextColor(tok.TextMuted)
+			}
 		}
 		ui.Field(c, m.AiHeaders(), func() {
 			formTextArea(c.Key("ap:hdr"), &f.headers).Label(m.AiHeaders()).FillWidth().Height(72).Placeholder("X-Title: SSHYard")
@@ -544,6 +579,15 @@ func (a *App) saveProvider(m locales.Messages) bool {
 		f.err = m.AiBadHeader()
 		return false
 	}
+	if f.discardsModels() && !f.discardConfirmed() {
+		f.err = m.AiMetaDiscard()
+		return false
+	}
+	defaults, invalid := f.modelDefaults()
+	if invalid != "" {
+		f.err = m.AiMetaInvalid(invalid)
+		return false
+	}
 	id := f.id
 	if id == "" {
 		id = newProviderID()
@@ -567,6 +611,7 @@ func (a *App) saveProvider(m locales.Messages) bool {
 		return false
 	}
 	p := f.provider(id)
+	p.ModelDefaults = defaults
 	p.Headers = hdr
 	s := a.settings
 	next := append([]settings.AIProvider{}, s.AIProviders...)
@@ -724,6 +769,7 @@ func (a *App) fetchModels() {
 	p := f.provider(f.id)
 	p.Headers = hdr
 	cl := a.llmClient(p, key)
+	choice := f.modelKey()
 	f.fetching, f.fetchErr = true, ""
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -737,12 +783,16 @@ func (a *App) fetchModels() {
 				return
 			}
 			f.fetching = false
+			current := f.modelKey()
+			if current.base != choice.base || current.format != choice.format {
+				return
+			}
 			if err != nil {
 				f.fetchErr = strings.ReplaceAll(err.Error(), key, "[redacted]")
 				return
 			}
 			f.models, f.fetched = ids, len(ids)
-			if strings.TrimSpace(f.model) == "" && len(ids) > 0 {
+			if current.id == "" && choice.id == "" && len(ids) > 0 {
 				f.model = ids[0]
 			}
 		})

@@ -16615,6 +16615,342 @@ func (msgs Messages) AiFetchModelsFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "aiFetchModelsFailed", map[string]any{"detail": detail})
 }
 
+// AiMetaTitle says "Model defaults · models.dev"
+// in the language the app shows.
+func AiMetaTitle() string { return In(i18n.Locale()).AiMetaTitle() }
+
+// AiMetaTitle says "Model defaults · models.dev"
+// in the language of msgs.
+func (msgs Messages) AiMetaTitle() string {
+	return Catalog.Format(msgs.locale, "aiMetaTitle", nil)
+}
+
+// AiMetaHint says "Public reference only. Fetch Models checks your endpoint. No API key is sent to models.dev."
+// in the language the app shows.
+func AiMetaHint() string { return In(i18n.Locale()).AiMetaHint() }
+
+// AiMetaHint says "Public reference only. Fetch Models checks your endpoint. No API key is sent to models.dev."
+// in the language of msgs.
+func (msgs Messages) AiMetaHint() string {
+	return Catalog.Format(msgs.locale, "aiMetaHint", nil)
+}
+
+// AiMetaLoading says "Loading models.dev…"
+// in the language the app shows.
+func AiMetaLoading() string { return In(i18n.Locale()).AiMetaLoading() }
+
+// AiMetaLoading says "Loading models.dev…"
+// in the language of msgs.
+func (msgs Messages) AiMetaLoading() string {
+	return Catalog.Format(msgs.locale, "aiMetaLoading", nil)
+}
+
+// AiMetaChecked says "Checked {date} · Refreshes after 7 days"
+// in the language the app shows.
+func AiMetaChecked(date string) string { return In(i18n.Locale()).AiMetaChecked(date) }
+
+// AiMetaChecked says "Checked {date} · Refreshes after 7 days"
+// in the language of msgs.
+func (msgs Messages) AiMetaChecked(date string) string {
+	return Catalog.Format(msgs.locale, "aiMetaChecked", map[string]any{"date": date})
+}
+
+// AiMetaUnavailable says "Couldn’t load models.dev. You can enter details manually."
+// in the language the app shows.
+func AiMetaUnavailable() string { return In(i18n.Locale()).AiMetaUnavailable() }
+
+// AiMetaUnavailable says "Couldn’t load models.dev. You can enter details manually."
+// in the language of msgs.
+func (msgs Messages) AiMetaUnavailable() string {
+	return Catalog.Format(msgs.locale, "aiMetaUnavailable", nil)
+}
+
+// AiMetaStale says "Refresh failed. Using the last valid directory."
+// in the language the app shows.
+func AiMetaStale() string { return In(i18n.Locale()).AiMetaStale() }
+
+// AiMetaStale says "Refresh failed. Using the last valid directory."
+// in the language of msgs.
+func (msgs Messages) AiMetaStale() string {
+	return Catalog.Format(msgs.locale, "aiMetaStale", nil)
+}
+
+// AiMetaCacheError says "Couldn’t save the directory. It is available for this edit only."
+// in the language the app shows.
+func AiMetaCacheError() string { return In(i18n.Locale()).AiMetaCacheError() }
+
+// AiMetaCacheError says "Couldn’t save the directory. It is available for this edit only."
+// in the language of msgs.
+func (msgs Messages) AiMetaCacheError() string {
+	return Catalog.Format(msgs.locale, "aiMetaCacheError", nil)
+}
+
+// AiMetaReference says "Reference model"
+// in the language the app shows.
+func AiMetaReference() string { return In(i18n.Locale()).AiMetaReference() }
+
+// AiMetaReference says "Reference model"
+// in the language of msgs.
+func (msgs Messages) AiMetaReference() string {
+	return Catalog.Format(msgs.locale, "aiMetaReference", nil)
+}
+
+// AiMetaNoMatch says "No unique match. Choose a reference or enter details manually."
+// in the language the app shows.
+func AiMetaNoMatch() string { return In(i18n.Locale()).AiMetaNoMatch() }
+
+// AiMetaNoMatch says "No unique match. Choose a reference or enter details manually."
+// in the language of msgs.
+func (msgs Messages) AiMetaNoMatch() string {
+	return Catalog.Format(msgs.locale, "aiMetaNoMatch", nil)
+}
+
+// AiMetaApply says "Apply defaults"
+// in the language the app shows.
+func AiMetaApply() string { return In(i18n.Locale()).AiMetaApply() }
+
+// AiMetaApply says "Apply defaults"
+// in the language of msgs.
+func (msgs Messages) AiMetaApply() string {
+	return Catalog.Format(msgs.locale, "aiMetaApply", nil)
+}
+
+// AiMetaApplyID says "Use ID and defaults"
+// in the language the app shows.
+func AiMetaApplyID() string { return In(i18n.Locale()).AiMetaApplyID() }
+
+// AiMetaApplyID says "Use ID and defaults"
+// in the language of msgs.
+func (msgs Messages) AiMetaApplyID() string {
+	return Catalog.Format(msgs.locale, "aiMetaApplyID", nil)
+}
+
+// AiMetaRemove says "Remove reference and keep manual entries"
+// in the language the app shows.
+func AiMetaRemove() string { return In(i18n.Locale()).AiMetaRemove() }
+
+// AiMetaRemove says "Remove reference and keep manual entries"
+// in the language of msgs.
+func (msgs Messages) AiMetaRemove() string {
+	return Catalog.Format(msgs.locale, "aiMetaRemove", nil)
+}
+
+// AiMetaSource says "Source · models.dev/{provider} · {model} · Updated {date}"
+// in the language the app shows.
+func AiMetaSource(provider string, model string, date string) string {
+	return In(i18n.Locale()).AiMetaSource(provider, model, date)
+}
+
+// AiMetaSource says "Source · models.dev/{provider} · {model} · Updated {date}"
+// in the language of msgs.
+func (msgs Messages) AiMetaSource(provider string, model string, date string) string {
+	return Catalog.Format(msgs.locale, "aiMetaSource", map[string]any{"provider": provider, "model": model, "date": date})
+}
+
+// AiMetaUpdated says "Updated {date}"
+// in the language the app shows.
+func AiMetaUpdated(date string) string { return In(i18n.Locale()).AiMetaUpdated(date) }
+
+// AiMetaUpdated says "Updated {date}"
+// in the language of msgs.
+func (msgs Messages) AiMetaUpdated(date string) string {
+	return Catalog.Format(msgs.locale, "aiMetaUpdated", map[string]any{"date": date})
+}
+
+// AiMetaFacts says "Family {family} · Released {released} · Knowledge cutoff {cutoff} · Open weights {open}"
+// in the language the app shows.
+func AiMetaFacts(family string, released string, cutoff string, open string) string {
+	return In(i18n.Locale()).AiMetaFacts(family, released, cutoff, open)
+}
+
+// AiMetaFacts says "Family {family} · Released {released} · Knowledge cutoff {cutoff} · Open weights {open}"
+// in the language of msgs.
+func (msgs Messages) AiMetaFacts(family string, released string, cutoff string, open string) string {
+	return Catalog.Format(msgs.locale, "aiMetaFacts", map[string]any{"family": family, "released": released, "cutoff": cutoff, "open": open})
+}
+
+// AiMetaCost says "USD per million tokens · Input {input} · Output {output} · Cache read {read} · Write {write}"
+// in the language the app shows.
+func AiMetaCost(input string, output string, read string, write string) string {
+	return In(i18n.Locale()).AiMetaCost(input, output, read, write)
+}
+
+// AiMetaCost says "USD per million tokens · Input {input} · Output {output} · Cache read {read} · Write {write}"
+// in the language of msgs.
+func (msgs Messages) AiMetaCost(input string, output string, read string, write string) string {
+	return Catalog.Format(msgs.locale, "aiMetaCost", map[string]any{"input": input, "output": output, "read": read, "write": write})
+}
+
+// AiMetaManual says "Blank fields inherit the applied defaults. Manual entries take priority. Capabilities are informational."
+// in the language the app shows.
+func AiMetaManual() string { return In(i18n.Locale()).AiMetaManual() }
+
+// AiMetaManual says "Blank fields inherit the applied defaults. Manual entries take priority. Capabilities are informational."
+// in the language of msgs.
+func (msgs Messages) AiMetaManual() string {
+	return Catalog.Format(msgs.locale, "aiMetaManual", nil)
+}
+
+// AiMetaName says "Display name"
+// in the language the app shows.
+func AiMetaName() string { return In(i18n.Locale()).AiMetaName() }
+
+// AiMetaName says "Display name"
+// in the language of msgs.
+func (msgs Messages) AiMetaName() string {
+	return Catalog.Format(msgs.locale, "aiMetaName", nil)
+}
+
+// AiMetaContext says "Context tokens"
+// in the language the app shows.
+func AiMetaContext() string { return In(i18n.Locale()).AiMetaContext() }
+
+// AiMetaContext says "Context tokens"
+// in the language of msgs.
+func (msgs Messages) AiMetaContext() string {
+	return Catalog.Format(msgs.locale, "aiMetaContext", nil)
+}
+
+// AiMetaInput says "Max input tokens"
+// in the language the app shows.
+func AiMetaInput() string { return In(i18n.Locale()).AiMetaInput() }
+
+// AiMetaInput says "Max input tokens"
+// in the language of msgs.
+func (msgs Messages) AiMetaInput() string {
+	return Catalog.Format(msgs.locale, "aiMetaInput", nil)
+}
+
+// AiMetaInModes says "Input types (comma-separated)"
+// in the language the app shows.
+func AiMetaInModes() string { return In(i18n.Locale()).AiMetaInModes() }
+
+// AiMetaInModes says "Input types (comma-separated)"
+// in the language of msgs.
+func (msgs Messages) AiMetaInModes() string {
+	return Catalog.Format(msgs.locale, "aiMetaInModes", nil)
+}
+
+// AiMetaOutModes says "Output types (comma-separated)"
+// in the language the app shows.
+func AiMetaOutModes() string { return In(i18n.Locale()).AiMetaOutModes() }
+
+// AiMetaOutModes says "Output types (comma-separated)"
+// in the language of msgs.
+func (msgs Messages) AiMetaOutModes() string {
+	return Catalog.Format(msgs.locale, "aiMetaOutModes", nil)
+}
+
+// AiMetaTools says "Tool calls"
+// in the language the app shows.
+func AiMetaTools() string { return In(i18n.Locale()).AiMetaTools() }
+
+// AiMetaTools says "Tool calls"
+// in the language of msgs.
+func (msgs Messages) AiMetaTools() string {
+	return Catalog.Format(msgs.locale, "aiMetaTools", nil)
+}
+
+// AiMetaReasoning says "Reasoning"
+// in the language the app shows.
+func AiMetaReasoning() string { return In(i18n.Locale()).AiMetaReasoning() }
+
+// AiMetaReasoning says "Reasoning"
+// in the language of msgs.
+func (msgs Messages) AiMetaReasoning() string {
+	return Catalog.Format(msgs.locale, "aiMetaReasoning", nil)
+}
+
+// AiMetaStructured says "Structured output"
+// in the language the app shows.
+func AiMetaStructured() string { return In(i18n.Locale()).AiMetaStructured() }
+
+// AiMetaStructured says "Structured output"
+// in the language of msgs.
+func (msgs Messages) AiMetaStructured() string {
+	return Catalog.Format(msgs.locale, "aiMetaStructured", nil)
+}
+
+// AiMetaAttachment says "Attachments"
+// in the language the app shows.
+func AiMetaAttachment() string { return In(i18n.Locale()).AiMetaAttachment() }
+
+// AiMetaAttachment says "Attachments"
+// in the language of msgs.
+func (msgs Messages) AiMetaAttachment() string {
+	return Catalog.Format(msgs.locale, "aiMetaAttachment", nil)
+}
+
+// AiMetaYes says "Yes"
+// in the language the app shows.
+func AiMetaYes() string { return In(i18n.Locale()).AiMetaYes() }
+
+// AiMetaYes says "Yes"
+// in the language of msgs.
+func (msgs Messages) AiMetaYes() string {
+	return Catalog.Format(msgs.locale, "aiMetaYes", nil)
+}
+
+// AiMetaNo says "No"
+// in the language the app shows.
+func AiMetaNo() string { return In(i18n.Locale()).AiMetaNo() }
+
+// AiMetaNo says "No"
+// in the language of msgs.
+func (msgs Messages) AiMetaNo() string {
+	return Catalog.Format(msgs.locale, "aiMetaNo", nil)
+}
+
+// AiMetaDefault says "Default ({value})"
+// in the language the app shows.
+func AiMetaDefault(value string) string { return In(i18n.Locale()).AiMetaDefault(value) }
+
+// AiMetaDefault says "Default ({value})"
+// in the language of msgs.
+func (msgs Messages) AiMetaDefault(value string) string {
+	return Catalog.Format(msgs.locale, "aiMetaDefault", map[string]any{"value": value})
+}
+
+// AiMetaSend says "Send this model’s output limit (1–{limit})"
+// in the language the app shows.
+func AiMetaSend(limit string) string { return In(i18n.Locale()).AiMetaSend(limit) }
+
+// AiMetaSend says "Send this model’s output limit (1–{limit})"
+// in the language of msgs.
+func (msgs Messages) AiMetaSend(limit string) string {
+	return Catalog.Format(msgs.locale, "aiMetaSend", map[string]any{"limit": limit})
+}
+
+// AiMetaOverride says "The output limit in Advanced takes priority for every model."
+// in the language the app shows.
+func AiMetaOverride() string { return In(i18n.Locale()).AiMetaOverride() }
+
+// AiMetaOverride says "The output limit in Advanced takes priority for every model."
+// in the language of msgs.
+func (msgs Messages) AiMetaOverride() string {
+	return Catalog.Format(msgs.locale, "aiMetaOverride", nil)
+}
+
+// AiMetaInvalid says "Check the metadata for “{model}”, including positive integer limits and comma-separated types."
+// in the language the app shows.
+func AiMetaInvalid(model string) string { return In(i18n.Locale()).AiMetaInvalid(model) }
+
+// AiMetaInvalid says "Check the metadata for “{model}”, including positive integer limits and comma-separated types."
+// in the language of msgs.
+func (msgs Messages) AiMetaInvalid(model string) string {
+	return Catalog.Format(msgs.locale, "aiMetaInvalid", map[string]any{"model": model})
+}
+
+// AiMetaDiscard says "Remove other endpoints’ or formats’ model defaults and manual entries on save"
+// in the language the app shows.
+func AiMetaDiscard() string { return In(i18n.Locale()).AiMetaDiscard() }
+
+// AiMetaDiscard says "Remove other endpoints’ or formats’ model defaults and manual entries on save"
+// in the language of msgs.
+func (msgs Messages) AiMetaDiscard() string {
+	return Catalog.Format(msgs.locale, "aiMetaDiscard", nil)
+}
+
 // AiAdvanced says "Advanced"
 // in the language the app shows.
 func AiAdvanced() string { return In(i18n.Locale()).AiAdvanced() }

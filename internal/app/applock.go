@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Licoy/sshyard/internal/ai/modelcatalog"
 	"github.com/Licoy/sshyard/internal/applock"
 	"github.com/Licoy/sshyard/internal/applog"
 	"github.com/Licoy/sshyard/internal/keychain"
@@ -600,7 +601,7 @@ const resetFile = ".sshyard-reset"
 // windows' places. resetTemps are the prefixes of the files written
 // beside them before they replace them.
 var (
-	resetFiles = []string{"hosts.json", "settings.json", "layout.json", "known_hosts", rdp.KnownCertsFile, "localkeys.json", cloudFile, applock.File, "secrets.enc", "master.enc", "ai-history", "ai-audit", "backgrounds", "logs"}
+	resetFiles = []string{"hosts.json", "settings.json", "layout.json", "known_hosts", rdp.KnownCertsFile, "localkeys.json", cloudFile, applock.File, "secrets.enc", "master.enc", "ai-history", "ai-audit", modelcatalog.File, "backgrounds", "logs"}
 	resetTemps = []string{".tmp-", ".secrets-", ".known_hosts-"}
 )
 
