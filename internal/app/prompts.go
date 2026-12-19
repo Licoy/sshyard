@@ -210,7 +210,14 @@ func errText(m locales.Messages, h assets.Host, err error) string {
 		}
 		return m.ErrNoCredentials(name)
 	case session.KindAgent:
-		if errors.Is(err, session.ErrAgentEmpty) {
+		switch {
+		case errors.Is(err, session.ErrAgentSocketInvalid):
+			return m.LocalKeysAgentSocketInvalid()
+		case errors.Is(err, session.ErrAgentSocketUnavailable):
+			return m.LocalKeysAgentSocketUnavailable()
+		case errors.Is(err, session.ErrAgentSocketEmpty):
+			return m.LocalKeysAgentEmpty()
+		case errors.Is(err, session.ErrAgentEmpty):
 			return m.ErrAgentEmpty()
 		}
 		return m.ErrAgentUnavailable()

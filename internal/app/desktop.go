@@ -183,7 +183,7 @@ func (a *App) desktopDial(h assets.Host, c *conn) func(ctx context.Context, netw
 		cfg.Name, cfg.ID, cfg.Addr, cfg.User = last.Name, last.ID, last.Addr, last.User
 		cfg.Credentials, cfg.HostKey = last.Credentials, last.HostKey
 		cfg.Jumps = cfg.Jumps[:n-1]
-		cfg.Key = "rdp|" + a.poolKey(h)
+		cfg.Key = "rdp|" + cfg.Key
 		client, release, err := a.pool.Acquire(ctx, cfg.Key, cfg)
 		if err != nil {
 			// Each hop is a jump host of the desktop's.

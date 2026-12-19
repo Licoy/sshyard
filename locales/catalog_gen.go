@@ -18845,6 +18845,58 @@ func (msgs Messages) LocalKeysSection() string {
 	return Catalog.Format(msgs.locale, "localKeysSection", nil)
 }
 
+// LocalKeysAgentSocket says "SSH agent socket"
+// in the language the app shows.
+func LocalKeysAgentSocket() string { return In(i18n.Locale()).LocalKeysAgentSocket() }
+
+// LocalKeysAgentSocket says "SSH agent socket"
+// in the language of msgs.
+func (msgs Messages) LocalKeysAgentSocket() string {
+	return Catalog.Format(msgs.locale, "localKeysAgentSocket", nil)
+}
+
+// LocalKeysAgentSocketNote says "Enter an absolute path or a path starting with ~/ for new connections. Leave blank to use SSHYard’s SSH_AUTH_SOCK, …"
+// in the language the app shows.
+func LocalKeysAgentSocketNote() string { return In(i18n.Locale()).LocalKeysAgentSocketNote() }
+
+// LocalKeysAgentSocketNote says "Enter an absolute path or a path starting with ~/ for new connections. Leave blank to use SSHYard’s SSH_AUTH_SOCK, …"
+// in the language of msgs.
+func (msgs Messages) LocalKeysAgentSocketNote() string {
+	return Catalog.Format(msgs.locale, "localKeysAgentSocketNote", nil)
+}
+
+// LocalKeysAgentSocketInvalid says "Enter an absolute path or a path starting with ~/."
+// in the language the app shows.
+func LocalKeysAgentSocketInvalid() string { return In(i18n.Locale()).LocalKeysAgentSocketInvalid() }
+
+// LocalKeysAgentSocketInvalid says "Enter an absolute path or a path starting with ~/."
+// in the language of msgs.
+func (msgs Messages) LocalKeysAgentSocketInvalid() string {
+	return Catalog.Format(msgs.locale, "localKeysAgentSocketInvalid", nil)
+}
+
+// LocalKeysAgentSocketUnavailable says "Cannot connect to the configured SSH agent. Check the socket path in Settings → Credentials."
+// in the language the app shows.
+func LocalKeysAgentSocketUnavailable() string {
+	return In(i18n.Locale()).LocalKeysAgentSocketUnavailable()
+}
+
+// LocalKeysAgentSocketUnavailable says "Cannot connect to the configured SSH agent. Check the socket path in Settings → Credentials."
+// in the language of msgs.
+func (msgs Messages) LocalKeysAgentSocketUnavailable() string {
+	return Catalog.Format(msgs.locale, "localKeysAgentSocketUnavailable", nil)
+}
+
+// LocalKeysAgentEmpty says "The SSH agent has no keys. Add a key or check the socket path in Settings → Credentials."
+// in the language the app shows.
+func LocalKeysAgentEmpty() string { return In(i18n.Locale()).LocalKeysAgentEmpty() }
+
+// LocalKeysAgentEmpty says "The SSH agent has no keys. Add a key or check the socket path in Settings → Credentials."
+// in the language of msgs.
+func (msgs Messages) LocalKeysAgentEmpty() string {
+	return Catalog.Format(msgs.locale, "localKeysAgentEmpty", nil)
+}
+
 // LocalKeysTry says "Try local keys first"
 // in the language the app shows.
 func LocalKeysTry() string { return In(i18n.Locale()).LocalKeysTry() }

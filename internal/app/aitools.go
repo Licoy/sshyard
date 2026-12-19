@@ -79,7 +79,7 @@ func (h *hostTools) connect(ctx context.Context) error {
 	cfg := h.a.hostConfig(h.host, h.c, func(context.Context) (session.Credentials, error) {
 		return h.a.credentials(h.c, h.host)
 	})
-	client, release, err := h.a.pool.Acquire(ctx, h.a.poolKey(h.host), cfg)
+	client, release, err := h.a.pool.Acquire(ctx, cfg.Key, cfg)
 	if err != nil {
 		return err
 	}
