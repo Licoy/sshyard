@@ -80,8 +80,17 @@ type cursor struct {
 	graphics    bool
 }
 
+// cursorAppearance is the screen's DECSCUSR override. Its zero value
+// leaves both shape and blinking to the user's preferences.
+type cursorAppearance struct {
+	shape    CursorStyle
+	explicit bool
+	steady   bool
+}
+
 type screen struct {
-	lines []Line
+	lines  []Line
+	cursor cursorAppearance
 	// keys is the screen's kitty keyboard flags stack, the top in effect.
 	keys []int
 }
@@ -113,9 +122,6 @@ type Terminal struct {
 	top, bot     int // scroll region, inclusive
 	tabs         []bool
 	modes        Modes
-	style        CursorStyle
-	styleSet     bool // the program explicitly selected a shape with DECSCUSR
-	cursorBlink  bool
 	title        string
 	cwd          string
 	cwdHost      string // the host the cwd report named
@@ -216,8 +222,6 @@ func (t *Terminal) reset() {
 	t.savedAlt = cursor{}
 	t.top, t.bot = 0, t.rows-1
 	t.modes = Modes{CursorVisible: true, AutoWrap: true}
-	t.style, t.styleSet = CursorBlock, false
-	t.cursorBlink = true
 	t.g0Graphics, t.g1Graphics, t.shiftOut = false, false, false
 	t.resetTabs()
 	t.onlyOSC = false

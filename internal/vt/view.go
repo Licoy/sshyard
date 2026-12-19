@@ -51,10 +51,11 @@ func (t *Terminal) SnapshotInto(s *Snapshot, offset int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	offset = t.offset(offset)
+	appearance := t.screen().cursor
 	*s = Snapshot{
 		Cols: t.cols, Rows: t.rows,
 		Scrollback: t.scrollbackLen(), Offset: offset,
-		CursorStyle: t.style, CursorStyleSet: t.styleSet, CursorBlink: t.cursorBlink,
+		CursorStyle: appearance.shape, CursorStyleSet: appearance.explicit, CursorBlink: !appearance.steady,
 		Modes: t.modes,
 	}
 	s.Modes.AltScreen = t.altActive

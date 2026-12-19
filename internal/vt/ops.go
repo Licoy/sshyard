@@ -437,18 +437,7 @@ func (t *Terminal) csi(final byte) {
 	if len(t.inter) > 0 {
 		switch {
 		case t.inter[0] == ' ' && final == 'q':
-			param := t.param(0, 1)
-			switch param {
-			case 1, 2:
-				t.style, t.styleSet = CursorBlock, true
-			case 3, 4:
-				t.style, t.styleSet = CursorUnderline, true
-			case 5, 6:
-				t.style, t.styleSet = CursorBar, true
-			}
-			if param >= 1 && param <= 6 {
-				t.cursorBlink = param%2 == 1
-			}
+			t.screen().setCursorStyle(t.param(0, 0))
 		case t.inter[0] == '!' && final == 'p':
 			t.softReset()
 		}
@@ -643,6 +632,24 @@ func (t *Terminal) screen() *screen {
 	return &t.primary
 }
 
+func (s *screen) setCursorStyle(param int) {
+	var shape CursorStyle
+	switch param {
+	case 0: // A zero or omitted DECSCUSR parameter restores user preferences.
+		s.cursor = cursorAppearance{}
+		return
+	case 1, 2:
+		shape = CursorBlock
+	case 3, 4:
+		shape = CursorUnderline
+	case 5, 6:
+		shape = CursorBar
+	default:
+		return
+	}
+	s.cursor = cursorAppearance{shape: shape, explicit: true, steady: param%2 == 0}
+}
+
 // kittyKeys are the kitty keyboard flags in effect on the screen shown.
 func (t *Terminal) kittyKeys() int {
 	if k := t.screen().keys; len(k) > 0 {
@@ -754,6 +761,7 @@ func (t *Terminal) switchScreen(alt, saveCursor bool) {
 		}
 		t.altActive = true
 		t.alt.lines = t.blankLines(t.rows)
+		t.alt.cursor = t.primary.cursor
 	} else {
 		t.altActive = false
 		if saveCursor {
