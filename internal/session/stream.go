@@ -63,10 +63,20 @@ func (s *Session) connectStream(open func(cols, rows int) (Stream, error), lg *l
 	s.Term.ResetOutputStream()
 	s.Term.ResetInputModes(true)
 	s.mu.Lock()
+	// The first frame may have resized the terminal while the local PTY
+	// was opening. Keep the size check and publication under the same
+	// lock, releasing it for the OS call and checking for newer sizes.
+	for s.opts.Local && !s.closed && (cols != s.cols || rows != s.rows) {
+		cols, rows = s.cols, s.rows
+		s.mu.Unlock()
+		if err := p.Resize(cols, rows); err != nil {
+			return s.abortStream(p, err)
+		}
+		s.mu.Lock()
+	}
 	if s.closed {
 		s.mu.Unlock()
-		p.Close()
-		return context.Canceled
+		return s.abortStream(p, context.Canceled)
 	}
 	out := &streamOut{done: make(chan struct{})}
 	in := &serializedInput{WriteCloser: p, enters: &s.enters, userEnters: &s.userEnters, inAt: &s.inAt}
@@ -85,6 +95,18 @@ func (s *Session) connectStream(open func(cols, rows int) (Stream, error), lg *l
 	}()
 	s.changed()
 	return nil
+}
+
+// abortStream closes a stream before its reader starts. ConPTY waits
+// for its output to drain on close, even when opening was cancelled.
+func (s *Session) abortStream(p Stream, cause error) error {
+	if s.opts.Local {
+		go io.Copy(io.Discard, p)
+	}
+	if err := p.Close(); err != nil {
+		return errors.Join(cause, err)
+	}
+	return cause
 }
 
 // connectOpen connects a session of Options.Open: it reads the
