@@ -125,7 +125,7 @@ func (a *App) InstallKey(ctx context.Context, h assets.Host, credID, password, p
 		}
 		return a.credentials(cur, h)
 	})
-	client, release, err := a.pool.Acquire(ctx, a.poolKey(h), cfg)
+	client, release, err := a.pool.Acquire(ctx, cfg.Key, cfg)
 	if err != nil {
 		res.err = err
 		return res

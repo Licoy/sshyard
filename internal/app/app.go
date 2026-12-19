@@ -395,9 +395,11 @@ type App struct {
 	rememberKeys map[string]localkeys.Remembered
 	// lk is what is kept about the keys of this computer; lkOn and lkMCP
 	// are settings.LocalKeys and LocalKeysMCP, read off the UI thread.
-	lk          *localkeys.State
-	lkOn, lkMCP atomic.Bool
-	upd         updater.Backend
+	lk           *localkeys.State
+	lkOn, lkMCP  atomic.Bool
+	agentSocket  agentSocketChoice // under mu
+	socketEditor agentSocketEditor
+	upd          updater.Backend
 
 	mu     sync.Mutex
 	queue  []func()
@@ -867,13 +869,14 @@ func (a *App) copySecret(c *ui.Context, s string) {
 
 func (a *App) syncChoices() {
 	a.lkOn.Store(a.settings.LocalKeys)
+	a.lkMCP.Store(a.settings.LocalKeys && a.settings.LocalKeysMCP)
+	a.syncAgentSocket()
 	a.xferZmodemOn.Store(a.settings.ZmodemEnabled())
 	a.xferTrzszOn.Store(a.settings.TrzszEnabled())
 	a.returnDirOn.Store(a.settings.ReturnToFolder)
 	sh := a.shell(localID)
 	a.preShell.Store(&sh)
 	a.awake.SetEnabled(a.settings.KeepAwake)
-	a.lkMCP.Store(a.settings.LocalKeys && a.settings.LocalKeysMCP)
 	a.syncMCPHosts(a.settings)
 	a.langChoice = a.settings.Language
 	a.fontChoice = float64(a.settings.TerminalFontSize)
@@ -1499,7 +1502,6 @@ func (a *App) connectionNeedsSecrets(h assets.Host) bool {
 func (a *App) hostConfig(h assets.Host, c *conn, creds func(context.Context) (session.Credentials, error)) session.Config {
 	cfg := session.Config{
 		Pool:        a.pool,
-		Key:         a.poolKey(h),
 		Name:        h.Label(),
 		ID:          h.ID,
 		Addr:        h.Addr(),
@@ -1512,6 +1514,7 @@ func (a *App) hostConfig(h assets.Host, c *conn, creds func(context.Context) (se
 		Timeout:     time.Duration(h.ConnectTimeout) * time.Second,
 	}
 	path, err := a.store.JumpPath(h.ID)
+	a.setPoolKey(&cfg, h, path)
 	if err != nil && !errors.Is(err, assets.ErrNotFound) {
 		cfg.Dial = func(context.Context, string, string) (net.Conn, error) { return nil, err }
 		return cfg
@@ -1558,18 +1561,28 @@ func (a *App) proxyDialer(px assets.Proxy) *netproxy.Dialer {
 // every jump host before it, each with who and where it logs in as, how,
 // and through which proxy, so that editing any of them connects anew.
 func (a *App) poolKey(h assets.Host) string {
+	var cfg session.Config
+	path, _ := a.store.JumpPath(h.ID)
+	a.setPoolKey(&cfg, h, path)
+	return cfg.Key
+}
+
+func (a *App) setPoolKey(cfg *session.Config, h assets.Host, path []assets.Host) {
 	key := a.hopKey(h)
-	if len(h.JumpChain) > 0 {
-		path, err := a.store.JumpPath(h.ID)
-		if err != nil || h.ID == "" {
-			// Not saved, or a bad chain: the IDs, as the dial will fail.
-			return key + "|" + strings.Join(h.JumpChain, ",")
-		}
-		for _, j := range path {
-			key += "|" + a.hopKey(j)
-		}
+	agent := usesAgent(h)
+	if len(h.JumpChain) > 0 && len(path) == 0 {
+		// Not saved, or a bad chain: the IDs, as the dial will fail.
+		key += "|" + strings.Join(h.JumpChain, ",")
 	}
-	return key
+	for _, j := range path {
+		key += "|" + a.hopKey(j)
+		agent = agent || usesAgent(j)
+	}
+	cfg.Key = key
+	if session.AgentSocketSupported && agent {
+		cfg.RefreshAgent = func() (string, string) { return a.agentConnection(key) }
+		cfg.Key, cfg.AgentSocket = cfg.RefreshAgent()
+	}
 }
 
 // hopKey is one hop of poolKey.

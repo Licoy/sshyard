@@ -71,6 +71,9 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 		}
 		return
 	}
+	if w == a.main {
+		a.commitAgentSocket()
+	}
 	a.commitMetricsMount()
 	a.syncMetrics()
 	a.wakeUndo(c)

@@ -58,6 +58,7 @@ const (
 // packBackup is the archive of p, made on this device.
 func (a *App) packBackup(p backupPayload) ([]byte, error) {
 	p.Settings.Background = settings.DefaultBackground()
+	p.Settings.AgentSocket = ""
 	files := map[string][]byte{}
 	var err error
 	if files[backupAssets], err = json.Marshal(p.Assets); err != nil {
@@ -184,6 +185,7 @@ func (a *App) collectBackup(secrets bool) (backupPayload, error) {
 	p := backupPayload{Assets: a.store.Snapshot(), Settings: a.settings}
 	p.Settings.BackupTargets, p.Settings.DefaultBackupPassword = nil, false
 	p.Settings.Background = settings.DefaultBackground()
+	p.Settings.AgentSocket = ""
 	// What starts a program on this computer is not taken by a restore,
 	// so it is not put in a backup either.
 	p.Settings.AIACPAgents, p.Settings.AIACP, p.Settings.AIDefaultAgent = nil, nil, ""
@@ -441,6 +443,7 @@ func backupIDs(snap assets.Snapshot, provs []settings.AIProvider) []string {
 func mergeSettings(cur, in settings.Settings) settings.Settings {
 	out := in
 	out.Background = cur.Background
+	out.AgentSocket = cur.AgentSocket
 	out.RememberLayout = cur.RememberLayout
 	out.SidebarWidth, out.SidebarHidden = cur.SidebarWidth, cur.SidebarHidden
 	out.ChromeMaterial, out.ContentMaterial = cur.ChromeMaterial, cur.ContentMaterial

@@ -280,7 +280,7 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 	}
 	host := c.host
 	cfg := a.hostConfig(host, c, func(context.Context) (session.Credentials, error) { return a.credentials(c, host) })
-	key := a.poolKey(host)
+	key := cfg.Key
 	meta := a.aiMeta(c)
 	resources := []acp.Resource{{URI: "sshyard://host", Text: fmt.Sprintf("Host: %s\nAddress: %s\nUser: %s\nWorking directory: %s", meta.Name, meta.Address, meta.User, meta.Cwd)}}
 	if terminal := a.aiTerminal(c); terminal != "" {

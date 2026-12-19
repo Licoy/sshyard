@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/migration"
 	"github.com/Licoy/sshyard/internal/rdplaunch"
+	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
@@ -221,6 +222,9 @@ func settingsIndex() []settingEntry {
 	}
 	for _, ac := range actions {
 		out = append(out, settingEntry{prefShortcuts, ac.label, nil})
+	}
+	if session.AgentSocketSupported {
+		out = append(out, settingEntry{prefCredentials, locales.Messages.LocalKeysAgentSocket, locales.Messages.LocalKeysAgentSocketNote})
 	}
 	if rdplaunch.Supported {
 		out = append(out, settingEntry{prefTerminal, locales.Messages.RdpClient, locales.Messages.RdpClientNote})

@@ -318,6 +318,8 @@ type Settings struct {
 	MCPAllowlist bool `json:"mcpAllowlist,omitempty"`
 	// MCPAllowedHosts are the host IDs exposed when MCPAllowlist is on.
 	MCPAllowedHosts []string `json:"mcpAllowedHosts,omitempty"`
+	// AgentSocket overrides SSH_AUTH_SOCK on this device only.
+	AgentSocket string `json:"agentSocket,omitempty"`
 	// LocalKeys lets a host that asks for its password first try the SSH
 	// agent's keys and the key files of this computer. On by default.
 	LocalKeys bool `json:"localKeys"`

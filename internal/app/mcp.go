@@ -683,7 +683,7 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 			return a.mcpCredentials(j)
 		}
 	}
-	client, release, err := a.pool.Acquire(ctx, a.poolKey(h), cfg)
+	client, release, err := a.pool.Acquire(ctx, cfg.Key, cfg)
 	if err != nil {
 		if !a.mcpHostAllowed(h.ID) {
 			return "", fmt.Errorf("no host %q; see list_hosts", args.HostID)

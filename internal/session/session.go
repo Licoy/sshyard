@@ -232,7 +232,11 @@ func New(cfg Config, opts Options, cols, rows int) *Session {
 }
 
 // Config returns the session's configuration.
-func (s *Session) Config() Config { return s.cfg }
+func (s *Session) Config() Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg
+}
 
 // Dir is the folder a shell starts in, "" for the user's home folder.
 func (s *Session) Dir() string { return s.opts.Dir }
@@ -521,7 +525,13 @@ func (s *Session) run(ctx context.Context) {
 
 // dial gets the session a connection: the pool's shared one, or its own.
 func (s *Session) dial(ctx context.Context) (*ssh.Client, func(), error) {
-	cfg := s.cfg
+	cfg := s.Config()
+	if cfg.RefreshAgent != nil {
+		cfg.Key, cfg.AgentSocket = cfg.RefreshAgent()
+		s.mu.Lock()
+		s.cfg.Key, s.cfg.AgentSocket = cfg.Key, cfg.AgentSocket
+		s.mu.Unlock()
+	}
 	if len(cfg.Jumps) > 0 {
 		cfg.Progress = func(hop string) {
 			s.setStatus(func(st *Status) { st.Hop = hop })
