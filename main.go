@@ -322,6 +322,9 @@ func main() {
 		atLogin := mygo.App.WasOpenedAtLogin()
 		opts.Hidden = atLogin && !a.Settings().LoginShowWindow
 		w := mygo.NewWindow(opts)
+		if runtime.GOOS == "windows" {
+			a.WatchTabKeys(w.NativeHandle())
+		}
 		rememberWindow(w, "main")
 		// macOS: right clicks over the title bar reach the tabs (see macfix),
 		// once the window has made MyGo's view class.

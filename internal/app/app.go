@@ -172,6 +172,8 @@ type WindowSpec struct {
 	Workspace bool
 	Controls  func(WindowControls)
 	Maximized func(bool)
+	// WatchTabKeys attaches the workspace's Windows menu-key handler on the UI thread.
+	WatchTabKeys func(hwnd uintptr)
 	// X and Y are where its top-left corner goes on the screen, when
 	// Placed; else the system places it.
 	X, Y   int
