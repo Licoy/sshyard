@@ -77,6 +77,9 @@ func openWindow(s app.WindowSpec) app.Window {
 		w = mygo.NewWindow(opts)
 		rememberWindow(w, s.StateKey)
 		if s.Workspace {
+			if runtime.GOOS == "windows" {
+				s.WatchTabKeys(w.NativeHandle())
+			}
 			workspaceWindows[w] = true
 			w.OnClosed(func() { delete(workspaceWindows, w) })
 			if ownWindowButtons() && s.Controls != nil {

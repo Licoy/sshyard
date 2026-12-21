@@ -60,6 +60,7 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 		}
 		a.toasts = nil
 	}
+	w.tabKeys.digits = [10]bool{}
 	if !a.ready() || locked {
 		switch {
 		case w != a.main:
@@ -112,7 +113,7 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 		c.Root().Background(tok.Sidebar)
 	}
 	a.drawBackground(c, tok)
-	ui.Column(c).Fill().TextColor(tok.Text).Children(func() {
+	workspace := ui.Column(c).Fill().TextColor(tok.Text).Children(func() {
 		a.titleBar(c, m, tok, clear)
 		if a.showSecretsStatus() && a.page != pageSettings {
 			a.secretsBanner(c, m, tok)
@@ -168,6 +169,11 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 		ui.Split(c.Key("frame"), &a.sbWidth, sidebar, content).Grow(1).Shrink(1).MinHeight(0).FillWidth()
 		a.saveSidebarWidth(c)
 	})
+	// A sheet has its own focus outside the workspace. Leave its keys
+	// alone, while a workspace with no focused control keeps its shortcuts.
+	if w.tabKeys.digits != [10]bool{} && c.Root().FocusWithin() && !workspace.FocusWithin() {
+		w.tabKeys.digits = [10]bool{}
+	}
 	a.observeLayout(c)
 	a.closeAskView(c, m, w)
 	if !sheets {

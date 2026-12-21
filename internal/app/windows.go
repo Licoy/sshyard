@@ -29,9 +29,10 @@ import (
 type winState struct {
 	// id numbers the window, 1 for the main one; key names its place and
 	// size between launches (WindowSpec.StateKey).
-	id  int
-	key string
-	ws  *layout.Workspace
+	id      int
+	key     string
+	ws      *layout.Workspace
+	tabKeys tabSysChar
 	// page is what the window shows; only the main one shows the settings.
 	page page
 	// tabStart is the first tab the title bar shows when not all fit, the
@@ -202,7 +203,8 @@ func (a *App) openNative(w *winState, x, y int, placed bool) {
 		Controls: func(ctl WindowControls) {
 			a.post(func() { w.win = &ctl })
 		},
-		Maximized: func(on bool) { a.post(func() { w.maximized = on }) },
+		Maximized:    func(on bool) { a.post(func() { w.maximized = on }) },
+		WatchTabKeys: w.tabKeys.watch,
 	}
 	go func() {
 		win := a.p.OpenWindow(spec)

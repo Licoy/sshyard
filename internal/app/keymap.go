@@ -307,7 +307,7 @@ func shortcutMods(goos string, editor bool) ui.Modifiers {
 // terminals switch tabs. Recording it gives the shell's Alt and that digit
 // (readline's digit argument, the ⌥ character on macOS) to the app.
 func altDigit(ac action, k keymap.Combo) bool {
-	return tabNumber(ac.id) > 0 && k.Mods == ui.Alt && k.Key >= ui.Key0 && k.Key <= ui.Key9
+	return k.Mods == ui.Alt && k.Key >= ui.Key0 && k.Key <= ui.Key9 && tabNumber(ac.id) > 0
 }
 
 // termShortcutModsOK reports whether k has modifiers a terminal clipboard
@@ -476,17 +476,19 @@ func (a *App) shortcuts(c *ui.Context) {
 		if ac.scope != scopeMain {
 			continue
 		}
-		if k := a.keyOf(ac.id); c.Shortcut(k.Mods, k.Key) {
+		k := a.keyOf(ac.id)
+		if altDigit(ac, k) {
+			a.tabKeys.digits[k.Key-ui.Key0] = true
+		}
+		if c.Shortcut(k.Mods, k.Key) {
 			a.runAction(ac.id)
 		}
 	}
 }
 
 // altTabKey runs the tab action recorded as Alt (⌥ on macOS) and the
-// digit of ev, a key down the terminal got, and reports whether there was
-// one. The terminal takes such a key as it comes rather than leave it to
-// the window's shortcuts: Windows looks for a menu of an Alt and a
-// character no one took, and sounds its alert for none.
+// digit of ev when the focused pane gets it before the window registers
+// the shortcut. Normally MyGo queues it for shortcuts above (see tabSysChar).
 func (a *App) altTabKey(ev ui.InputEvent) bool {
 	if ev.Kind != ui.InputKeyDown || ev.Mods != ui.Alt {
 		return false
