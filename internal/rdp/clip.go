@@ -1,6 +1,9 @@
 package rdp
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"sync/atomic"
+)
 
 const (
 	clipMonitorReady = 1
@@ -27,6 +30,7 @@ type clipboardChannel struct {
 	wakeWriter    func()
 	streamFiles   bool
 	files         *clipboardFiles
+	servingFiles  atomic.Bool // mirrors files != nil for the UI without waiting for wire I/O
 	listResponses uint64
 
 	gotCaps, longNames, ready bool

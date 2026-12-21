@@ -263,3 +263,36 @@ func testExpectChannelPayload(t *rdpTransport, channel uint16, want []byte) erro
 	}
 	return nil
 }
+
+// A text paste immediately after a file transfer may queue both updates
+// for the same write. The text formats must precede its keys on the wire.
+func TestRDPSessionTextPasteAfterFiles(t *testing.T) {
+	p := newClipFilePeer(t, 14)
+	ack := rdpTestClipPDU(3, 1, nil)
+	p.send(ack)
+	files := p.prepare()
+	done := p.offer(files)
+	p.send(ack)
+	if err := testExpectInput(p.peer, true, pasteKeys(nil)); err != nil {
+		t.Fatal(err)
+	}
+	p.result(done, nil)
+
+	files.conn.wireMu.Lock()
+	p.s.SetClipboard("text")
+	p.s.Key(0x1d, false, true)
+	p.s.Key(0x2f, false, true)
+	p.s.Key(0x2f, false, false)
+	p.s.Key(0x1d, false, false)
+	files.conn.wireMu.Unlock()
+	p.expect(rdpTestClipPDU(2, 0, []byte{13, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0}))
+	if err := testExpectInput(p.peer, true, pasteKeys(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if p.s.FileClipboardActive() {
+		t.Fatal("text paste left a file offer active")
+	}
+	p.send(ack)
+	p.send(rdpTestClipPDU(4, 0, []byte{13, 0, 0, 0}))
+	p.expect(rdpTestClipPDU(5, 1, ntlmUTF16("text\x00")))
+}

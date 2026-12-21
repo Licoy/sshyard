@@ -101,7 +101,13 @@ func (p *clipFilePeer) result(done <-chan error, want error) {
 func TestRDPSessionFilePaste(t *testing.T) {
 	p := newClipFilePeer(t, 14)
 	paste := p.prepare()
+	if p.s.FileClipboardActive() {
+		t.Fatal("preparation claimed the clipboard before confirmation")
+	}
 	done := p.offer(paste)
+	if !p.s.FileClipboardActive() {
+		t.Fatal("automatic text sync could replace the offer before acknowledgement")
+	}
 	ack := rdpTestClipPDU(3, 1, nil)
 	list := rdpTestClipPDU(4, 0, []byte{1, 0xc0, 0, 0})
 	p.send(ack) // the initial empty list, not this file offer
@@ -116,7 +122,10 @@ func TestRDPSessionFilePaste(t *testing.T) {
 	}
 	p.result(done, nil)
 	paste.Cancel() // after Ctrl+V, don't interrupt transfers already running
-	p.send(ack)    // duplicate reply must not trigger a second chord
+	if !p.s.FileClipboardActive() {
+		t.Fatal("automatic text sync could interrupt the transfer")
+	}
+	p.send(ack) // duplicate reply must not trigger a second chord
 	p.send(list)
 	desc := make([]byte, 596)
 	desc[0], desc[4], desc[5], desc[40], desc[72] = 1, 0x44, 0x40, 0x80, 5
@@ -200,6 +209,9 @@ func TestRDPSessionFilePasteRevocation(t *testing.T) {
 				p.s.Close()
 			}
 			p.result(done, want)
+			if p.s.FileClipboardActive() {
+				t.Fatal("automatic text sync still blocked after revocation")
+			}
 			if _, err := file.ReadAt(make([]byte, 1), 0); !errors.Is(err, os.ErrClosed) {
 				t.Fatalf("file still open: %v", err)
 			}

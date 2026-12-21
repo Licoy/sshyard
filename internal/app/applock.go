@@ -109,6 +109,7 @@ func (a *App) LockApp() {
 		return
 	}
 	l.locked = true
+	a.cancelDesktopPaste()
 	l.password, l.code, l.err, l.hold = "", "", "", focusHold{}
 	l.gen++
 	a.closeLockForm()

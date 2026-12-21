@@ -181,6 +181,7 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 	}
 	a.observeLayout(c)
 	a.closeAskView(c, m, w)
+	a.desktopPasteView(c, m)
 	if !sheets {
 		a.contextMenuView(c)
 		return

@@ -530,6 +530,7 @@ type App struct {
 	osc52KiB                 float64
 	clip                     clipGate
 	clipAsk                  *oscAsk
+	rdPaste                  *desktopPaste
 	// xfer is the questions of the terminals' transfers; xferZmodemOn and
 	// xferTrzszOn mirror settings.ZmodemEnabled/TrzszEnabled off the UI thread.
 	xfer         xferState
@@ -1806,6 +1807,9 @@ func (a *App) finishCloseSession(c *conn) {
 	a.clip.forget(id)
 	if a.clipAsk != nil && a.clipAsk.pane == id {
 		a.clipAsk = nil
+	}
+	if a.rdPaste != nil && a.rdPaste.d == c.rd {
+		a.cancelDesktopPaste()
 	}
 	a.dropXferAsk(id)
 	if a.screen.id == id {

@@ -68,6 +68,8 @@ type desktop struct {
 	focused, composing bool
 	// clip is the local clipboard text last offered to the remote side.
 	clip string
+	// pasteKey is a local file paste whose key-up stays local too.
+	pasteKey ui.Key
 	// composing is whether an input method composes text, composed
 	// whether what it commits next goes as text.
 	composed bool

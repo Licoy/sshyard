@@ -20645,14 +20645,84 @@ func (msgs Messages) RdpInvalidSize() string {
 	return Catalog.Format(msgs.locale, "rdpInvalidSize", nil)
 }
 
-// RdpClipboard says "Share the clipboard text"
+// RdpClipboard says "Share clipboard"
 // in the language the app shows.
 func RdpClipboard() string { return In(i18n.Locale()).RdpClipboard() }
 
-// RdpClipboard says "Share the clipboard text"
+// RdpClipboard says "Share clipboard"
 // in the language of msgs.
 func (msgs Messages) RdpClipboard() string {
 	return Catalog.Format(msgs.locale, "rdpClipboard", nil)
+}
+
+// RdpClipboardHint says "The built-in SSHYard client shares text and asks before pasting local files into the remote desktop."
+// in the language the app shows.
+func RdpClipboardHint() string { return In(i18n.Locale()).RdpClipboardHint() }
+
+// RdpClipboardHint says "The built-in SSHYard client shares text and asks before pasting local files into the remote desktop."
+// in the language of msgs.
+func (msgs Messages) RdpClipboardHint() string {
+	return Catalog.Format(msgs.locale, "rdpClipboardHint", nil)
+}
+
+// RdpPasteTitle says "Paste files into this remote desktop? ({count})"
+// in the language the app shows.
+func RdpPasteTitle(count string) string { return In(i18n.Locale()).RdpPasteTitle(count) }
+
+// RdpPasteTitle says "Paste files into this remote desktop? ({count})"
+// in the language of msgs.
+func (msgs Messages) RdpPasteTitle(count string) string {
+	return Catalog.Format(msgs.locale, "rdpPasteTitle", map[string]any{"count": count})
+}
+
+// RdpPasteDisabled says "Clipboard sharing is off for this host."
+// in the language the app shows.
+func RdpPasteDisabled() string { return In(i18n.Locale()).RdpPasteDisabled() }
+
+// RdpPasteDisabled says "Clipboard sharing is off for this host."
+// in the language of msgs.
+func (msgs Messages) RdpPasteDisabled() string {
+	return Catalog.Format(msgs.locale, "rdpPasteDisabled", nil)
+}
+
+// RdpPasteUnavailable says "File clipboard sharing is unavailable on this remote desktop."
+// in the language the app shows.
+func RdpPasteUnavailable() string { return In(i18n.Locale()).RdpPasteUnavailable() }
+
+// RdpPasteUnavailable says "File clipboard sharing is unavailable on this remote desktop."
+// in the language of msgs.
+func (msgs Messages) RdpPasteUnavailable() string {
+	return Catalog.Format(msgs.locale, "rdpPasteUnavailable", nil)
+}
+
+// RdpPasteSource says "Check file names and permissions. Select up to {limit} regular files under 2 GiB each, without folders, symbolic link…"
+// in the language the app shows.
+func RdpPasteSource(limit string) string { return In(i18n.Locale()).RdpPasteSource(limit) }
+
+// RdpPasteSource says "Check file names and permissions. Select up to {limit} regular files under 2 GiB each, without folders, symbolic link…"
+// in the language of msgs.
+func (msgs Messages) RdpPasteSource(limit string) string {
+	return Catalog.Format(msgs.locale, "rdpPasteSource", map[string]any{"limit": limit})
+}
+
+// RdpPasteRejected says "The remote desktop rejected the file paste, the clipboard changed or the request timed out."
+// in the language the app shows.
+func RdpPasteRejected() string { return In(i18n.Locale()).RdpPasteRejected() }
+
+// RdpPasteRejected says "The remote desktop rejected the file paste, the clipboard changed or the request timed out."
+// in the language of msgs.
+func (msgs Messages) RdpPasteRejected() string {
+	return Catalog.Format(msgs.locale, "rdpPasteRejected", nil)
+}
+
+// RdpPasteFailed says "Could not paste files into the remote desktop."
+// in the language the app shows.
+func RdpPasteFailed() string { return In(i18n.Locale()).RdpPasteFailed() }
+
+// RdpPasteFailed says "Could not paste files into the remote desktop."
+// in the language of msgs.
+func (msgs Messages) RdpPasteFailed() string {
+	return Catalog.Format(msgs.locale, "rdpPasteFailed", nil)
 }
 
 // RdpAdminSession says "Connect to the administrative session"

@@ -41,6 +41,7 @@ func (c *clipboardChannel) offerFiles(items []clipboardFile, paste *FilePaste) <
 		limit:   time.Now().Add(clipFileLifetime),
 		timer:   time.AfterFunc(clipFileAckTimeout, c.wakeWriter),
 	}
+	c.servingFiles.Store(true)
 	c.wakeWriter()
 	return c.files.done
 }
@@ -48,6 +49,7 @@ func (c *clipboardChannel) offerFiles(items []clipboardFile, paste *FilePaste) <
 func (c *clipboardChannel) dropFiles(err error) {
 	if f := c.files; f != nil {
 		c.files = nil
+		c.servingFiles.Store(false)
 		c.offered, c.needsOffer = false, false
 		f.timer.Stop()
 		closeClipboardFiles(f.items)

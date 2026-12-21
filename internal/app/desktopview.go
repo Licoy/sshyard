@@ -446,18 +446,7 @@ func (d *desktop) releaseAll() {
 	d.s.ReleaseAll()
 	clear(d.held)
 	d.composing, d.winDown, d.winPending = false, false, false
-}
-
-// offerClipboard offers the local clipboard's text to the remote side,
-// when it changed.
-func (d *desktop) offerClipboard(svc ui.Services) {
-	if rdpOptions(d.h).NoClipboard {
-		return
-	}
-	if text := svc.ReadClipboard(); text != "" && text != d.clip {
-		d.clip = text
-		d.s.SetClipboard(text)
-	}
+	d.pasteKey, d.keyed = ui.KeyUnknown, false
 }
 
 // pointerButton is the RDP button of a pointer event's.
@@ -533,13 +522,21 @@ func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
 		if d.composing {
 			return false
 		}
-		if ev.Key == ui.KeyV && (ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Shift != 0) || ev.Key == ui.KeyInsert && ev.Mods&ui.Shift != 0 {
-			d.offerClipboard(svc)
+		if ev.Repeat && d.pasteKey != ui.KeyUnknown && ev.Key == d.pasteKey {
+			return true
+		}
+		if desktopPasteKey(ev) && a.pasteDesktop(d, svc) {
+			d.pasteKey, d.keyed = ev.Key, true
+			return true
 		}
 		d.keyed = d.key(keyCode(ev), true)
 		return d.keyed
 	case ui.InputKeyUp:
 		d.keyed = false
+		if d.pasteKey != ui.KeyUnknown && ev.Key == d.pasteKey {
+			d.pasteKey = ui.KeyUnknown
+			return true
+		}
 		if d.composing {
 			return false
 		}
@@ -580,7 +577,6 @@ func (a *App) desktopCommand(d *desktop, cmd string, svc ui.Services) bool {
 	case "cut":
 		key = ui.CodeKeyX
 	case "paste", "pasteAndMatchStyle":
-		d.offerClipboard(svc)
 		key = ui.CodeKeyV
 	case "selectAll":
 		key = ui.CodeKeyA
@@ -596,6 +592,9 @@ func (a *App) desktopCommand(d *desktop, cmd string, svc ui.Services) bool {
 	if d.winDown {
 		d.winDown = false
 		d.sendCode(ui.CodeSuperLeft, false)
+	}
+	if key == ui.CodeKeyV && a.pasteDesktop(d, svc) {
+		return true
 	}
 	d.sendCode(ui.CodeControlLeft, true)
 	d.sendCode(key, true)

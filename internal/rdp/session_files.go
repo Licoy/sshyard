@@ -1,5 +1,14 @@
 package rdp
 
+// FileClipboardActive reports whether a file offer is waiting for the
+// server or serving reads. Automatic text sync would revoke this offer.
+func (s *Session) FileClipboardActive() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.connectedLocked()
+	return c != nil && c.channels.clipboard.servingFiles.Load()
+}
+
 // FilePaste describes the local files checked for a single confirmation.
 // It owns no open handles. Discard it on cancellation.
 type FilePaste struct {

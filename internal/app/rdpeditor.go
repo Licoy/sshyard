@@ -117,6 +117,7 @@ func (a *App) rdpFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *
 	sideField(c, "", func() {
 		ui.Column(c).Gap(6).Children(func() {
 			formCheckbox(c.Key("f:rdpclip"), &f.rdpClipboard, m.RdpClipboard())
+			ui.Text(c, m.RdpClipboardHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 			formCheckbox(c.Key("f:rdpadmin"), &f.rdpAdmin, m.RdpAdminSession())
 			ui.Text(c, m.RdpAdminSessionHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 		})

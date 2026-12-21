@@ -71,6 +71,13 @@ func (s *Session) flushRequests(ctx context.Context, c *activeConn) error {
 	if r.overflow {
 		return &Error{Kind: KindOther, Err: errors.New("RDP input queue exceeded its limit")}
 	}
+	// A paste key in this batch must see the new text, not a previous file offer.
+	if clipEnabled && r.hasClip {
+		var invalid *clipboardInputError
+		if err := c.channels.setClipboard(r.clipboard); err != nil && !errors.As(err, &invalid) {
+			return err
+		}
+	}
 	limit := maxInputEvents
 	if c.transport.sec != nil && c.caps.input&(inputFlagFast|inputFlagFast2) != 0 {
 		limit = 15
@@ -84,12 +91,6 @@ func (s *Session) flushRequests(ctx context.Context, c *activeConn) error {
 	}
 	if r.visibility != 0 {
 		if err := c.sendVisibility(r.visibility > 0); err != nil {
-			return err
-		}
-	}
-	if clipEnabled && r.hasClip {
-		var invalid *clipboardInputError
-		if err := c.channels.setClipboard(r.clipboard); err != nil && !errors.As(err, &invalid) {
 			return err
 		}
 	}
