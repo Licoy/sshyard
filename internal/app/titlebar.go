@@ -86,12 +86,36 @@ func (a *App) settingsBack(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 	}
 }
 
-// appButtons are the app's own IconButtons in the title bar: updates, its
-// source on GitHub, feedback (GitHub issues or the QQ group) and the
-// settings. Updates show in the accent while a
-// newer version is out; a click checks, and the update window shows what
-// it found with the release notes.
+// appButtons gives the tabs more room in compact mode by moving the
+// workspace actions into the settings menu. Settings always closes directly.
 func (a *App) appButtons(c *ui.Context, m locales.Messages) {
+	compact := a.settings.CompactTitleBar
+	// The menu's anchor can disappear on a shortcut or a change in another window.
+	if (a.menu.key == "feedback" && compact) || (a.menu.key == "settings-menu" && (!compact || a.page == pageSettings)) {
+		a.menu = dropMenu{}
+	}
+	if !compact {
+		a.titleBarLinks(c, m)
+	}
+	if a.page == pageSettings {
+		if (IconButton{Icon: icons.Close, Label: m.CloseSettings(), Danger: true, Prominent: true}).Clicked(c, "settings") {
+			a.closeSettings()
+		}
+	} else if compact {
+		v := a.upd.Available()
+		var first ui.Element
+		a.menuButton(c, "settings-menu", IconButton{Icon: icons.Settings, Label: m.SettingsMenu(), Dot: v != ""}, func() []menuEntry {
+			return a.titleBarEntries(c, m, v)
+		}, menuLayout{focusAfterOpen: &first})
+		if first.Valid() {
+			first.Focus()
+		}
+	} else if iconButton(c, "settings", icons.Settings, m.Settings()) {
+		a.openSettings(a.prefNow())
+	}
+}
+
+func (a *App) titleBarLinks(c *ui.Context, m locales.Messages) {
 	v := a.upd.Available()
 	label := m.CheckForUpdates()
 	if v != "" {
@@ -104,17 +128,24 @@ func (a *App) appButtons(c *ui.Context, m locales.Messages) {
 		c.OpenURL(repoURL)
 	}
 	a.menuButton(c, "feedback", IconButton{Icon: icons.Feedback, Label: m.Feedback()}, func() []menuEntry {
-		return []menuEntry{
-			{Icon: icons.GitHub, Label: m.FeedbackGitHub(), Do: func() { c.OpenURL(issuesURL) }},
-			{Icon: icons.QQ, Label: m.FeedbackQQGroup(), Do: func() { c.OpenURL(qqGroupURL) }},
-		}
+		return feedbackEntries(c, m, m.FeedbackQQGroup())
 	})
-	if a.page == pageSettings {
-		if (IconButton{Icon: icons.Close, Label: m.CloseSettings(), Danger: true, Prominent: true}).Clicked(c, "settings") {
-			a.closeSettings()
-		}
-	} else if iconButton(c, "settings", icons.Settings, m.Settings()) {
-		a.openSettings(a.prefNow())
+}
+
+func (a *App) titleBarEntries(c *ui.Context, m locales.Messages, version string) []menuEntry {
+	return append([]menuEntry{
+		{Icon: icons.Settings, Label: m.Settings(), Do: func() { a.openSettings(a.prefNow()) }},
+		menuSep,
+		{Icon: icons.Update, Label: m.CheckForUpdates(), InlineNote: version, Do: a.upd.Check},
+		{Icon: icons.GitHub, Label: m.GitHubRepo(), Do: func() { c.OpenURL(repoURL) }},
+		menuSep,
+	}, feedbackEntries(c, m, m.FeedbackQQCommunity())...)
+}
+
+func feedbackEntries(c *ui.Context, m locales.Messages, qqLabel string) []menuEntry {
+	return []menuEntry{
+		{Icon: icons.GitHub, Label: m.FeedbackGitHub(), Do: func() { c.OpenURL(issuesURL) }},
+		{Icon: icons.QQ, Label: qqLabel, Do: func() { c.OpenURL(qqGroupURL) }},
 	}
 }
 

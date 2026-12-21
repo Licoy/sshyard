@@ -42,6 +42,8 @@ type IconButton struct {
 	// "" shows none. BadgeDanger draws it red, for failures.
 	Badge       string
 	BadgeDanger bool
+	// Dot shows an accent dot when there is no count.
+	Dot bool
 }
 
 // Small is the icon size of IconButtons in dense rows (tabs, sidebar
@@ -130,6 +132,9 @@ func (b IconButton) Show(c *ui.Context, key string) ui.Element {
 			ui.Box(c).Absolute().Top(-4).Right(-5).Height(15).MinWidth(15).Padding(0, 4).Radius(theme.Capsule).Background(bg).Center().Children(func() {
 				ui.Text(c, b.Badge).FontSize(theme.Caption).FontWeight(600).TextColor(ui.Hex("#FFFFFF")).SingleLine()
 			})
+		} else if b.Dot {
+			ui.Box(c).Absolute().Top(theme.Space(0.25)).Right(theme.Space(0.25)).
+				Size(theme.Space(1.5), theme.Space(1.5)).Radius(theme.Capsule).Background(th.Accent)
 		}
 	})
 	if b.InstantTooltip && !b.Disabled {

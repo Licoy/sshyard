@@ -107,6 +107,8 @@ type Settings struct {
 	// UIZoom is how large the interface shows, in percent, one of
 	// UIZooms; 0, the default, follows the system's text size.
 	UIZoom int `json:"uiZoom,omitempty"`
+	// CompactTitleBar groups workspace actions in the settings menu.
+	CompactTitleBar bool `json:"compactTitleBar,omitempty"`
 	// UIFont is the interface's font family, "" for the system's.
 	UIFont string `json:"uiFont,omitempty"`
 	// TerminalCursorStyle selects the terminal cursor shape.

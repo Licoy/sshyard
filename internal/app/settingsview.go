@@ -470,6 +470,11 @@ func (a *App) prefAppearance(c *ui.Context, m locales.Messages, tok theme.Tokens
 				*changed = true
 			}
 		})
+		g.row(m.CompactTitleBar(), m.CompactTitleBarDesc(), func() {
+			if formSwitch(c.Key("compacttitlebar"), &s.CompactTitleBar).Label(m.CompactTitleBar()).Changed() {
+				*changed = true
+			}
+		})
 	})
 	a.backgroundSection(c, m, tok, s, changed)
 	if !a.hasBackground() {
