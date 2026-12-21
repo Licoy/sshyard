@@ -93,6 +93,9 @@ func (s *Session) flushRequests(ctx context.Context, c *activeConn) error {
 			return err
 		}
 	}
+	if err := s.flushFilePaste(c); err != nil {
+		return err
+	}
 	if r.resize != nil {
 		handled, err := c.channels.resize(r.resize.width, r.resize.height, r.resize.scale)
 		if err != nil {
@@ -196,6 +199,7 @@ func (s *Session) SetClipboard(text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c := s.connectedLocked(); c != nil && s.cfg.Clipboard && c.cfg.Clipboard {
+		c.clipEpoch++
 		c.requests.clipboard, c.requests.hasClip = text, true
 		c.signal()
 	}

@@ -77,12 +77,14 @@ func (s *Session) ready(run *sessionRun, c *activeConn) error {
 }
 
 func (s *Session) deactivate(run *sessionRun, c *activeConn) {
+	c.channels.clipboard.dropFiles(ErrFileClipboardUnavailable)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.run == run && run.conn == c {
 		run.conn = nil
 		c.held = heldInput{}
 		c.requests = writeRequests{}
+		c.clipEpoch++
 		s.setStatusLocked(Connecting, StepCapabilities, nil)
 	}
 }

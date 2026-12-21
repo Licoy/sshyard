@@ -77,6 +77,7 @@ func (v *virtualChannels) channelControl(flags uint32, body []byte) error {
 	if !v.suspended {
 		return v.announceClipboard()
 	}
+	v.clipboard.dropFiles(ErrFileClipboardUnavailable)
 	return nil
 }
 

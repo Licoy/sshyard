@@ -49,11 +49,13 @@ type activeConn struct {
 	width, height int
 
 	// Requests and input bookkeeping are protected by Session.mu.
-	wake     chan struct{}
-	requests writeRequests
-	writeErr error
-	held     heldInput
-	input    uint16
+	wake         chan struct{}
+	requests     writeRequests
+	writeErr     error
+	held         heldInput
+	input        uint16
+	clipEpoch    uint64
+	openingFiles bool
 }
 
 func (s *Session) runAttempt(run *sessionRun, cfg Config, arc *arcTicket) (bool, error) {
@@ -98,6 +100,7 @@ func (s *Session) runAttempt(run *sessionRun, cfg Config, arc *arcTicket) (bool,
 	stopWriter()
 	_ = t.Close()
 	<-writerDone
+	s.endFileClipboard(c)
 	t.clearKeys()
 	if c.writeErr != nil {
 		err = c.writeErr
@@ -136,6 +139,9 @@ func attemptPassword(ctx context.Context, cfg Config) ([]uint16, error) {
 func (s *Session) newActiveConn(run *sessionRun, t *rdpTransport, cfg Config) *activeConn {
 	c := &activeConn{transport: t, cfg: cfg, cert: t.cert, wake: make(chan struct{}, 1)}
 	c.channels = newVirtualChannels(t.channels, c.sendChannel, func(text string) { s.receiveClipboard(run, c, text) })
+	if cfg.Clipboard {
+		c.channels.clipboard.wakeWriter = c.signal
+	}
 	c.graphics.bitmap = func(rect image.Rectangle, patch *image.RGBA) error { return s.bitmapPatch(run, rect, patch) }
 	c.graphics.pointer = func(p Pointer) { s.setPointer(run, p) }
 	c.graphics.position = func(pos image.Point) { s.setPointerPosition(run, pos) }
@@ -144,6 +150,7 @@ func (s *Session) newActiveConn(run *sessionRun, t *rdpTransport, cfg Config) *a
 
 func (c *activeConn) disconnect() {
 	if c.wireMu.TryLock() {
+		c.channels.clipboard.dropFiles(ErrFileClipboardUnavailable)
 		_ = c.transport.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
 		_ = c.transport.disconnect()
 		c.wireMu.Unlock()
@@ -237,6 +244,9 @@ func (s *Session) receive(run *sessionRun, c *activeConn, channel uint16, p []by
 		return graphicsError(c.graphics.fastOutput(p[1:]))
 	}
 	if channel != c.transport.globalID {
+		if channel == c.channels.clip {
+			s.checkFilePaste(c)
+		}
 		return c.channels.receive(channel, p)
 	}
 	for len(p) > 0 {
