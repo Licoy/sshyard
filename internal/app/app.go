@@ -172,6 +172,9 @@ type WindowSpec struct {
 	Workspace bool
 	Controls  func(WindowControls)
 	Maximized func(bool)
+	// FullScreen receives the native state and the request function
+	// when the window opens and when a transition completes.
+	FullScreen func(on bool, set func(bool))
 	// WatchTabKeys attaches the workspace's Windows menu-key handler on the UI thread.
 	WatchTabKeys func(hwnd uintptr)
 	// X and Y are where its top-left corner goes on the screen, when
@@ -1802,6 +1805,9 @@ func (a *App) finishCloseSession(c *conn) {
 		a.clipAsk = nil
 	}
 	a.dropXferAsk(id)
+	if a.screen.id == id {
+		a.leaveDesktopScreen()
+	}
 	a.keepRailWidth(c)
 	t, _ := a.ws.Locate(id)
 	active := t != nil && t == a.ws.ActiveTab()

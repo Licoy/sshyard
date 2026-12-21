@@ -79,7 +79,17 @@ func (a *App) desktopActions(t *layout.Tab, n *layout.Node, cn *conn, m locales.
 		acts = append(acts, barAction{Key: "saveas", Button: IconButton{Icon: icons.Save, Label: m.SaveAsHost(), Size: Tiny},
 			Do: on(func() { a.SaveTempAs(cn.id) })})
 	}
+	w := a.winState
 	acts = append(acts,
+		barAction{Key: "fullscreen", Button: IconButton{Icon: icons.ExpandAll, Label: m.RdpScreenEnter(), Size: Tiny,
+			Disabled: st.State != rdp.Connected || !w.screen.available()},
+			Do: func() {
+				a.post(func() {
+					if !a.appLocked() && cn.rd.s.Status().State == rdp.Connected {
+						w.enterDesktopScreen(cn.id)
+					}
+				})
+			}},
 		barAction{Key: "cad", Button: IconButton{Icon: icons.SendKeys, Label: m.RdpSendCtrlAltDel(), Size: Tiny, Disabled: st.State != rdp.Connected},
 			Do: on(func() {
 				cn.rd.s.CtrlAltDel()
@@ -176,7 +186,8 @@ func (a *App) desktopBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn
 		}
 		return a.desktopInput(d, ev, svc)
 	})
-	body.Draw(func(p *ui.Painter, r ui.Rect) { d.paint(p, r, tok, live) })
+	full := a.screen.id == cn.id
+	body.Draw(func(p *ui.Painter, r ui.Rect) { d.paint(p, r, tok, live, full) })
 	body.Children(func() {
 		if !live {
 			a.desktopStatus(c, cn, st, tok, m)
@@ -309,7 +320,7 @@ func (d *desktop) inView() bool {
 
 // paint draws the desktop in r, asking the server for a desktop of r's
 // size in the window's pixels when it fits the pane.
-func (d *desktop) paint(p *ui.Painter, r ui.Rect, tok theme.Tokens, live bool) {
+func (d *desktop) paint(p *ui.Painter, r ui.Rect, tok theme.Tokens, live, full bool) {
 	scale := p.Scale()
 	if scale <= 0 {
 		scale = 1
@@ -322,9 +333,12 @@ func (d *desktop) paint(p *ui.Painter, r ui.Rect, tok theme.Tokens, live bool) {
 		d.view = ui.Rect{}
 		return
 	}
-	// Shown at its own size, centered; scaled down where it is larger.
+	// A fixed desktop also scales up in full screen, preserving its aspect ratio.
 	dw, dh := float32(w)/scale, float32(h)/scale
-	k := min(float32(1), r.W/dw, r.H/dh)
+	k := min(r.W/dw, r.H/dh)
+	if !full {
+		k = min(float32(1), k)
+	}
 	vw, vh := dw*k, dh*k
 	// The view is kept in the body's own coordinates, as its input events
 	// are; r is in the window's.
@@ -402,6 +416,9 @@ func (d *desktop) clamp(pt image.Point) image.Point {
 func (d *desktop) setShown(shown bool) {
 	if d.hidden == !shown {
 		return
+	}
+	if !shown {
+		d.focusChanged(false, false, ui.Services{})
 	}
 	d.hidden = !shown
 	d.s.SetVisible(shown)

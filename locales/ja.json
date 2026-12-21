@@ -2232,6 +2232,8 @@
   "rdpAdminSession": "管理セッションに接続",
   "rdpAdminSessionHint": "管理者向けに、サーバーのコンソールセッションを使います。",
   "rdpManualLoginHint": "サーバーのサインイン画面でサインインします。TLS または RDP セキュリティが必要です。ネットワークレベル認証ではここにパスワードが必要です。",
+  "rdpScreenEnter": "リモートデスクトップを全画面表示",
+  "rdpScreenExit": "全画面表示を終了",
   "rdpSendCtrlAltDel": "Ctrl+Alt+Del を送信",
   "rdpStepSecuring": "接続を保護しています…",
   "rdpStepAuth": "サインインしています…",

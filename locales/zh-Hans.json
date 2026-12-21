@@ -2232,6 +2232,8 @@
   "rdpAdminSession": "连接到管理会话",
   "rdpAdminSessionHint": "使用服务器的控制台会话，供管理员使用。",
   "rdpManualLoginHint": "将在服务器的登录界面登录，需要 TLS 或 RDP 安全层；网络级身份验证要求在此提供密码。",
+  "rdpScreenEnter": "全屏显示远程桌面",
+  "rdpScreenExit": "退出远程桌面全屏",
   "rdpSendCtrlAltDel": "发送 Ctrl+Alt+Del",
   "rdpStepSecuring": "正在建立安全连接…",
   "rdpStepAuth": "正在登录…",
