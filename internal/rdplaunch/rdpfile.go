@@ -22,9 +22,10 @@ type Options struct {
 	// TLS turns network level authentication off, so the password is
 	// typed on the server's own sign-in screen.
 	TLS bool
-	// Width and Height fix the desktop's size; both 0 fit the desktop
-	// to the client's window as it is resized.
+	// Width and Height are the initial desktop size in pixels. Dynamic
+	// lets it follow the window after launch, as does omitting the size.
 	Width, Height int
+	Dynamic       bool
 	Admin         bool
 	Clipboard     bool
 }
@@ -52,9 +53,12 @@ func File(o Options) []byte {
 		line("domain", "s", o.Domain)
 	}
 	line("screen mode id", "i", 1)
-	if o.Width > 0 && o.Height > 0 {
+	sized := o.Width > 0 && o.Height > 0
+	if sized {
 		line("desktopwidth", "i", o.Width)
 		line("desktopheight", "i", o.Height)
+	}
+	if sized && !o.Dynamic {
 		line("dynamic resolution", "i", 0)
 		line("smart sizing", "i", 1)
 	} else {

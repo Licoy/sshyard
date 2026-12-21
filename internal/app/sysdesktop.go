@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -72,9 +73,21 @@ func (a *App) systemRequest(h assets.Host, c *conn) rdplaunch.Request {
 		TLS:       o.Security == "tls" || o.Security == "rdp",
 		Width:     o.Width,
 		Height:    o.Height,
+		Dynamic:   o.Width == 0 && o.Height == 0,
 		Admin:     o.Admin,
 		Clipboard: !o.NoClipboard,
 	}}
+	// Read the display before the connection goroutine starts. Without
+	// display metrics leave the initial size to the client.
+	if r.Dynamic && a.p.RDPWorkArea != nil {
+		width, height, scale := a.p.RDPWorkArea()
+		if width > 0 && height > 0 && scale > 0 {
+			pixels := func(dips int) int {
+				return int(min(8192, max(200, math.Round(float64(dips)*scale))))
+			}
+			r.Width, r.Height = pixels(width), pixels(height)
+		}
+	}
 	if _, proxied := a.store.Proxy(h.ProxyID); proxied || len(h.JumpChain) > 0 {
 		r.Dial = a.desktopDial(h, c)
 	}
@@ -136,7 +149,11 @@ func (a *App) launchSystemDesktop(h assets.Host) {
 		}
 		a.post(func() {
 			a.toast(func(m locales.Messages) ui.Toast {
-				return ui.Toast{Title: m.RdpOpenedInSystem(a.pv(h.Label()))}
+				toast := ui.Toast{Title: m.RdpOpenedInSystem(a.pv(h.Label()))}
+				if !isTemp(h.ID) {
+					toast.Description = m.RdpSystemResolutionHint()
+				}
+				return toast
 			})
 		})
 		<-done
