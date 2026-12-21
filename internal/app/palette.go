@@ -100,7 +100,7 @@ func (a *App) paletteItems(m locales.Messages, tok theme.Tokens) []paletteItem {
 		if !h.SSH() {
 			sub = h.Target()
 		}
-		add(paletteItem{key: "host:" + id, icon: icons.Host, title: h.Label(), sub: a.pv(sub), run: func() { a.Connect(id, openAt{}) }})
+		add(paletteItem{key: "host:" + id, icon: icons.Host, title: a.hostLabel(id), sub: a.pv(sub), run: func() { a.Connect(id, openAt{}) }})
 	}
 	for _, n := range a.store.Snippets() {
 		add(paletteItem{key: "snippet:" + n.ID, icon: icons.Send, title: n.Name, sub: m.Snippets(), also: n.Group,

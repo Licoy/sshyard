@@ -91,8 +91,8 @@ func TestForwardSheetLocal(t *testing.T) {
 	// The host's context menu opens the sheet with the host chosen.
 	a.openFwdForm(m, nil, h.ID)
 	tt.Frame()
-	if f := a.fwdForm; f.host != "box" || f.listenAddr != "127.0.0.1" {
-		t.Fatalf("defaults: host %q listen %q", f.host, f.listenAddr)
+	if f := a.fwdForm; f.hostID != h.ID || a.hostLabel(f.hostID) != "box" || f.listenAddr != "127.0.0.1" {
+		t.Fatalf("defaults: host %q listen %q", f.hostID, f.listenAddr)
 	}
 	// A port is required.
 	if a.SaveFwdForm(m) || a.fwdForm.err != m.InvalidPort() {

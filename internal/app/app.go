@@ -438,10 +438,11 @@ type App struct {
 	searchOpen  bool // the search shows its field across the toolbar
 	// newTabQuery is the search of the "+" menu's hosts, while it shows.
 	newTabQuery string
-	// sideHosts are the hosts the sidebar shows; frame counts the main
-	// window's builds (paneWake).
-	sideHosts hostsView
-	frame     uint64
+	// sideHosts are the sidebar groups, hostOptions the names shared by
+	// host pickers. frame counts the main window's builds (paneWake).
+	sideHosts   hostsView
+	hostOptions hostChoiceList
+	frame       uint64
 	// ping is the hosts' latency the sidebar shows
 	ping pingState
 	// multi is the sidebar choosing several hosts and groups

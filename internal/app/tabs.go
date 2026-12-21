@@ -264,7 +264,7 @@ func (a *App) newTabEntries(c *ui.Context, m locales.Messages) []menuEntry {
 	for _, h := range hosts {
 		entries = append(entries, menuEntry{
 			Lead:  func() { hostAvatar(c, currentTokens(c), h, 16) },
-			Label: a.pv(h.Label()),
+			Label: a.hostLabel(h.ID),
 			Do:    func() { a.Connect(h.ID, openAt{}) },
 		})
 	}

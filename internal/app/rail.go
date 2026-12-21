@@ -779,7 +779,7 @@ func (a *App) hostPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	var jumps []string
 	path, _ := a.store.JumpPath(h.ID)
 	for _, j := range path {
-		jumps = append(jumps, a.pv(j.Label()))
+		jumps = append(jumps, a.hostLabel(j.ID))
 	}
 	panes := a.sysDesktops[h.ID]
 	for _, o := range a.conns {

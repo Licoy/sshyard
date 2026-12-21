@@ -51,7 +51,7 @@ type hostForm struct {
 	antiIdleIdx                int
 	antiIdleSecs, antiIdleSend string
 	// proxy is the ID chosen in the proxy select ("" none); jumps the
-	// jump chain's host IDs, first hop first; jumpPick the add select
+	// jump chain's host IDs, first hop first; jumpPick the ID chosen to add
 	proxy    string
 	jumps    []string
 	jumpPick string
@@ -804,20 +804,23 @@ func (a *App) networkFields(c *ui.Context, m locales.Messages, tok theme.Tokens,
 				})
 			}).Height(float32(34*min(len(jumps), 5))).FillWidth().Radius(theme.RadiusControl).Border(1, tok.Line).Background(tok.Fill)
 		}
-		var pick []string
-		var pickIDs []string
-		for _, h := range a.store.List() {
-			if h.ID != f.orig.ID && h.SSH() && !slices.Contains(f.jumps, h.ID) {
-				pick, pickIDs = append(pick, h.Label()), append(pickIDs, h.ID)
+		_, ids := a.hostChoices()
+		pick := []string{""}
+		for _, id := range ids {
+			if id != f.orig.ID && !slices.Contains(f.jumps, id) {
+				pick = append(pick, id)
 			}
 		}
-		if len(pick) > 0 {
-			f.jumpPick = m.AddJumpHost()
-			if formSelect(c.Key("f:jumpadd"), &f.jumpPick, append([]string{m.AddJumpHost()}, pick...)).Label(m.AddJumpHost()).FillWidth().Changed() {
-				if i := slices.Index(pick, f.jumpPick); i >= 0 {
-					f.jumps = append(slices.Clone(f.jumps), pickIDs[i])
-				}
-				f.jumpPick = m.AddJumpHost()
+		if len(pick) > 1 {
+			add := m.AddJumpHost()
+			formSelectContent(c.Key("f:jumpadd"), &f.jumpPick, pick, a.hostSelectContent(c, add)).Label(add).FillWidth()
+		}
+		// MyGo writes the picked ID between builds. Consume it once,
+		// provided it is still eligible, then show the add prompt again.
+		if id := f.jumpPick; id != "" {
+			f.jumpPick = ""
+			if slices.Contains(pick, id) {
+				f.jumps = append(slices.Clone(f.jumps), id)
 			}
 		}
 		if f.protocol() == assets.ProtoSSH {
@@ -1027,14 +1030,6 @@ func (a *App) transfersField(c *ui.Context, m locales.Messages, tok theme.Tokens
 			ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)
 		})
 	})
-}
-
-// hostLabel is the label of the host of id, or id when it is gone.
-func (a *App) hostLabel(id string) string {
-	if h, ok := a.store.Get(id); ok {
-		return h.Label()
-	}
-	return id
 }
 
 // moveRows moves the rows of s (in order) to before index to.

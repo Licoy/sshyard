@@ -274,10 +274,10 @@ func (a *App) forwardsSection(c *ui.Context, m locales.Messages, tok theme.Token
 func (a *App) forwardItem(c *ui.Context, m locales.Messages, tok theme.Tokens, f assets.Forward) {
 	st, on := a.ForwardStatus(f.ID)
 	open := a.fwdOpen[f.ID]
-	h, _ := a.store.Get(f.HostID)
+	summary := a.pv(fwdSummary(f)) + " · " + a.hostLabel(f.HostID)
 	label := f.Label()
 	row := ui.Row(c.Key("fwd:"+f.ID)).FillWidth().Shrink(0).Gap(8).Padding(3, 4, 3, 10).Radius(theme.RadiusControl).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(m.FwdRowLabel(label)).Tooltip(a.pv(fwdSummary(f) + " · " + h.Label()))
+		AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(m.FwdRowLabel(label)).Tooltip(summary)
 	if open {
 		row.Background(tok.Fill)
 	} else if row.Hovered() {
@@ -332,7 +332,7 @@ func (a *App) forwardItem(c *ui.Context, m locales.Messages, tok theme.Tokens, f
 		ui.Row(c).Gap(4).AlignItems(ui.Center).FillWidth().Children(func() {
 			ui.Column(c).Gap(1).Grow(1).Shrink(1).Children(func() {
 				ui.Text(c, text).FontSize(theme.Caption).TextColor(col)
-				ui.Text(c, a.pv(fwdSummary(f)+" · "+h.Label())).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+				ui.Text(c, summary).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
 			})
 			if (IconButton{Icon: icons.Edit, Label: m.EditForward(), Size: Small}).Clicked(c, "fwdedit:"+f.ID) {
 				ff := f
@@ -396,7 +396,7 @@ type fwdForm struct {
 	name  string
 	// kind is the segmented control's index: 0 -L, 1 -R, 2 -D
 	kind                   int
-	host                   string // the host select's label
+	hostID                 string
 	listenAddr, listenPort string
 	targetAddr, targetPort string
 	proto                  string // the protocol select's label
@@ -410,16 +410,6 @@ var fwdProtos = []assets.ForwardProtocol{assets.ProtoAuto, assets.ProtoHTTP, ass
 
 func fwdProtoLabels(m locales.Messages) []string {
 	return []string{m.FwdProtoAuto(), "HTTP", "SOCKS4/4a", "SOCKS5"}
-}
-
-// hostChoices are the hosts a forward can go through, by label.
-func (a *App) hostChoices() (labels, ids []string) {
-	for _, h := range a.store.List() {
-		if h.SSH() {
-			labels, ids = append(labels, h.Label()), append(ids, h.ID)
-		}
-	}
-	return
 }
 
 // openFwdForm opens the forward sheet on f, or on a new forward through
@@ -436,27 +426,24 @@ func (a *App) openFwdForm(m locales.Messages, f *assets.Forward, hostID string) 
 		}
 		ff.kind = max(slices.Index(fwdKinds, f.Kind), 0)
 		ff.proto = fwdProtoLabels(m)[max(slices.Index(fwdProtos, f.Protocol), 0)]
-		hostID = f.HostID
-	}
-	labels, ids := a.hostChoices()
-	if i := slices.Index(ids, hostID); i >= 0 {
-		ff.host = labels[i]
-	} else if len(labels) > 0 {
-		ff.host = labels[0]
+		ff.hostID = f.HostID
+	} else {
+		_, ids := a.hostChoices()
+		if slices.Contains(ids, hostID) {
+			ff.hostID = hostID
+		} else if len(ids) > 0 {
+			ff.hostID = ids[0]
+		}
 	}
 	a.fwdForm, a.fwdEditing = ff, true
 }
 
 // forward is the sheet's forward, as it would be saved.
-func (f *fwdForm) forward(a *App, m locales.Messages) (assets.Forward, string) {
+func (f *fwdForm) forward(m locales.Messages) (assets.Forward, string) {
 	out := f.orig
 	out.Name, out.Kind, out.ListenAddr, out.TargetAddr = f.name, fwdKinds[f.kind], f.listenAddr, f.targetAddr
 	out.User, out.Note, out.AutoStart = f.user, f.note, f.autoStart
-	labels, ids := a.hostChoices()
-	out.HostID = ""
-	if i := slices.Index(labels, f.host); i >= 0 {
-		out.HostID = ids[i]
-	}
+	out.HostID = f.hostID
 	out.Protocol = fwdProtos[max(slices.Index(fwdProtoLabels(m), f.proto), 0)]
 	port := func(s string) (int, bool) {
 		p, err := strconv.Atoi(strings.TrimSpace(s))
@@ -483,7 +470,7 @@ func (a *App) SaveFwdForm(m locales.Messages) bool {
 		return false
 	}
 	f.err = ""
-	out, msg := f.forward(a, m)
+	out, msg := f.forward(m)
 	if msg != "" {
 		f.err = msg
 		return false
@@ -598,7 +585,7 @@ func (a *App) fwdView(c *ui.Context, m locales.Messages) {
 				tile(c, icons.Forward, tint, 36)
 				ui.Column(c).Gap(1).Shrink(1).Children(func() {
 					sheetTitle(c, title)
-					if out, msg := f.forward(a, m); msg == "" {
+					if out, msg := f.forward(m); msg == "" {
 						ui.Text(c, fwdSummary(out)).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
 					}
 				})
@@ -613,8 +600,8 @@ func (a *App) fwdView(c *ui.Context, m locales.Messages) {
 					formSegmented(c.Key("ff:kind"), &f.kind, false, m.FwdKindLocal(), m.FwdKindRemote(), m.FwdKindDynamic()).Label(m.FieldType())
 				})
 				ui.Field(c, m.FwdHost(), func() {
-					labels, _ := a.hostChoices()
-					formSelect(c.Key("ff:host"), &f.host, labels).Label(m.FwdHost())
+					_, ids := a.hostChoices()
+					formSelectContent(c.Key("ff:host"), &f.hostID, ids, a.hostSelectContent(c, "")).Label(m.FwdHost())
 				})
 				listen := m.FwdListenLocal()
 				if fwdKinds[f.kind] == assets.ForwardRemote {

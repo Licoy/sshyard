@@ -89,7 +89,7 @@ func (a *App) hostCard(c *ui.Context, m locales.Messages, tok theme.Tokens, anch
 			if path, _ := a.store.JumpPath(h.ID); len(path) > 0 {
 				var jumps []string
 				for _, j := range path {
-					jumps = append(jumps, a.pv(j.Label()))
+					jumps = append(jumps, a.hostLabel(j.ID))
 				}
 				fact(m.JumpHosts(), strings.Join(jumps, " → "), none, 2)
 			}
