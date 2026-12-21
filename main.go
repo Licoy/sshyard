@@ -345,6 +345,7 @@ func main() {
 		// once the window has made MyGo's view class.
 		macfix.TitleBarClicks()
 		d = newDesktop(a, w)
+		watchDesktopScreen(w, a.MainFullScreen, &d.fullScreen)
 		d.startInTray(atLogin)
 		a.Start()
 		go updater.CleanLeftovers()

@@ -62,6 +62,7 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 	}
 	w.tabKeys.digits = [10]bool{}
 	if !a.ready() || locked {
+		w.leaveDesktopScreen()
 		switch {
 		case w != a.main:
 			a.lockedBody(c)
@@ -114,6 +115,10 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 	}
 	a.drawBackground(c, tok)
 	workspace := ui.Column(c).Fill().TextColor(tok.Text).Children(func() {
+		if cn := a.screenDesktop(); cn != nil {
+			a.desktopScreenView(c, cn, tok, m)
+			return
+		}
 		a.titleBar(c, m, tok, clear)
 		if a.showSecretsStatus() && a.page != pageSettings {
 			a.secretsBanner(c, m, tok)

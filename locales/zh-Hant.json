@@ -2234,6 +2234,8 @@
   "rdpAdminSession": "連線到管理工作階段",
   "rdpAdminSessionHint": "使用伺服器的主控台工作階段，供管理員使用。",
   "rdpManualLoginHint": "將在伺服器的登入畫面登入，需要 TLS 或 RDP 安全層；網路層級驗證要求在此提供密碼。",
+  "rdpScreenEnter": "全螢幕顯示遠端桌面",
+  "rdpScreenExit": "退出遠端桌面全螢幕",
   "rdpSendCtrlAltDel": "傳送 Ctrl+Alt+Del",
   "rdpStepSecuring": "正在建立安全連線…",
   "rdpStepAuth": "正在登入…",

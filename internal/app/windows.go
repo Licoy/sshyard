@@ -68,6 +68,7 @@ type winState struct {
 	// WindowControls), maximized whether the window is
 	win       *WindowControls
 	maximized bool
+	screen    desktopScreen
 	// native is another window once it is open; nil for the main one,
 	// which main.go owns.
 	native Window
@@ -203,7 +204,10 @@ func (a *App) openNative(w *winState, x, y int, placed bool) {
 		Controls: func(ctl WindowControls) {
 			a.post(func() { w.win = &ctl })
 		},
-		Maximized:    func(on bool) { a.post(func() { w.maximized = on }) },
+		Maximized: func(on bool) { a.post(func() { w.maximized = on }) },
+		FullScreen: func(on bool, set func(bool)) {
+			a.post(func() { w.fullScreenChanged(on, set) })
+		},
 		WatchTabKeys: w.tabKeys.watch,
 	}
 	go func() {
@@ -268,6 +272,7 @@ func (a *App) windowClosing(w *winState) bool {
 // windowClosed forgets window w, gone: its panes close with it. While the
 // app quits they stay, for the layout to keep.
 func (a *App) windowClosed(w *winState, quitting bool) {
+	w.fullScreenChanged(false, nil)
 	w.native, w.closeAsk = nil, false
 	if !slices.Contains(a.wins, w) {
 		return

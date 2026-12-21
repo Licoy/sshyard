@@ -80,6 +80,7 @@ func openWindow(s app.WindowSpec) app.Window {
 			if runtime.GOOS == "windows" {
 				s.WatchTabKeys(w.NativeHandle())
 			}
+			watchDesktopScreen(w, s.FullScreen, nil)
 			workspaceWindows[w] = true
 			w.OnClosed(func() { delete(workspaceWindows, w) })
 			if ownWindowButtons() && s.Controls != nil {

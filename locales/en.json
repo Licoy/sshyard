@@ -2957,6 +2957,8 @@
   "rdpAdminSession": "Connect to the administrative session",
   "rdpAdminSessionHint": "Uses the server's console session, for administrators.",
   "rdpManualLoginHint": "You sign in on the server's sign-in screen. Requires TLS or RDP security: Network Level Authentication needs a password here.",
+  "rdpScreenEnter": "Enter Full Screen",
+  "rdpScreenExit": "Exit Full Screen",
   "rdpSendCtrlAltDel": "Send Ctrl+Alt+Del",
   "rdpStepSecuring": "Securing the connection…",
   "rdpStepAuth": "Signing in…",

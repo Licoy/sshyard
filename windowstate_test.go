@@ -238,3 +238,34 @@ func TestLayoutWindowStatesRollbackWriteFailure(t *testing.T) {
 		t.Fatal("disk failure prevented restoring live state")
 	}
 }
+
+func TestDesktopScreenWindowState(t *testing.T) {
+	w := &mygo.Window{}
+	s := &layoutWindowStates{desktopMax: map[*mygo.Window]bool{w: true}}
+	st := mygo.WindowState{X: 60, Y: 80, Width: 1024, Height: 720, FullScreen: true}
+	want := st
+	want.FullScreen, want.Maximized = false, true
+	if got := s.persistentState(w, st); got != want {
+		t.Fatalf("saved temporary full screen instead of previous state: %+v", got)
+	}
+	if got := s.persistentState(&mygo.Window{}, st); got != st {
+		t.Fatalf("overrode another window's own full screen: %+v", got)
+	}
+}
+
+func TestDesktopScreenExitAndHide(t *testing.T) {
+	var f fullScreenHide
+	requests := 0
+	set := func(on bool) {
+		if on {
+			t.Fatal("requested full screen while leaving")
+		}
+		requests++
+	}
+	f.enter(set)
+	f.wait(hideNone, true, set)
+	f.wait(hideAll, true, set)
+	if requests != 1 || f.leave() != hideAll {
+		t.Fatal("exit and close-to-tray did not share the same transition")
+	}
+}

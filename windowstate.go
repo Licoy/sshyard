@@ -25,6 +25,9 @@ type layoutWindowStates struct {
 	blocked                error
 	reportRead, reportSave func(error)
 	current                map[*mygo.Window]string
+	// desktopMax remembers the maximized state before a temporary
+	// full-screen RDP session, so quitting never saves that transition.
+	desktopMax map[*mygo.Window]bool
 }
 
 var nativeLayout *layoutWindowStates
@@ -185,9 +188,45 @@ func (s *layoutWindowStates) capture(states map[string]mygo.WindowState) {
 			st.X, st.Y, st.Width, st.Height = b.X, b.Y, b.Width, b.Height
 		}
 		if st.Width > 0 && st.Height > 0 {
-			states[key] = st
+			states[key] = s.persistentState(w, st)
 		}
 	}
+}
+
+func (s *layoutWindowStates) persistentState(w *mygo.Window, st mygo.WindowState) mygo.WindowState {
+	if maximized, ok := s.desktopMax[w]; ok {
+		st.Maximized, st.FullScreen = maximized, false
+	}
+	return st
+}
+
+// watchDesktopScreen keeps each workspace in sync with native transitions,
+// including exits from the system menu. Request changes outside the frame.
+func watchDesktopScreen(w *mygo.Window, changed func(bool, func(bool)), hide *fullScreenHide) {
+	s := nativeLayout
+	set := func(on bool) {
+		postUI(func() {
+			if _, open := s.current[w]; !open {
+				return
+			}
+			// On macOS a simultaneous close-to-tray also waits for
+			// this exit. Let the main window request it just once.
+			if !on && hide != nil && hide.entered {
+				hide.wait(hideNone, w.IsFullScreen(), w.SetFullScreen)
+				return
+			}
+			if on && !w.IsFullScreen() {
+				s.desktopMax[w] = w.IsMaximized()
+			}
+			w.SetFullScreen(on)
+		})
+	}
+	changed(w.IsFullScreen(), set)
+	w.OnEnterFullScreen(func() { changed(true, set) })
+	w.OnLeaveFullScreen(func() {
+		delete(s.desktopMax, w)
+		changed(false, set)
+	})
 }
 
 func prepareWindowState(key string) {
@@ -205,14 +244,21 @@ func rememberWindow(w *mygo.Window, key string) {
 	}
 	nativeLayout.normal[key] = nativeLayout.states[key]
 	nativeLayout.current[w] = key
-	w.OnClosed(func() { delete(nativeLayout.current, w) })
+	w.OnClosed(func() {
+		// MyGo also caches the state for windows reopened in this process.
+		if st, ok := nativeLayout.states[key]; ok {
+			nativeLayout.states[key] = nativeLayout.persistentState(w, st)
+		}
+		delete(nativeLayout.desktopMax, w)
+		delete(nativeLayout.current, w)
+	})
 }
 
 func installWindowStates(a *app.App) {
 	paths, err := storagePaths()
 	nativeLayout = &layoutWindowStates{
 		path: filepath.Join(paths.DataDir, "window-state.json"), enabled: a.Settings().RememberLayout,
-		states: map[string]mygo.WindowState{}, current: map[*mygo.Window]string{},
+		states: map[string]mygo.WindowState{}, current: map[*mygo.Window]string{}, desktopMax: map[*mygo.Window]bool{},
 		reportRead: a.ReportLayoutReadError, reportSave: a.ReportLayoutError,
 	}
 	if err != nil {

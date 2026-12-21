@@ -20685,6 +20685,26 @@ func (msgs Messages) RdpManualLoginHint() string {
 	return Catalog.Format(msgs.locale, "rdpManualLoginHint", nil)
 }
 
+// RdpScreenEnter says "Enter Full Screen"
+// in the language the app shows.
+func RdpScreenEnter() string { return In(i18n.Locale()).RdpScreenEnter() }
+
+// RdpScreenEnter says "Enter Full Screen"
+// in the language of msgs.
+func (msgs Messages) RdpScreenEnter() string {
+	return Catalog.Format(msgs.locale, "rdpScreenEnter", nil)
+}
+
+// RdpScreenExit says "Exit Full Screen"
+// in the language the app shows.
+func RdpScreenExit() string { return In(i18n.Locale()).RdpScreenExit() }
+
+// RdpScreenExit says "Exit Full Screen"
+// in the language of msgs.
+func (msgs Messages) RdpScreenExit() string {
+	return Catalog.Format(msgs.locale, "rdpScreenExit", nil)
+}
+
 // RdpSendCtrlAltDel says "Send Ctrl+Alt+Del"
 // in the language the app shows.
 func RdpSendCtrlAltDel() string { return In(i18n.Locale()).RdpSendCtrlAltDel() }

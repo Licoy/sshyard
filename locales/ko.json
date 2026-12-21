@@ -2957,6 +2957,8 @@
   "rdpAdminSession": "관리 세션에 연결",
   "rdpAdminSessionHint": "관리자용으로 서버의 콘솔 세션을 사용합니다.",
   "rdpManualLoginHint": "서버의 로그인 화면에서 로그인합니다. TLS 또는 RDP 보안이 필요하며, 네트워크 수준 인증은 여기에 비밀번호가 있어야 합니다.",
+  "rdpScreenEnter": "원격 데스크톱 전체 화면으로 보기",
+  "rdpScreenExit": "전체 화면 종료",
   "rdpSendCtrlAltDel": "Ctrl+Alt+Del 보내기",
   "rdpStepSecuring": "보안 연결을 설정하는 중…",
   "rdpStepAuth": "로그인하는 중…",
