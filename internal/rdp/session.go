@@ -124,6 +124,10 @@ func (s *Session) SetConfig(cfg Config) {
 		s.arc = nil
 		s.license = nil
 	}
+	if c := s.connectedLocked(); c != nil && !cfg.Clipboard {
+		c.clipEpoch++
+		c.signal()
+	}
 	s.cfg = normalizeConfig(cfg)
 }
 

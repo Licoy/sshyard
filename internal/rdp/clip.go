@@ -23,15 +23,15 @@ const (
 )
 
 type clipboardChannel struct {
-	onText func(string)
+	onText        func(string)
+	wakeWriter    func()
+	streamFiles   bool
+	files         *clipboardFiles
+	listResponses uint64
 
-	gotCaps    bool
-	longNames  bool
-	ready      bool
-	needsOffer bool
-	offered    bool
-	unicode    []byte
-	ansi       []byte
+	gotCaps, longNames, ready bool
+	needsOffer, offered       bool
+	unicode, ansi             []byte
 
 	pending    uint32
 	next       uint32
@@ -56,11 +56,12 @@ func (v *virtualChannels) receiveClipboard(p []byte) error {
 		if c.ready || c.gotCaps || flags != 0 {
 			return protocolError("unexpected RDP clipboard capabilities")
 		}
-		longNames, err := clipboardCaps(data)
+		caps, err := clipboardCaps(data)
 		if err != nil {
 			return err
 		}
-		c.gotCaps, c.longNames = true, longNames
+		c.gotCaps, c.longNames = true, caps&clipLongNames != 0
+		c.streamFiles = c.wakeWriter != nil && caps&clipStreamFiles != 0
 	case clipMonitorReady:
 		if c.ready || len(data) != 0 || flags != 0 {
 			return protocolError("invalid RDP clipboard Monitor Ready")
@@ -75,9 +76,7 @@ func (v *virtualChannels) receiveClipboard(p []byte) error {
 		if len(data) != 0 || (flags != clipOK && flags != clipFail) {
 			return protocolError("invalid RDP clipboard list response")
 		}
-		if flags == clipFail {
-			c.offered = false
-		}
+		c.listResponse(flags)
 	case clipDataRequest:
 		if len(data) != 4 || flags != 0 {
 			return protocolError("invalid RDP clipboard data request")
@@ -86,44 +85,41 @@ func (v *virtualChannels) receiveClipboard(p []byte) error {
 	case clipDataResponse:
 		return v.receiveClipboardData(flags, data)
 	case clipFileRequest:
-		// File transfers are disabled, including for unexpected requests.
-		if len(data) < 4 {
-			return protocolError("short RDP clipboard file request")
-		}
-		return v.sendClipboard(clipFileResponse, clipFail, data[:4])
+		return v.serveClipboardFile(flags, data)
 	}
 	return nil
 }
 
-func clipboardCaps(p []byte) (bool, error) {
+func clipboardCaps(p []byte) (uint32, error) {
 	le := binary.LittleEndian
 	if len(p) < 4 {
-		return false, protocolError("short RDP clipboard capabilities")
+		return 0, protocolError("short RDP clipboard capabilities")
 	}
 	count := int(le.Uint16(p))
 	p = p[4:]
-	longNames, general := false, false
+	var flags uint32
+	general := false
 	for range count {
 		if len(p) < 4 {
-			return false, protocolError("short RDP clipboard capability set")
+			return 0, protocolError("short RDP clipboard capability set")
 		}
 		size := int(le.Uint16(p[2:]))
 		if size < 4 || size > len(p) {
-			return false, protocolError("invalid RDP clipboard capability set length")
+			return 0, protocolError("invalid RDP clipboard capability set length")
 		}
 		if le.Uint16(p) == 1 {
 			if general || size != 12 {
-				return false, protocolError("invalid RDP clipboard general capability")
+				return 0, protocolError("invalid RDP clipboard general capability")
 			}
 			general = true
-			longNames = le.Uint32(p[4:]) >= 2 && le.Uint32(p[8:])&clipLongNames != 0
+			flags = le.Uint32(p[8:]) // version is informational (MS-RDPECLIP 2.2.2.1.1.1)
 		}
 		p = p[size:]
 	}
 	if len(p) != 0 {
-		return false, protocolError("trailing RDP clipboard capabilities")
+		return 0, protocolError("trailing RDP clipboard capabilities")
 	}
-	return longNames, nil
+	return flags, nil
 }
 
 func (v *virtualChannels) clipboardReady() error {
@@ -133,10 +129,13 @@ func (v *virtualChannels) clipboardReady() error {
 			1, 0, 0, 0, // one capability set, padding
 			1, 0, 12, 0, // general capability, 12 bytes
 			2, 0, 0, 0, // capability version
-			0, 0, 0, 0, // no file transfer, file paths, or file locking
+			0, 0, 0, 0, // general flags
 		}
 		if c.longNames {
 			caps[12] = clipLongNames
+		}
+		if c.streamFiles {
+			caps[12] |= clipStreamFiles | clipNoFilePaths
 		}
 		if err := v.sendClipboard(clipCaps, 0, caps); err != nil {
 			return err
@@ -155,6 +154,7 @@ func (v *virtualChannels) setClipboard(text string) error {
 		return err
 	}
 	c := &v.clipboard
+	c.dropFiles(ErrFileClipboardRejected)
 	c.unicode, c.ansi, c.needsOffer = unicode, ansi, true
 	if c.pending != 0 {
 		c.superseded, c.next = true, 0
@@ -174,10 +174,15 @@ func (v *virtualChannels) announceClipboard() error {
 	if c.ansi != nil {
 		p = appendClipboardFormat(p, clipText, c.longNames)
 	}
-	if err := v.sendClipboard(clipFormatList, 0, p); err != nil {
+	var flags uint16
+	if c.files != nil {
+		p, flags = clipboardFileFormat(c.longNames)
+	}
+	if err := v.sendClipboard(clipFormatList, flags, p); err != nil {
 		return err
 	}
-	c.needsOffer, c.offered = false, c.unicode != nil
+	c.listResponses++
+	c.needsOffer, c.offered = false, c.unicode != nil || c.files != nil
 	return nil
 }
 
@@ -199,6 +204,7 @@ func (v *virtualChannels) clipboardFormats(p []byte) error {
 		return err
 	}
 	// Remote ownership supersedes the last local offer; refuse stale requests.
+	c.dropFiles(ErrFileClipboardRejected)
 	c.offered, c.needsOffer = false, false
 	c.unicode, c.ansi = nil, nil
 	if c.pending != 0 {
@@ -249,6 +255,9 @@ func (v *virtualChannels) requestClipboard(format uint32) error {
 
 func (v *virtualChannels) serveClipboard(format uint32) error {
 	c := &v.clipboard
+	if c.offered && c.files != nil {
+		return v.serveClipboardDescriptors(format)
+	}
 	if c.offered {
 		switch format {
 		case clipUnicode:
