@@ -37,11 +37,26 @@ func themeSource(m theme.Mode) mygo.ThemeSource {
 	return mygo.ThemeSystem
 }
 
+// rdpWorkArea reads the monitor of the focused window, or the primary
+// display when the app has no focused window.
+func rdpWorkArea() (int, int, float64) {
+	var d mygo.Display
+	mygo.RunOnMain(func() {
+		if w := mygo.FocusedWindow(); w != nil {
+			d = mygo.Screen.DisplayMatching(w.Bounds())
+		} else {
+			d = mygo.Screen.PrimaryDisplay()
+		}
+	})
+	return d.WorkArea.Width, d.WorkArea.Height, d.ScaleFactor
+}
+
 // platform is the app's hooks into MyGo.
 func platform() app.Platform {
 	return app.Platform{
 		Post:           postUI,
 		ResolveStorage: storagePaths,
+		RDPWorkArea:    rdpWorkArea,
 		InstallStdLog:  true,
 		Version:        mygo.App.Version(),
 		Storage:        storage,

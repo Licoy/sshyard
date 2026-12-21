@@ -20485,11 +20485,11 @@ func (msgs Messages) RemoteDesktop() string {
 	return Catalog.Format(msgs.locale, "remoteDesktop", nil)
 }
 
-// RdpHostHint says "A Windows remote desktop (RDP). It opens as a desktop in a tab; files, terminal and AI are not available on it."
+// RdpHostHint says "Windows remote desktop (RDP). The files pane, terminal and AI are unavailable for this host."
 // in the language the app shows.
 func RdpHostHint() string { return In(i18n.Locale()).RdpHostHint() }
 
-// RdpHostHint says "A Windows remote desktop (RDP). It opens as a desktop in a tab; files, terminal and AI are not available on it."
+// RdpHostHint says "Windows remote desktop (RDP). The files pane, terminal and AI are unavailable for this host."
 // in the language of msgs.
 func (msgs Messages) RdpHostHint() string {
 	return Catalog.Format(msgs.locale, "rdpHostHint", nil)
@@ -20565,21 +20565,21 @@ func (msgs Messages) FieldRdpResolution() string {
 	return Catalog.Format(msgs.locale, "fieldRdpResolution", nil)
 }
 
-// RdpResolutionFit says "Fit pane"
+// RdpResolutionFit says "Automatic"
 // in the language the app shows.
 func RdpResolutionFit() string { return In(i18n.Locale()).RdpResolutionFit() }
 
-// RdpResolutionFit says "Fit pane"
+// RdpResolutionFit says "Automatic"
 // in the language of msgs.
 func (msgs Messages) RdpResolutionFit() string {
 	return Catalog.Format(msgs.locale, "rdpResolutionFit", nil)
 }
 
-// RdpResolutionCustom says "Fixed"
+// RdpResolutionCustom says "Fixed size"
 // in the language the app shows.
 func RdpResolutionCustom() string { return In(i18n.Locale()).RdpResolutionCustom() }
 
-// RdpResolutionCustom says "Fixed"
+// RdpResolutionCustom says "Fixed size"
 // in the language of msgs.
 func (msgs Messages) RdpResolutionCustom() string {
 	return Catalog.Format(msgs.locale, "rdpResolutionCustom", nil)
@@ -20593,6 +20593,26 @@ func RdpResolutionFitHint() string { return In(i18n.Locale()).RdpResolutionFitHi
 // in the language of msgs.
 func (msgs Messages) RdpResolutionFitHint() string {
 	return Catalog.Format(msgs.locale, "rdpResolutionFitHint", nil)
+}
+
+// RdpResolutionWindowsHint says "In SSHYard, the desktop follows the pane size. Remote Desktop Connection (mstsc) starts with the usable area of the c…"
+// in the language the app shows.
+func RdpResolutionWindowsHint() string { return In(i18n.Locale()).RdpResolutionWindowsHint() }
+
+// RdpResolutionWindowsHint says "In SSHYard, the desktop follows the pane size. Remote Desktop Connection (mstsc) starts with the usable area of the c…"
+// in the language of msgs.
+func (msgs Messages) RdpResolutionWindowsHint() string {
+	return Catalog.Format(msgs.locale, "rdpResolutionWindowsHint", nil)
+}
+
+// RdpResolutionCustomHint says "Enter width × height in pixels (200–8192 each)."
+// in the language the app shows.
+func RdpResolutionCustomHint() string { return In(i18n.Locale()).RdpResolutionCustomHint() }
+
+// RdpResolutionCustomHint says "Enter width × height in pixels (200–8192 each)."
+// in the language of msgs.
+func (msgs Messages) RdpResolutionCustomHint() string {
+	return Catalog.Format(msgs.locale, "rdpResolutionCustomHint", nil)
 }
 
 // RdpWidth says "Width"
@@ -25605,11 +25625,11 @@ func (msgs Messages) RdpClient() string {
 	return Catalog.Format(msgs.locale, "rdpClient", nil)
 }
 
-// RdpClientNote says "Remote Desktop Connection is the client that comes with Windows. Hosts behind a proxy or jump hosts are reached throu…"
+// RdpClientNote says "Windows includes Remote Desktop Connection (mstsc). Set the resolution under Edit Host › Resolution. Hosts behind a…"
 // in the language the app shows.
 func RdpClientNote() string { return In(i18n.Locale()).RdpClientNote() }
 
-// RdpClientNote says "Remote Desktop Connection is the client that comes with Windows. Hosts behind a proxy or jump hosts are reached throu…"
+// RdpClientNote says "Windows includes Remote Desktop Connection (mstsc). Set the resolution under Edit Host › Resolution. Hosts behind a…"
 // in the language of msgs.
 func (msgs Messages) RdpClientNote() string {
 	return Catalog.Format(msgs.locale, "rdpClientNote", nil)
@@ -25663,6 +25683,16 @@ func RdpOpenedInSystem(name string) string { return In(i18n.Locale()).RdpOpenedI
 // in the language of msgs.
 func (msgs Messages) RdpOpenedInSystem(name string) string {
 	return Catalog.Format(msgs.locale, "rdpOpenedInSystem", map[string]any{"name": name})
+}
+
+// RdpSystemResolutionHint says "Right-click the host and choose Edit › Resolution to change the desktop size."
+// in the language the app shows.
+func RdpSystemResolutionHint() string { return In(i18n.Locale()).RdpSystemResolutionHint() }
+
+// RdpSystemResolutionHint says "Right-click the host and choose Edit › Resolution to change the desktop size."
+// in the language of msgs.
+func (msgs Messages) RdpSystemResolutionHint() string {
+	return Catalog.Format(msgs.locale, "rdpSystemResolutionHint", nil)
 }
 
 // RdpSystemFailed says "Couldn't start Remote Desktop Connection: {error}"

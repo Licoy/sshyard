@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Licoy/sshyard/internal/assets"
+	"github.com/Licoy/sshyard/internal/rdplaunch"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
@@ -18,7 +19,7 @@ var rdpSecurities = []string{"", "nla", "tls", "rdp"}
 type rdpForm struct {
 	rdpDomain string
 	// rdpSecurity is the index of rdpSecurities; rdpCustom whether the
-	// desktop has a size of its own rather than the pane's.
+	// desktop has a fixed size in either client.
 	rdpSecurity            int
 	rdpCustom              bool
 	rdpWidth, rdpHeight    string
@@ -98,15 +99,19 @@ func (a *App) rdpFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *
 			if formSegmented(c.Key("f:rdpsize"), &size, false, m.RdpResolutionFit(), m.RdpResolutionCustom()).Label(m.FieldRdpResolution()).Changed() {
 				f.rdpCustom = size == 1
 			}
+			hint := m.RdpResolutionFitHint()
 			if f.rdpCustom {
+				hint = m.RdpResolutionCustomHint()
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					formTextInput(c.Key("f:rdpw"), &f.rdpWidth).Label(m.RdpWidth()).Width(80)
 					ui.Text(c, "×").FontSize(theme.Footnote).TextColor(tok.TextMuted)
 					formTextInput(c.Key("f:rdph"), &f.rdpHeight).Label(m.RdpHeight()).Width(80)
 				})
-			} else {
-				ui.Text(c, m.RdpResolutionFitHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			} else if rdplaunch.Supported {
+				// The context menu can use either client, whatever the default.
+				hint = m.RdpResolutionWindowsHint()
 			}
+			ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)
 		})
 	})
 	sideField(c, "", func() {

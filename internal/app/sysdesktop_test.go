@@ -41,6 +41,44 @@ func TestSystemRequest(t *testing.T) {
 	}
 }
 
+func TestSystemRequestResolution(t *testing.T) {
+	a, _ := newTestApp(t)
+	h := assets.Host{Protocol: assets.ProtoRDP, Address: "192.0.2.10", User: "admin", RDP: &assets.RDPOptions{}}
+	for _, tc := range []struct {
+		name                  string
+		width, height         int
+		scale                 float64
+		wantWidth, wantHeight int
+	}{
+		{"unscaled", 1920, 1040, 1, 1920, 1040},
+		{"fractional DPI", 1707, 931, 1.5, 2561, 1397},
+		{"scaled limits", 5120, 80, 2, 8192, 200},
+		{"missing work area", 0, 1040, 1, 0, 0},
+		{"missing scale", 1920, 1040, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a.p.RDPWorkArea = func() (int, int, float64) {
+				return tc.width, tc.height, tc.scale
+			}
+			r := a.systemRequest(h, &conn{host: h})
+			if !r.Dynamic || r.Width != tc.wantWidth || r.Height != tc.wantHeight {
+				t.Errorf("request %+v, want dynamic %dx%d", r.Options, tc.wantWidth, tc.wantHeight)
+			}
+		})
+	}
+	if *h.RDP != (assets.RDPOptions{}) {
+		t.Fatalf("automatic resolution changed the host: %+v", h.RDP)
+	}
+	a.p.RDPWorkArea = func() (int, int, float64) {
+		t.Fatal("fixed resolution queried the display")
+		return 0, 0, 0
+	}
+	h.RDP = &assets.RDPOptions{Width: 1537, Height: 905}
+	if r := a.systemRequest(h, &conn{host: h}); r.Dynamic || r.Width != 1537 || r.Height != 905 {
+		t.Errorf("request %+v, want fixed 1537x905", r.Options)
+	}
+}
+
 type memCredStore struct {
 	mu      sync.Mutex
 	entries map[string][2]string

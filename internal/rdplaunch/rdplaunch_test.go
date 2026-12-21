@@ -57,6 +57,7 @@ func TestFileMapsOptions(t *testing.T) {
 		"desktopwidth:i:1280",
 		"desktopheight:i:720",
 		"dynamic resolution:i:0",
+		"smart sizing:i:1",
 		"enablecredsspsupport:i:0",
 		"administrative session:i:0",
 		"redirectclipboard:i:0",
@@ -71,6 +72,19 @@ func TestFileMapsOptions(t *testing.T) {
 		if strings.HasPrefix(l, "username:") || strings.HasPrefix(l, "domain:") {
 			t.Errorf("no user, yet %q", l)
 		}
+	}
+}
+
+func TestFileDynamicResolution(t *testing.T) {
+	o := Options{Address: "h:3389", Dynamic: true, Width: 1920, Height: 1040}
+	lines := decode(t, File(o))
+	for _, want := range []string{"desktopwidth:i:1920", "desktopheight:i:1040", "dynamic resolution:i:1"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("missing %q in %q", want, lines)
+		}
+	}
+	if slices.Contains(lines, "dynamic resolution:i:0") || slices.Contains(lines, "smart sizing:i:1") {
+		t.Errorf("dynamic desktop got fixed-size options: %q", lines)
 	}
 }
 

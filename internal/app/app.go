@@ -81,6 +81,9 @@ type Platform struct {
 	// MainWindowPosition is where the main window's top-left corner is on
 	// the screen, for a tab torn out of it; nil can't tell.
 	MainWindowPosition func() (x, y int)
+	// RDPWorkArea reports the launch display's usable size in DIPs and
+	// pixels per DIP for the Windows RDP client. Nil means unknown.
+	RDPWorkArea func() (width, height int, scale float64)
 	// CacheDir is where files opened in another app are copied, the
 	// user's cache folder when "".
 	CacheDir string
