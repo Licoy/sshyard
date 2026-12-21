@@ -182,9 +182,9 @@ func menuLabels(entries []menuEntry) []string {
 // menuButton is b opening a drop-down menu of entries below it, under
 // key, which is unique in the window: the app's own, drawn as its
 // popovers are, an icon on each entry. entries runs only while it shows.
-func (a *App) menuButton(c *ui.Context, key string, b IconButton, entries func() []menuEntry) ui.Element {
+func (a *App) menuButton(c *ui.Context, key string, b IconButton, entries func() []menuEntry, options ...menuLayout) ui.Element {
 	b.Active = b.Active || a.menu.key == key
-	return a.dropDown(c, key, b.Show(c, key), b.Disabled, entries)
+	return a.dropDown(c, key, b.Show(c, key), b.Disabled, entries, options...)
 }
 
 // menuChip is ch opening a drop-down menu of entries below it, under key,
@@ -227,8 +227,11 @@ func (a *App) dropDown(c *ui.Context, key string, el ui.Element, disabled bool, 
 }
 
 type menuLayout struct {
-	compact   bool
-	maxHeight float32
+	// Set for a button that keeps focus. Give the first row focus after
+	// PopoverBase has recorded the previous owner for dismissal.
+	focusAfterOpen *ui.Element
+	compact        bool
+	maxHeight      float32
 	// width is the narrowest the panel grows to; 0 for menuWidth.
 	width float32
 }
@@ -245,6 +248,7 @@ func menuHeightAt(c *ui.Context, anchor ui.Rect) float32 {
 func (a *App) menuPanel(c *ui.Context, tok theme.Tokens, panel ui.Element, entries []menuEntry, level int, options ...menuLayout) {
 	layout := menuLayout{maxHeight: menuHeight}
 	if len(options) > 0 {
+		layout.focusAfterOpen = options[0].focusAfterOpen
 		layout.compact = options[0].compact
 		if options[0].maxHeight > 0 {
 			layout.maxHeight = options[0].maxHeight
@@ -300,7 +304,11 @@ func (a *App) menuPanel(c *ui.Context, tok theme.Tokens, panel ui.Element, entri
 					}
 					row := a.menuRow(c, tok, e, i, level, compact)
 					if focus && !e.Disabled {
-						row.Focus()
+						if layout.focusAfterOpen != nil {
+							*layout.focusAfterOpen = row
+						} else {
+							row.Focus()
+						}
 						focus = false
 					}
 				}

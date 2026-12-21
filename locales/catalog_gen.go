@@ -1319,6 +1319,16 @@ func (msgs Messages) Settings() string {
 	return Catalog.Format(msgs.locale, "settings", nil)
 }
 
+// SettingsMenu says "Settings Menu"
+// in the language the app shows.
+func SettingsMenu() string { return In(i18n.Locale()).SettingsMenu() }
+
+// SettingsMenu says "Settings Menu"
+// in the language of msgs.
+func (msgs Messages) SettingsMenu() string {
+	return Catalog.Format(msgs.locale, "settingsMenu", nil)
+}
+
 // Appearance says "Appearance"
 // in the language the app shows.
 func Appearance() string { return In(i18n.Locale()).Appearance() }
@@ -8997,6 +9007,26 @@ func (msgs Messages) UiZoomDesc() string {
 	return Catalog.Format(msgs.locale, "uiZoomDesc", nil)
 }
 
+// CompactTitleBar says "Compact Title Bar"
+// in the language the app shows.
+func CompactTitleBar() string { return In(i18n.Locale()).CompactTitleBar() }
+
+// CompactTitleBar says "Compact Title Bar"
+// in the language of msgs.
+func (msgs Messages) CompactTitleBar() string {
+	return Catalog.Format(msgs.locale, "compactTitleBar", nil)
+}
+
+// CompactTitleBarDesc says "Make room for tabs by moving Check for Updates, GitHub Repository, and Feedback / Community into the Settings menu."
+// in the language the app shows.
+func CompactTitleBarDesc() string { return In(i18n.Locale()).CompactTitleBarDesc() }
+
+// CompactTitleBarDesc says "Make room for tabs by moving Check for Updates, GitHub Repository, and Feedback / Community into the Settings menu."
+// in the language of msgs.
+func (msgs Messages) CompactTitleBarDesc() string {
+	return Catalog.Format(msgs.locale, "compactTitleBarDesc", nil)
+}
+
 // HighlightSection says "Keyword Highlighting"
 // in the language the app shows.
 func HighlightSection() string { return In(i18n.Locale()).HighlightSection() }
@@ -13741,6 +13771,16 @@ func FeedbackQQGroup() string { return In(i18n.Locale()).FeedbackQQGroup() }
 // in the language of msgs.
 func (msgs Messages) FeedbackQQGroup() string {
 	return Catalog.Format(msgs.locale, "feedbackQQGroup", nil)
+}
+
+// FeedbackQQCommunity says "QQ Community Group"
+// in the language the app shows.
+func FeedbackQQCommunity() string { return In(i18n.Locale()).FeedbackQQCommunity() }
+
+// FeedbackQQCommunity says "QQ Community Group"
+// in the language of msgs.
+func (msgs Messages) FeedbackQQCommunity() string {
+	return Catalog.Format(msgs.locale, "feedbackQQCommunity", nil)
 }
 
 // CrumbsLabel says "Path"

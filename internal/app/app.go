@@ -948,6 +948,8 @@ func (a *App) ApplySettings(s settings.Settings) error {
 	a.xferTrzszOn.Store(s.TrzszEnabled())
 	if old.Background != s.Background {
 		a.background.preview = nil
+	}
+	if old.Background != s.Background || old.CompactTitleBar != s.CompactTitleBar {
 		a.invalidate()
 	}
 	for _, c := range a.conns {

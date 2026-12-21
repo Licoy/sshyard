@@ -74,6 +74,7 @@ var settingEntries = []settingEntry{
 	{prefSecurity, locales.Messages.AppLockNow, nil},
 	{prefAppearance, locales.Messages.Theme, nil},
 	{prefAppearance, locales.Messages.UiZoom, locales.Messages.UiZoomDesc},
+	{prefAppearance, locales.Messages.CompactTitleBar, locales.Messages.CompactTitleBarDesc},
 	{prefAppearance, locales.Messages.BackgroundSection, locales.Messages.BackgroundNote},
 	{prefAppearance, locales.Messages.BackgroundFit, nil},
 	{prefAppearance, locales.Messages.MaterialSection, nil},
