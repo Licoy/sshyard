@@ -195,11 +195,13 @@ func TestTabsOverflow(t *testing.T) {
 
 // tabRoomShown is how many tabs the title bar shows now.
 func (a *App) tabRoomShown() int {
-	_, k := tabsShown(len(a.ws.Tabs), a.ws.Active, a.tabStart, a.tabRoom)
+	_, narrowest := tabWidths(a.settings.TabWidth)
+	_, k := tabsShown(len(a.ws.Tabs), a.ws.Active, a.tabStart, a.tabRoom, narrowest)
 	return k
 }
 
 func TestTabWheelStep(t *testing.T) {
+	const tabWheelRoom = tabMinWidth / 2
 	for _, c := range []struct {
 		rest, d  float32
 		precise  bool
@@ -214,7 +216,7 @@ func TestTabWheelStep(t *testing.T) {
 		{0, -2*tabWheelRoom - 1, true, -2, -1},           // two back
 		{tabWheelRoom - 1, -tabWheelRoom, true, -1, 0},   // turned back
 	} {
-		n, rest := tabWheelStep(c.rest, c.d, c.precise)
+		n, rest := tabWheelStep(c.rest, c.d, c.precise, tabMinWidth)
 		if n != c.want || rest != c.wantRest {
 			t.Errorf("%+v: %d, %v", c, n, rest)
 		}
@@ -237,7 +239,7 @@ func TestTabsShown(t *testing.T) {
 		{10, 9, 0, 10, 9, 1},                    // at least one
 		{3, 1, 7, room(2) + tabMoreWidth, 1, 2}, // a start past the end
 	} {
-		s, k := tabsShown(c.n, c.active, c.start, c.room)
+		s, k := tabsShown(c.n, c.active, c.start, c.room, tabMinWidth)
 		if s != c.wantStart || k != c.wantK {
 			t.Errorf("%+v: %d, %d", c, s, k)
 		}

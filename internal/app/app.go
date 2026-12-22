@@ -956,7 +956,7 @@ func (a *App) ApplySettings(s settings.Settings) error {
 	if old.Background != s.Background {
 		a.background.preview = nil
 	}
-	if old.Background != s.Background || old.CompactTitleBar != s.CompactTitleBar {
+	if old.Background != s.Background || old.CompactTitleBar != s.CompactTitleBar || old.TabWidth != s.TabWidth {
 		a.invalidate()
 	}
 	for _, c := range a.conns {

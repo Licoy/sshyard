@@ -860,21 +860,26 @@ func riskTint(tok theme.Tokens, s string) ui.Color {
 	}
 }
 
-func (a *App) tabAIMarks(c *ui.Context, t *layout.Tab, tok theme.Tokens, m locales.Messages) {
-	full, running := false, false
-	for _, p := range t.Panes() {
-		cn := a.conns[p.Item.ID]
-		if cn == nil || cn.ai == nil {
-			continue
-		}
-		a.refreshMode(cn)
-		if a.modeOf(cn) == policy.ModeFull {
-			full = true
-		}
-		if cn.ai.running {
-			running = true
-		}
+// connAI reports whether pane cn's AI runs, and whether it has full access.
+func (a *App) connAI(cn *conn) (running, full bool) {
+	if cn == nil || cn.ai == nil {
+		return false, false
 	}
+	a.refreshMode(cn)
+	return cn.ai.running, a.modeOf(cn) == policy.ModeFull
+}
+
+// tabAI is connAI of any of tab t's panes.
+func (a *App) tabAI(t *layout.Tab) (running, full bool) {
+	for _, p := range t.Panes() {
+		r, f := a.connAI(a.conns[p.Item.ID])
+		running, full = running || r, full || f
+	}
+	return running, full
+}
+
+func (a *App) tabAIMarks(c *ui.Context, t *layout.Tab, tok theme.Tokens, m locales.Messages) {
+	running, full := a.tabAI(t)
 	if running {
 		ui.Icon(c, icons.Robot.SVG).Size(14, 14).Shrink(0).TextColor(tok.Accent).Label(m.AiRunning()).Tooltip(m.AiRunning())
 	}

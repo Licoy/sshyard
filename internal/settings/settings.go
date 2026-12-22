@@ -109,6 +109,10 @@ type Settings struct {
 	UIZoom int `json:"uiZoom,omitempty"`
 	// CompactTitleBar groups workspace actions in the settings menu.
 	CompactTitleBar bool `json:"compactTitleBar,omitempty"`
+	// TabWidth is how narrow the title bar's tabs get when there are many:
+	// "", the default, room for the name and every mark, TabWidthCompact
+	// less, or TabWidthIcon the host's icon alone, however few there are.
+	TabWidth string `json:"tabWidth,omitempty"`
 	// UIFont is the interface's font family, "" for the system's.
 	UIFont string `json:"uiFont,omitempty"`
 	// TerminalCursorStyle selects the terminal cursor shape.
@@ -1159,6 +1163,12 @@ const (
 	TabTitleCwd     = "cwd"
 )
 
+// How narrow the title bar's tabs get, besides the default (TabWidth).
+const (
+	TabWidthCompact = "compact"
+	TabWidthIcon    = "icon"
+)
+
 // CommandDoneMinDefault is the default minimum command duration, in seconds,
 // for CommandDoneNotify.
 const CommandDoneMinDefault = 3
@@ -1304,6 +1314,9 @@ func (s *Settings) Normalize() {
 	s.RailHidden = cleanList(s.RailHidden)
 	if s.TabTitle != TabTitleProgram && s.TabTitle != TabTitleCwd {
 		s.TabTitle = ""
+	}
+	if s.TabWidth != TabWidthCompact && s.TabWidth != TabWidthIcon {
+		s.TabWidth = ""
 	}
 	if !slices.Contains(CommandDoneMinOptions, s.CommandDoneMinSeconds) {
 		s.CommandDoneMinSeconds = CommandDoneMinDefault

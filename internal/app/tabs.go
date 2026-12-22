@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/session"
+	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
@@ -17,19 +18,35 @@ import (
 
 // tabHeight and tabWidth size a tab, which stands on the title bar's
 // foot; tabs narrow alike when there are many, as a browser's, down to
-// tabMinWidth. tabInset is the track's padding at its sides, room for the
+// tabMinWidth, or as the settings choose (tabWidths) to tabCompactWidth,
+// or all of them tabIconWidth wide. tabInset is the track's padding at its sides, room for the
 // active tab's flare, which curves as wide: the content's gutter. Beside
 // the sidebar the track has none at its start: the first tab stands on the
 // sidebar's separator, its side going on up the line. tabGap is the room
 // between two; tabRadius rounds a tab's top.
 const (
-	tabHeight   = 36
-	tabWidth    = 200
-	tabMinWidth = 132
-	tabInset    = paneGap
-	tabGap      = 2
-	tabRadius   = theme.RadiusControl
+	tabHeight       = 36
+	tabWidth        = 200
+	tabMinWidth     = 132
+	tabCompactWidth = 80
+	tabIconWidth    = 44
+	tabInset        = paneGap
+	tabGap          = 2
+	tabRadius       = theme.RadiusControl
 )
+
+// tabWidths are the width of a tab where there is room for all, and the
+// one it narrows to where there is not, for the setting mode
+// (settings.TabWidth).
+func tabWidths(mode string) (width, narrowest float32) {
+	switch mode {
+	case settings.TabWidthCompact:
+		return tabWidth, tabCompactWidth
+	case settings.TabWidthIcon:
+		return tabIconWidth, tabIconWidth
+	}
+	return tabWidth, tabMinWidth
+}
 
 // tabMoreWidth is the room the button listing the tabs that do not fit
 // takes after the track, and tabAddWidth the new tab's: a 28 DIP
@@ -40,11 +57,12 @@ const (
 )
 
 // tabsShown is the first tab and how many the title bar shows in room
-// DIPs (0 before it was measured: all), keeping the active one among them
-// and, as far as it can, the first it showed before.
-func tabsShown(n, active, start int, room float32) (int, int) {
+// DIPs (0 before it was measured: all) for tabs that narrow to narrowest,
+// keeping the active one among them and, as far as it can, the first it
+// showed before.
+func tabsShown(n, active, start int, room, narrowest float32) (int, int) {
 	fit := func(room float32) int {
-		return max(int((room-2*tabInset+tabGap)/(tabMinWidth+tabGap)), 1)
+		return max(int((room-2*tabInset+tabGap)/(narrowest+tabGap)), 1)
 	}
 	if room <= 0 || fit(room) >= n {
 		return 0, n
@@ -59,15 +77,12 @@ func tabsShown(n, active, start int, room float32) (int, int) {
 	return min(max(start, 0), n-k), k
 }
 
-// tabWheelRoom is how far a touchpad scrolls the title bar's tabs by one.
-const tabWheelRoom = tabMinWidth / 2
-
 // tabWheelStep is how many tabs a scroll of d DIPs moves the title bar's
 // by, toward the last for a positive d, and what of it is left for the
 // next: a notch of a mouse wheel moves one, a touchpad's small moves
-// (precise) one for each tabWheelRoom they add up to. rest is what the
-// last left.
-func tabWheelStep(rest, d float32, precise bool) (int, float32) {
+// (precise) one for each half of narrowest, the tabs' least width, they
+// add up to. rest is what the last left.
+func tabWheelStep(rest, d float32, precise bool, narrowest float32) (int, float32) {
 	if !precise {
 		switch {
 		case d > 0:
@@ -81,8 +96,9 @@ func tabWheelStep(rest, d float32, precise bool) (int, float32) {
 		rest = 0 // turned back
 	}
 	rest += d
-	n := int(rest / tabWheelRoom)
-	return n, rest - float32(n)*tabWheelRoom
+	room := narrowest / 2
+	n := int(rest / room)
+	return n, rest - float32(n)*room
 }
 
 // tabs stand on the title bar's foot as a browser's: the active one in
@@ -111,7 +127,8 @@ func (a *App) tabs(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		keep = -1 // scrolled away from the active one
 	}
 	n := len(a.ws.Tabs)
-	start, k := tabsShown(n, keep, a.tabStart, room)
+	_, narrowest := tabWidths(a.settings.TabWidth)
+	start, k := tabsShown(n, keep, a.tabStart, room, narrowest)
 	a.tabStart = start
 	area.HandleInput(func(ev ui.InputEvent) bool {
 		if ev.Kind != ui.InputScroll || k >= n || ev.Mods&ui.Ctrl != 0 {
@@ -121,7 +138,7 @@ func (a *App) tabs(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		if ev.DX*ev.DX > ev.DY*ev.DY {
 			d = ev.DX
 		}
-		step, rest := tabWheelStep(a.tabWheel, d, ev.Precise)
+		step, rest := tabWheelStep(a.tabWheel, d, ev.Precise, narrowest)
 		a.tabWheel = rest
 		if to := min(max(a.tabStart+step, 0), n-k); to != a.tabStart {
 			a.tabStart, a.tabWheeled = to, true
@@ -292,8 +309,18 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 	bandH := bandHeight(c)
 	foot := max(bandH-tabHeight, 0)
 	topPad := tabTopPad(c, a.win)
-	chip := ui.Row(c.Key("tab:"+strconv.Itoa(t.ID))).Height(tabHeight+topPad).Gap(8).Padding(topPad, 6, foot, 10).Width(tabWidth).Shrink(1).MinWidth(tabMinWidth).
+	mode := a.settings.TabWidth
+	width, narrowest := tabWidths(mode)
+	chip := ui.Row(c.Key("tab:"+strconv.Itoa(t.ID))).Height(tabHeight+topPad).Width(width).Shrink(1).MinWidth(narrowest).
 		AlignItems(ui.Center).Radius(tabRadius, tabRadius, 0, 0).Cursor(ui.CursorPointer)
+	switch mode {
+	case settings.TabWidthCompact:
+		chip.Gap(6).Padding(topPad, 6, foot, 8)
+	case settings.TabWidthIcon:
+		chip.Justify(ui.Center).Padding(topPad, 0, foot, 0).Label(a.tabLabel(t))
+	default:
+		chip.Gap(8).Padding(topPad, 6, foot, 10)
+	}
 	press := ui.Local(chip, "tabPress", func() tabPress { return tabPress{} })
 	btn, btnDown := chip.PressedButton()
 	held := btnDown && btn == 0
@@ -367,7 +394,7 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 		}
 	})
 	closed := false
-	chip.Children(func() {
+	icon := func() {
 		switch {
 		case cn != nil && isTool(cn.kind):
 			// Accent only on the active tab, so a tool tab is not taken
@@ -380,6 +407,19 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 		case cn != nil:
 			hostAvatar(c, tok, a.liveHost(cn.host), 20)
 		}
+	}
+	chip.Children(func() {
+		if mode == "" {
+			icon()
+		} else {
+			ui.Box(c.Key("tabicon")).Size(20, 20).Shrink(0).Children(func() {
+				icon()
+				a.tabBadges(c, m, tok, cn, t, on)
+			})
+		}
+		if mode == settings.TabWidthIcon {
+			return // its menu, the middle button and the keyboard close it
+		}
 		txt := ui.Text(c, a.tabLabel(t)).SingleLine().Grow(1).Shrink(1).MinWidth(0).FontSize(theme.Body)
 		switch {
 		case on:
@@ -387,12 +427,16 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 		case !hovered[j]:
 			txt.TextColor(tok.TextMuted)
 		}
-		if cn != nil && isTemp(cn.host.ID) {
-			tempBadge(c, m, tok)
+		if mode == "" {
+			if cn != nil && isTemp(cn.host.ID) {
+				tempBadge(c, m, tok)
+			}
+			a.tabDot(c, m, tok, cn, t)
+			a.tabAIMarks(c, t, tok, m)
+			a.tabSyncMark(c, t, tok, m)
+		} else if !hovered[j] {
+			return // the name takes the close button's room
 		}
-		a.tabDot(c, m, tok, cn, t)
-		a.tabAIMarks(c, t, tok, m)
-		a.tabSyncMark(c, t, tok, m)
 		x := (IconButton{Icon: icons.Close, Label: m.CloseTab(), Size: Small}).Show(c, "x")
 		if !on && !hovered[j] {
 			x.Invisible()
@@ -419,6 +463,36 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 	}
 	if hovered[j] && !held && !dragging {
 		a.tabTip(c, m, tok, chip, t)
+	}
+}
+
+// tabBadges are the marks of tab t on the corners of its icon, where the
+// tabs are too narrow for them beside its name: how its connection is, or
+// that a command finished, at the bottom right, an AI with full access at
+// the top right and one running at the bottom left, and that what is typed
+// goes to its terminals at the top left. Its tip says them in words.
+func (a *App) tabBadges(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn, t *layout.Tab, on bool) {
+	ring := tok.Sidebar // sets them off from the icon
+	if on {
+		ring = tok.Canvas
+	}
+	badge := func(ic *icons.Icon, label string, col ui.Color) ui.Element {
+		return ui.Box(c).Absolute().Size(12, 12).Radius(theme.Capsule).Background(ring).Center().PassThrough().Label(label).Children(func() {
+			ui.Icon(c, ic.SVG).Size(11, 11).TextColor(col)
+		})
+	}
+	running, full := a.tabAI(t)
+	if a.tabSynced(t) {
+		badge(icons.KeyboardOn, m.BroadcastLiveOn(), tok.Accent).Top(-4).Left(-6)
+	}
+	if full {
+		badge(icons.Warning, m.AiTabWarning(), tok.Danger).Top(-4).Right(-6)
+	}
+	if running {
+		badge(icons.Robot, m.AiRunning(), tok.Accent).Bottom(-4).Left(-6)
+	}
+	if d := a.tabDot(c, m, tok, cn, t); d.Valid() {
+		d.Absolute().Bottom(-3).Right(-4).Size(10, 10).Radius(theme.Capsule).Border(1.5, ring).PassThrough()
 	}
 }
 
@@ -553,14 +627,39 @@ func (a *App) middleClose(t *layout.Tab, b ui.Rect) func(ui.InputEvent) bool {
 	}
 }
 
+// paneMarks says in words what the marks of a tab narrower than the
+// default (tabBadges) are for its pane cn, and that its host is temporary.
+func (a *App) paneMarks(m locales.Messages, cn *conn) []string {
+	var marks []string
+	if isTemp(cn.host.ID) {
+		marks = append(marks, m.Temporary())
+	}
+	running, full := a.connAI(cn)
+	if full {
+		marks = append(marks, m.AiTabWarning())
+	}
+	if running {
+		marks = append(marks, m.AiRunning())
+	}
+	if a.bc.synced[cn.id] {
+		marks = append(marks, m.BroadcastLiveOn())
+	}
+	return marks
+}
+
 // tabTip is a tab's tip, shown at once under it: the host of each of its
-// panes, where it logs in and how its connection is.
+// panes, where it logs in and how its connection is; for a tab narrower
+// than the default also the name the user gave it and its marks.
 func (a *App) tabTip(c *ui.Context, m locales.Messages, tok theme.Tokens, chip ui.Element, t *layout.Tab) {
 	ui.Overlay(c, func() {
 		tip := ui.Column(c.Key("tabtip")).AttachTo(chip, ui.AnchorBottomLeft, ui.AnchorTopLeft).Margin(6, 0, 0, 0).
 			MaxWidth(360).Padding(8, 10).Gap(6).Radius(theme.RadiusControl).Background(tok.Inset).Border(1, tok.GlassEdge).PassThrough()
 		tok.Lift.On(tip)
+		narrow := a.settings.TabWidth != ""
 		tip.Children(func() {
+			if narrow && t.Title != "" {
+				ui.Text(c, t.Title).FontSize(theme.Body).FontWeight(600).SingleLine()
+			}
 			for _, p := range t.Panes() {
 				cn := a.conns[p.Item.ID]
 				if cn == nil {
@@ -592,6 +691,11 @@ func (a *App) tabTip(c *ui.Context, m locales.Messages, tok theme.Tokens, chip u
 						}
 						line := strings.Join(parts, " · ")
 						ui.Text(c, line).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+						if narrow {
+							if marks := a.paneMarks(m, cn); len(marks) > 0 {
+								ui.Text(c, strings.Join(marks, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted)
+							}
+						}
 					})
 				})
 			}
@@ -754,29 +858,32 @@ func (a *App) tabDotState(m locales.Messages, cn *conn, t *layout.Tab, now time.
 }
 
 // tabDot renders tab t's status dot with consistent priority across the tab
-// bar and overflow popover.
-func (a *App) tabDot(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn, t *layout.Tab) {
+// bar and overflow popover; the element is not Valid without one.
+func (a *App) tabDot(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn, t *layout.Tab) ui.Element {
 	kind, st := a.tabDotState(m, cn, t, c.Now())
-	a.drawTabDot(c, m, tok, kind, st)
+	return a.drawTabDot(c, m, tok, kind, st)
 }
 
-func (a *App) drawTabDot(c *ui.Context, m locales.Messages, tok theme.Tokens, kind tabDotKind, st session.State) {
+func (a *App) drawTabDot(c *ui.Context, m locales.Messages, tok theme.Tokens, kind tabDotKind, st session.State) ui.Element {
 	switch kind {
 	case tabDotCommandDone:
 		tip := m.TabCommandDone()
-		dot(c, tok.Accent).Label(tip).Tooltip(tip)
+		return dot(c, tok.Accent).Label(tip).Tooltip(tip)
 	case tabDotState:
-		dot(c, stateColor(tok, st))
+		return dot(c, stateColor(tok, st))
 	}
+	return ui.Element{}
+}
+
+// tabSynced reports whether what is typed goes to a terminal of tab t.
+func (a *App) tabSynced(t *layout.Tab) bool {
+	return slices.ContainsFunc(t.Panes(), func(p *layout.Node) bool { return a.bc.synced[p.Item.ID] })
 }
 
 // tabSyncMark marks tab t while what is typed goes to its terminals.
 func (a *App) tabSyncMark(c *ui.Context, t *layout.Tab, tok theme.Tokens, m locales.Messages) {
-	for _, p := range t.Panes() {
-		if a.bc.synced[p.Item.ID] {
-			ui.Icon(c, icons.KeyboardOn.SVG).Size(14, 14).Shrink(0).TextColor(tok.Accent).Label(m.BroadcastLiveOn()).Tooltip(m.BroadcastLiveOn())
-			return
-		}
+	if a.tabSynced(t) {
+		ui.Icon(c, icons.KeyboardOn.SVG).Size(14, 14).Shrink(0).TextColor(tok.Accent).Label(m.BroadcastLiveOn()).Tooltip(m.BroadcastLiveOn())
 	}
 }
 

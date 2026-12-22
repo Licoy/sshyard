@@ -75,6 +75,7 @@ var settingEntries = []settingEntry{
 	{prefAppearance, locales.Messages.Theme, nil},
 	{prefAppearance, locales.Messages.UiZoom, locales.Messages.UiZoomDesc},
 	{prefAppearance, locales.Messages.CompactTitleBar, locales.Messages.CompactTitleBarDesc},
+	{prefAppearance, locales.Messages.TabWidth, locales.Messages.TabWidthNote},
 	{prefAppearance, locales.Messages.BackgroundSection, locales.Messages.BackgroundNote},
 	{prefAppearance, locales.Messages.BackgroundFit, nil},
 	{prefAppearance, locales.Messages.MaterialSection, nil},

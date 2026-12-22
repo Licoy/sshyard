@@ -9027,6 +9027,56 @@ func (msgs Messages) CompactTitleBarDesc() string {
 	return Catalog.Format(msgs.locale, "compactTitleBarDesc", nil)
 }
 
+// TabWidth says "Tab width"
+// in the language the app shows.
+func TabWidth() string { return In(i18n.Locale()).TabWidth() }
+
+// TabWidth says "Tab width"
+// in the language of msgs.
+func (msgs Messages) TabWidth() string {
+	return Catalog.Format(msgs.locale, "tabWidth", nil)
+}
+
+// TabWidthNote says "Compact narrows tabs further when there are many; Icon Only shows just the host's icon. Point at a tab for its detail…"
+// in the language the app shows.
+func TabWidthNote() string { return In(i18n.Locale()).TabWidthNote() }
+
+// TabWidthNote says "Compact narrows tabs further when there are many; Icon Only shows just the host's icon. Point at a tab for its detail…"
+// in the language of msgs.
+func (msgs Messages) TabWidthNote() string {
+	return Catalog.Format(msgs.locale, "tabWidthNote", nil)
+}
+
+// TabWidthStandard says "Standard"
+// in the language the app shows.
+func TabWidthStandard() string { return In(i18n.Locale()).TabWidthStandard() }
+
+// TabWidthStandard says "Standard"
+// in the language of msgs.
+func (msgs Messages) TabWidthStandard() string {
+	return Catalog.Format(msgs.locale, "tabWidthStandard", nil)
+}
+
+// TabWidthCompact says "Compact"
+// in the language the app shows.
+func TabWidthCompact() string { return In(i18n.Locale()).TabWidthCompact() }
+
+// TabWidthCompact says "Compact"
+// in the language of msgs.
+func (msgs Messages) TabWidthCompact() string {
+	return Catalog.Format(msgs.locale, "tabWidthCompact", nil)
+}
+
+// TabWidthIcon says "Icon Only"
+// in the language the app shows.
+func TabWidthIcon() string { return In(i18n.Locale()).TabWidthIcon() }
+
+// TabWidthIcon says "Icon Only"
+// in the language of msgs.
+func (msgs Messages) TabWidthIcon() string {
+	return Catalog.Format(msgs.locale, "tabWidthIcon", nil)
+}
+
 // HighlightSection says "Keyword Highlighting"
 // in the language the app shows.
 func HighlightSection() string { return In(i18n.Locale()).HighlightSection() }

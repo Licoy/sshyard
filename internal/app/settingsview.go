@@ -475,6 +475,14 @@ func (a *App) prefAppearance(c *ui.Context, m locales.Messages, tok theme.Tokens
 				*changed = true
 			}
 		})
+		g.row(m.TabWidth(), m.TabWidthNote(), func() {
+			codes := []string{"", settings.TabWidthCompact, settings.TabWidthIcon}
+			names := []string{m.TabWidthStandard(), m.TabWidthCompact(), m.TabWidthIcon()}
+			cur := names[max(slices.Index(codes, s.TabWidth), 0)]
+			if formSelect(c.Key("tabwidth"), &cur, names).Label(m.TabWidth()).Width(180).Changed() {
+				s.TabWidth, *changed = codes[max(slices.Index(names, cur), 0)], true
+			}
+		})
 	})
 	a.backgroundSection(c, m, tok, s, changed)
 	if !a.hasBackground() {
