@@ -185,6 +185,10 @@ type Settings struct {
 	KeepAwake bool `json:"keepAwake"`
 	// DownloadDir is this device's download folder; empty uses the default.
 	DownloadDir string `json:"downloadDir,omitempty"`
+	// FilesLocalDir is the folder of this device last gone to in the local
+	// side of any files pane, where the next one starts; choosing a
+	// download folder clears it.
+	FilesLocalDir string `json:"filesLocalDir,omitempty"`
 	// OpenConfirmMB is the size, in MB, from which opening a remote file
 	// (in the editor or a local program) asks first, 1 to 1024.
 	OpenConfirmMB int `json:"openConfirmMB"`

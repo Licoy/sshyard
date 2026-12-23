@@ -129,7 +129,8 @@ type Host struct {
 	// TerminalDir, RemoteDir and LocalDir are where an SSH host's
 	// terminal, the server side of its Files panes and their side on
 	// this computer start; "~" or "~/…" is under the home folder. Empty
-	// is the home folder.
+	// is the home folder, but for LocalDir the folder last gone to there on
+	// any host, or the download folder.
 	TerminalDir string `json:"terminalDir,omitempty"`
 	RemoteDir   string `json:"remoteDir,omitempty"`
 	LocalDir    string `json:"localDir,omitempty"`

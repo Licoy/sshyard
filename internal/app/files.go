@@ -771,25 +771,62 @@ func localStart(home, dir string) string {
 }
 
 // listLocalFirst lists the local side of the files pane cn for the first
-// time: in its host's LocalDir, or the download folder when unset or unavailable.
+// time: in its host's LocalDir, else the folder last gone to in any files
+// pane, else the download folder, passing over those unset or unavailable.
 func (a *App) listLocalFirst(cn *conn) {
 	l := &cn.fs.local
-	if l.dir == "" && cn.host.LocalDir != "" {
-		dir := localStart(a.localHome(), cn.host.LocalDir)
-		if es, err := sftpsvc.ListLocal(dir); err == nil {
-			l.loaded = true
-			l.show(dir, es)
-			return
+	if l.dir != "" {
+		a.showLocal(l, l.dir)
+		return
+	}
+	start := func(dir string) bool {
+		es, err := sftpsvc.ListLocal(dir)
+		if err != nil {
+			return false
 		}
+		l.loaded = true
+		l.show(dir, es)
+		return true
 	}
-	dir := l.dir
-	if dir == "" {
-		dir = a.downloadsDir()
+	if cn.host.LocalDir != "" && start(localStart(a.localHome(), cn.host.LocalDir)) {
+		return
 	}
-	a.listLocal(l, dir)
+	if last := a.settings.FilesLocalDir; last != "" && dirAnswers(last) && start(last) {
+		return
+	}
+	a.showLocal(l, a.downloadsDir())
 }
 
+// dirAnswers reports whether dir is a folder that can be reached at once.
+// The last folder is opened without being asked for, so one on a network
+// drive gone since must not hold the window up.
+func dirAnswers(dir string) bool {
+	ok := make(chan bool, 1)
+	go func() { ok <- isDownloadDir(dir) }()
+	select {
+	case r := <-ok:
+		return r
+	case <-time.After(time.Second):
+		return false
+	}
+}
+
+// listLocal goes to the folder dir on a local side, and remembers it for
+// the next files pane. Listing the folder shown again is not going there:
+// another pane may have gone elsewhere since.
 func (a *App) listLocal(l *localSide, dir string) {
+	from := l.dir
+	a.showLocal(l, dir)
+	if l.listErr || l.dir == from || l.dir == a.settings.FilesLocalDir || !filepath.IsAbs(l.dir) {
+		return
+	}
+	st := a.settings
+	st.FilesLocalDir = l.dir
+	a.ApplySettings(st)
+}
+
+// showLocal lists the folder dir on a local side.
+func (a *App) showLocal(l *localSide, dir string) {
 	if dir == "" {
 		dir = a.localHome()
 	}

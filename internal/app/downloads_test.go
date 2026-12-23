@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Licoy/sshyard/internal/assets"
+	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
 )
 
@@ -81,6 +82,79 @@ func TestFilesLocalStartsInDownloads(t *testing.T) {
 				t.Fatalf("local folder after navigation = %q (%q), want %q", l.dir, l.err, browsed)
 			}
 		})
+	}
+}
+
+// TestFilesLocalRemembersLastFolder: the folder gone to in one files pane is
+// where the next one starts, on any host and after a restart.
+func TestFilesLocalRemembersLastFolder(t *testing.T) {
+	a, _ := newTestApp(t)
+	first, second, project := t.TempDir(), t.TempDir(), t.TempDir()
+	open := func(hostDir string) *conn {
+		t.Helper()
+		cn := &conn{host: assets.Host{LocalDir: hostDir}, fs: &filesState{}}
+		a.listLocalFirst(cn)
+		if l := &cn.fs.local; !l.loaded || l.err != "" {
+			t.Fatalf("not listed: %q", l.err)
+		}
+		return cn
+	}
+	saved := func() string {
+		t.Helper()
+		s, err := settings.Load(filepath.Join(a.p.DataDir, "settings.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.FilesLocalDir
+	}
+
+	// Starting somewhere is not going there.
+	one := open("")
+	if one.fs.local.dir != a.downloadsDir() || a.settings.FilesLocalDir != "" {
+		t.Fatalf("first pane in %q, remembered %q", one.fs.local.dir, a.settings.FilesLocalDir)
+	}
+	a.goTo(one, false, first)
+	two := open("")
+	if two.fs.local.dir != first || saved() != first {
+		t.Fatalf("next pane in %q, saved %q, want %q", two.fs.local.dir, saved(), first)
+	}
+	// A host's own folder comes first, and is not remembered for others.
+	if cn := open(project); cn.fs.local.dir != project || saved() != first {
+		t.Fatalf("host's folder %q, saved %q", cn.fs.local.dir, saved())
+	}
+	// Listing one pane again leaves what another went to since, and a
+	// folder that fails to list is not remembered.
+	a.goTo(two, false, second)
+	a.refreshLocal(&one.fs.local)
+	a.goTo(one, false, filepath.Join(first, "missing"))
+	if saved() != second {
+		t.Fatalf("saved %q, want %q", saved(), second)
+	}
+	// One gone since falls back to the download folder.
+	if err := os.Remove(second); err != nil {
+		t.Fatal(err)
+	}
+	if cn := open(""); cn.fs.local.dir != a.downloadsDir() {
+		t.Fatalf("pane in %q, want the download folder", cn.fs.local.dir)
+	}
+}
+
+// TestChoosingDownloadDirResetsLastFolder: a download folder just chosen is
+// where the next files pane starts.
+func TestChoosingDownloadDirResetsLastFolder(t *testing.T) {
+	a, tt := newTestApp(t)
+	chosen := t.TempDir()
+	a.p.PickFolder = func(string, string) (string, error) { return chosen, nil }
+	a.goTo(&conn{fs: &filesState{}}, false, t.TempDir())
+	if a.settings.FilesLocalDir == "" {
+		t.Fatal("folder not remembered")
+	}
+	a.chooseDownloadDir(locales.In("en"), "")
+	waitFor(t, tt, "the download folder", func() bool { return a.settings.DownloadDir == chosen })
+	cn := &conn{fs: &filesState{}}
+	a.listLocalFirst(cn)
+	if cn.fs.local.dir != chosen {
+		t.Fatalf("pane in %q, want %q", cn.fs.local.dir, chosen)
 	}
 }
 
