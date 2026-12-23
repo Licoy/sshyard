@@ -177,6 +177,52 @@ func TestRedactBeforeSendKeepsTimeline(t *testing.T) {
 	}
 }
 
+// TestRedactKeepsToolArgumentsJSON: masking a secret at the end of a command
+// leaves the arguments a JSON object, in the request after the call and in
+// every later one, while the command runs as the model wrote it.
+func TestRedactKeepsToolArgumentsJSON(t *testing.T) {
+	const args = `{"command":"mysql -uroot -pAbc123","reason":"check"}`
+	model := &scriptModel{replies: []llm.Message{
+		{Role: "assistant", ToolCalls: []llm.ToolCall{
+			{ID: "c1", Name: "run_command", Arguments: `{"command":"uptime"}`},
+			{ID: "c2", Name: "run_command", Arguments: args},
+		}},
+		{Role: "assistant", Content: "done"},
+		{Role: "assistant", Content: "again"},
+	}}
+	tools := &fakeTools{output: "ok"}
+	s := New(Config{Model: model, Gate: &recordGate{allow: true}, Tools: tools, Redact: true})
+	for _, q := range []string{"check it", "go on"} {
+		if err := s.Turn(t.Context(), q, HostMeta{Name: "web"}, "", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(model.reqs) != 3 || len(tools.calls) != 2 {
+		t.Fatalf("%d requests, %d calls", len(model.reqs), len(tools.calls))
+	}
+	for i, req := range model.reqs[1:] {
+		seen := 0
+		for _, m := range req.Messages {
+			for _, c := range m.ToolCalls {
+				seen++
+				var got map[string]string
+				if err := json.Unmarshal([]byte(c.Arguments), &got); err != nil {
+					t.Fatalf("request %d: arguments %q: %v", i+1, c.Arguments, err)
+				}
+				if c.ID == "c2" && (got["command"] != "mysql -uroot -p[REDACTED]" || got["reason"] != "check") {
+					t.Fatalf("request %d: arguments %q", i+1, c.Arguments)
+				}
+			}
+		}
+		if seen != 2 {
+			t.Fatalf("request %d has %d calls", i+1, seen)
+		}
+	}
+	if h := s.History(); toolArgs(h[1]) != `{"command":"uptime"}`+args {
+		t.Fatalf("kept arguments %q", toolArgs(h[1]))
+	}
+}
+
 func TestTerminalIsUntrustedAndHostOnce(t *testing.T) {
 	model := &scriptModel{replies: []llm.Message{
 		{Role: "assistant", Content: "first"},

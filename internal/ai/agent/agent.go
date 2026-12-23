@@ -611,7 +611,7 @@ func (s *Session) request() llm.Request {
 		if s.redact {
 			msgs[i].Content = policy.Redact(m.Content)
 			for j := range msgs[i].ToolCalls {
-				msgs[i].ToolCalls[j].Arguments = policy.Redact(msgs[i].ToolCalls[j].Arguments)
+				msgs[i].ToolCalls[j].Arguments = policy.RedactJSON(msgs[i].ToolCalls[j].Arguments)
 			}
 		}
 	}

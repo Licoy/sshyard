@@ -1,6 +1,9 @@
 package policy
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"regexp"
 	"strings"
 )
@@ -20,6 +23,59 @@ func Redact(s string) string { return redact(s, false) }
 
 // RedactLines masks the same secrets while preserving line offsets for file slices
 func RedactLines(s string) string { return redact(s, true) }
+
+// RedactJSON masks the same secrets in the string values of a JSON document
+// and keeps it valid JSON, which Redact on its text does not: a pattern may
+// run on through a closing quote or brace. Any value named like a secret is
+// masked whole. A document with nothing to mask comes back as it was; text
+// that is not JSON is masked as plain text.
+func RedactJSON(s string) string {
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return Redact(s)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Redact(s)
+	}
+	v, changed := redactValue(v)
+	if !changed {
+		return s
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(v) != nil {
+		return Redact(s)
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+// redactValue masks a decoded JSON value and reports whether it changed.
+func redactValue(v any) (any, bool) {
+	changed := false
+	switch t := v.(type) {
+	case string:
+		r := Redact(t)
+		return r, r != t
+	case []any:
+		for i := range t {
+			r, c := redactValue(t[i])
+			t[i], changed = r, changed || c
+		}
+	case map[string]any:
+		for k := range t {
+			if t[k] != nil && assignRE.MatchString(k+"=x") {
+				t[k], changed = "[REDACTED]", true
+				continue
+			}
+			r, c := redactValue(t[k])
+			t[k], changed = r, changed || c
+		}
+	}
+	return v, changed
+}
 
 func redact(s string, keepLines bool) string {
 	if s == "" {
