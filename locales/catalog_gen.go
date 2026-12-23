@@ -5185,6 +5185,158 @@ func (msgs Messages) DeleteItem() string {
 	return Catalog.Format(msgs.locale, "deleteItem", nil)
 }
 
+// QuickDeleteItem says "Quick Delete…"
+// in the language the app shows.
+func QuickDeleteItem() string { return In(i18n.Locale()).QuickDeleteItem() }
+
+// QuickDeleteItem says "Quick Delete…"
+// in the language of msgs.
+func (msgs Messages) QuickDeleteItem() string {
+	return Catalog.Format(msgs.locale, "quickDeleteItem", nil)
+}
+
+// QuickDeleteTitle says "Quick Delete"
+// in the language the app shows.
+func QuickDeleteTitle() string { return In(i18n.Locale()).QuickDeleteTitle() }
+
+// QuickDeleteTitle says "Quick Delete"
+// in the language of msgs.
+func (msgs Messages) QuickDeleteTitle() string {
+	return Catalog.Format(msgs.locale, "quickDeleteTitle", nil)
+}
+
+// QuickDeletePrompt says "Permanently delete the following items on {host}? ({count})"
+// in the language the app shows.
+func QuickDeletePrompt(host string, count string) string {
+	return In(i18n.Locale()).QuickDeletePrompt(host, count)
+}
+
+// QuickDeletePrompt says "Permanently delete the following items on {host}? ({count})"
+// in the language of msgs.
+func (msgs Messages) QuickDeletePrompt(host string, count string) string {
+	return Catalog.Format(msgs.locale, "quickDeletePrompt", map[string]any{"host": host, "count": count})
+}
+
+// QuickDeleteWarning says "All folder contents will be deleted. This cannot be undone."
+// in the language the app shows.
+func QuickDeleteWarning() string { return In(i18n.Locale()).QuickDeleteWarning() }
+
+// QuickDeleteWarning says "All folder contents will be deleted. This cannot be undone."
+// in the language of msgs.
+func (msgs Messages) QuickDeleteWarning() string {
+	return Catalog.Format(msgs.locale, "quickDeleteWarning", nil)
+}
+
+// QuickDeleteConfirm says "Confirm Quick Delete"
+// in the language the app shows.
+func QuickDeleteConfirm() string { return In(i18n.Locale()).QuickDeleteConfirm() }
+
+// QuickDeleteConfirm says "Confirm Quick Delete"
+// in the language of msgs.
+func (msgs Messages) QuickDeleteConfirm() string {
+	return Catalog.Format(msgs.locale, "quickDeleteConfirm", nil)
+}
+
+// QuickDeleteProgress says "Show deletion percentage"
+// in the language the app shows.
+func QuickDeleteProgress() string { return In(i18n.Locale()).QuickDeleteProgress() }
+
+// QuickDeleteProgress says "Show deletion percentage"
+// in the language of msgs.
+func (msgs Messages) QuickDeleteProgress() string {
+	return Catalog.Format(msgs.locale, "quickDeleteProgress", nil)
+}
+
+// QuickDeleteHint says "Counts files and folders first. This may take longer and requires GNU find."
+// in the language the app shows.
+func QuickDeleteHint() string { return In(i18n.Locale()).QuickDeleteHint() }
+
+// QuickDeleteHint says "Counts files and folders first. This may take longer and requires GNU find."
+// in the language of msgs.
+func (msgs Messages) QuickDeleteHint() string {
+	return Catalog.Format(msgs.locale, "quickDeleteHint", nil)
+}
+
+// QuickDeleteCounting says "Counting files and folders…"
+// in the language the app shows.
+func QuickDeleteCounting() string { return In(i18n.Locale()).QuickDeleteCounting() }
+
+// QuickDeleteCounting says "Counting files and folders…"
+// in the language of msgs.
+func (msgs Messages) QuickDeleteCounting() string {
+	return Catalog.Format(msgs.locale, "quickDeleteCounting", nil)
+}
+
+// QuickDeleting says "Quick delete in progress…"
+// in the language the app shows.
+func QuickDeleting() string { return In(i18n.Locale()).QuickDeleting() }
+
+// QuickDeleting says "Quick delete in progress…"
+// in the language of msgs.
+func (msgs Messages) QuickDeleting() string {
+	return Catalog.Format(msgs.locale, "quickDeleting", nil)
+}
+
+// QuickDeleteDone says "Quick delete complete"
+// in the language the app shows.
+func QuickDeleteDone() string { return In(i18n.Locale()).QuickDeleteDone() }
+
+// QuickDeleteDone says "Quick delete complete"
+// in the language of msgs.
+func (msgs Messages) QuickDeleteDone() string {
+	return Catalog.Format(msgs.locale, "quickDeleteDone", nil)
+}
+
+// QuickDeleteProtected says "Quick delete is blocked for this protected path: {path}"
+// in the language the app shows.
+func QuickDeleteProtected(path string) string { return In(i18n.Locale()).QuickDeleteProtected(path) }
+
+// QuickDeleteProtected says "Quick delete is blocked for this protected path: {path}"
+// in the language of msgs.
+func (msgs Messages) QuickDeleteProtected(path string) string {
+	return Catalog.Format(msgs.locale, "quickDeleteProtected", map[string]any{"path": path})
+}
+
+// QuickDeleteChanged says "The connection, path or selection changed. Refresh and check the files."
+// in the language the app shows.
+func QuickDeleteChanged() string { return In(i18n.Locale()).QuickDeleteChanged() }
+
+// QuickDeleteChanged says "The connection, path or selection changed. Refresh and check the files."
+// in the language of msgs.
+func (msgs Messages) QuickDeleteChanged() string {
+	return Catalog.Format(msgs.locale, "quickDeleteChanged", nil)
+}
+
+// QuickDeleteUnavailable says "Quick delete is unavailable. Check SSH command access, sh and rm, or GNU find for percentages. Use regular Delete."
+// in the language the app shows.
+func QuickDeleteUnavailable() string { return In(i18n.Locale()).QuickDeleteUnavailable() }
+
+// QuickDeleteUnavailable says "Quick delete is unavailable. Check SSH command access, sh and rm, or GNU find for percentages. Use regular Delete."
+// in the language of msgs.
+func (msgs Messages) QuickDeleteUnavailable() string {
+	return Catalog.Format(msgs.locale, "quickDeleteUnavailable", nil)
+}
+
+// QuickDeleteUnknown says "The server did not confirm the result. Deletion may still be in progress. Refresh to check."
+// in the language the app shows.
+func QuickDeleteUnknown() string { return In(i18n.Locale()).QuickDeleteUnknown() }
+
+// QuickDeleteUnknown says "The server did not confirm the result. Deletion may still be in progress. Refresh to check."
+// in the language of msgs.
+func (msgs Messages) QuickDeleteUnknown() string {
+	return Catalog.Format(msgs.locale, "quickDeleteUnknown", nil)
+}
+
+// QuickDeleteFailed says "Quick delete failed. Some items may have been deleted. {reason}"
+// in the language the app shows.
+func QuickDeleteFailed(reason string) string { return In(i18n.Locale()).QuickDeleteFailed(reason) }
+
+// QuickDeleteFailed says "Quick delete failed. Some items may have been deleted. {reason}"
+// in the language of msgs.
+func (msgs Messages) QuickDeleteFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "quickDeleteFailed", map[string]any{"reason": reason})
+}
+
 // EditInEditor says "Edit"
 // in the language the app shows.
 func EditInEditor() string { return In(i18n.Locale()).EditInEditor() }

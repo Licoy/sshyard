@@ -33,9 +33,11 @@ func isImage(e sftpsvc.Entry) bool {
 	return false
 }
 
-// fileWork is a compression or an extraction under way on a side, one at
+// fileWork is a compression, extraction or quick delete under way on a side, one at
 // a time per files pane.
 type fileWork struct {
+	deletion *quickDeleteProgress
+
 	remote, extract bool
 	name            string
 	cancel          context.CancelFunc
