@@ -425,13 +425,14 @@ type filesState struct {
 	refreshed time.Time
 	// working is the compression or extraction under way; compress,
 	// info and preview are their dialogs.
-	working      *fileWork
-	compress     *compressAsk
-	compressOpen bool
-	info         *infoAsk
-	infoOpen     bool
-	preview      *previewState
-	previewOpen  bool
+	working       *fileWork
+	archiveResult *archiveResult
+	compress      *compressAsk
+	compressOpen  bool
+	info          *infoAsk
+	infoOpen      bool
+	preview       *previewState
+	previewOpen   bool
 	// crumbHover is the crumb the pointer rests on, since crumbSince;
 	// crumbLeft when it left the crumb whose menu shows and the menu;
 	// crumbHold a crumb clicked, which shows no menu until left. peek is
@@ -488,7 +489,9 @@ func (fs *filesState) close() {
 	fs.transfers.CancelAll()
 	if fs.working != nil {
 		fs.working.cancel()
+		fs.working = nil
 	}
+	fs.archiveResult = nil
 	if fs.info != nil && fs.info.cancel != nil {
 		fs.info.cancel()
 	}

@@ -6,12 +6,14 @@ import (
 	"errors"
 	"image"
 	"io"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
@@ -40,54 +42,156 @@ type fileWork struct {
 	name            string
 	cancel          context.CancelFunc
 	canceling       bool
+
+	started            time.Time
+	processing, docker bool
+	progress           sftpsvc.ArchiveProgress
 }
 
-// workingView shows the compression or extraction under way, with a way
-// to cancel it.
+type archiveResult struct {
+	name                         string
+	extract, docker, unconfirmed bool
+	elapsed                      time.Duration
+	err                          error
+}
+
+func (w *fileWork) requestCancel() {
+	if !w.canceling {
+		w.canceling = true
+		w.cancel()
+	}
+}
+
+func (fs *filesState) updateArchive(run *fileWork, p sftpsvc.ArchiveProgress) {
+	if fs.working == run && !run.canceling {
+		run.processing = true
+		run.progress = p
+	}
+}
+
+func (fs *filesState) finishArchive(run *fileWork, err error, now time.Time) bool {
+	if fs.working != run {
+		return false
+	}
+	fs.working = nil
+	// SSH 会话关闭不能证明远端进程已经退出。
+	fs.archiveResult = &archiveResult{name: run.name, extract: run.extract, docker: run.docker, elapsed: now.Sub(run.started), err: err,
+		unconfirmed: run.remote && !run.docker && errors.Is(err, context.Canceled)}
+	return true
+}
+
 func (a *App) workingView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	w := cn.fs.working
-	if w == nil {
+	fs := cn.fs
+	w := fs.working
+	r := fs.archiveResult
+	if w == nil && r == nil {
 		return
 	}
-	text, ic := m.Compressing(shownName(w.name)), icons.Compress
-	if w.extract {
-		text, ic = m.Extracting(shownName(w.name)), icons.Extract
-	}
-	if w.canceling {
-		text = m.DockerArchiveCanceling()
-	}
-	col := tok.Accent
-	ui.Row(c.Key("working")).FillWidth().Padding(6, 8, 6, 12).Gap(8).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-		ui.Icon(c, ic.SVG).Size(14, 14).Shrink(0).TextColor(col)
-		ui.Text(c, text).FontSize(theme.Footnote).Grow(1).Shrink(1)
-		if pill(c, m.Cancel(), false, false, w.canceling) {
-			w.cancel()
-			if w.remote && cn.dockerTarget != nil {
-				w.canceling = true
-			} else {
-				cn.fs.working = nil
+	col, ic := tok.Accent, icons.Compress
+	var title, detail, current string
+	var elapsed time.Duration
+	if w != nil {
+		c.After(time.Second)
+		elapsed = c.Now().Sub(w.started)
+		title = m.Compressing(shownName(w.name))
+		if w.extract {
+			title, ic = m.Extracting(shownName(w.name)), icons.Extract
+		}
+		switch {
+		case w.canceling:
+			detail = m.DockerArchiveCanceling()
+		case !w.processing:
+			detail = m.ArchivePreparing()
+		case w.remote:
+			detail = m.ArchiveWaiting()
+		default:
+			detail = m.ArchiveProcessed(strconv.Itoa(w.progress.Files), humanSize(w.progress.Bytes))
+			if w.progress.Name != "" {
+				current = m.ArchiveCurrent(shownName(w.progress.Name))
 			}
+		}
+	} else {
+		name := shownName(r.name)
+		elapsed = r.elapsed
+		switch {
+		case r.unconfirmed:
+			title, col, ic = m.ArchiveStopUnknown(name), tok.Warning, icons.Warning
+		case errors.Is(r.err, context.Canceled):
+			title, col, ic = m.ArchiveCanceled(name), tok.TextMuted, icons.Close
+		case r.err != nil:
+			title, col, ic = m.ArchiveCompressFailed(name), tok.Danger, icons.Warning
+			if r.extract {
+				title = m.ArchiveExtractFailed(name)
+			}
+			detail = securityErrorText(m, r.err)
+			if r.docker {
+				detail, _ = containerFilesError(m, r.err)
+			}
+			detail = a.pv(shownName(detail))
+		default:
+			title, col, ic = m.ArchiveCompressed(name), tok.Success, icons.Check
+			if r.extract {
+				title = m.ArchiveExtracted(name)
+			}
+		}
+	}
+	duration := "0:00"
+	if elapsed >= time.Second {
+		duration = shortDuration(elapsed.Truncate(time.Second))
+	}
+	ui.Row(c.Key("working")).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).
+		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
+		ui.Icon(c, ic.SVG).Size(theme.Space(4), theme.Space(4)).Shrink(0).TextColor(col)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(theme.Space(1)).Children(func() {
+			ui.Row(c).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
+				heading := ui.Text(c, title).FontSize(theme.Footnote).FontWeight(600).Grow(1).Shrink(1).MinWidth(0)
+				if r != nil && r.unconfirmed {
+					heading.Wrap()
+				} else {
+					heading.SingleLine()
+				}
+				ui.Text(c, m.ArchiveElapsed(duration)).FontSize(theme.Caption).TextColor(tok.TextMuted).Shrink(0)
+			})
+			if detail != "" {
+				ui.Text(c, detail).FontSize(theme.Footnote).Wrap().TextColor(col)
+			}
+			if current != "" {
+				ui.Text(c, current).FontSize(theme.Caption).SingleLine().TextColor(tok.TextMuted)
+			}
+		})
+		if w != nil {
+			ui.Spinner(c).Size(theme.Space(4), theme.Space(4))
+			if pill(c, m.Cancel(), false, false, w.canceling) {
+				w.requestCancel()
+			}
+		} else if (IconButton{Icon: icons.Close, Label: m.Close(), Size: Small}).Clicked(c, "dismissarchive") {
+			fs.archiveResult = nil
 		}
 	})
 }
 
-// startWork runs job, a compression or an extraction on a side, off the
-// UI thread. Once it is done, the side's folder dir lists again, with
-// made (what it made there) chosen; a failure shows on the side.
-func (a *App) startWork(cn *conn, w fileWork, dir, made string, job func(context.Context) error) {
+// startWork keeps progress and results on the UI thread.
+func (a *App) startWork(cn *conn, w fileWork, dir, made string, job func(context.Context, func(sftpsvc.ArchiveProgress)) error) {
 	fs := cn.fs
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
+	w.started = time.Now()
+	w.docker = w.remote && cn.dockerTarget != nil
 	run := &w
 	fs.working = run
+	fs.archiveResult = nil
 	a.filesErr(cn, w.remote, nil)
 	go func() {
-		err := job(ctx)
+		log.Printf("INFO 归档任务开始 解压=%t 远程=%t 容器=%t", w.extract, w.remote, w.docker)
+		err := job(ctx, func(p sftpsvc.ArchiveProgress) {
+			a.post(func() { fs.updateArchive(run, p) })
+		})
+		ended := time.Now()
 		cancel()
+		log.Printf("INFO 归档任务结束 解压=%t 远程=%t 容器=%t 耗时=%s 错误类型=%T 已取消=%t", w.extract, w.remote, w.docker, ended.Sub(w.started), err, errors.Is(err, context.Canceled))
 		a.post(func() {
-			if fs.working == run {
-				fs.working = nil
+			if !fs.finishArchive(run, err, ended) {
+				return
 			}
 			if err != nil && !errors.Is(err, context.Canceled) {
 				a.filesErr(cn, w.remote, err)
@@ -242,11 +346,12 @@ func (a *App) compress(cn *conn, ask *compressAsk, m locales.Messages) error {
 	dst := sidePath(ask.remote, dir, name)
 	w := fileWork{remote: ask.remote, name: name}
 	if !ask.remote {
-		a.startWork(cn, w, dir, name, func(ctx context.Context) error {
+		a.startWork(cn, w, dir, name, func(ctx context.Context, report func(sftpsvc.ArchiveProgress)) error {
 			if sftpsvc.LocalExists(dst) {
 				return exists
 			}
-			return sftpsvc.CompressLocal(ctx, dir, names, dst, f)
+			report(sftpsvc.ArchiveProgress{})
+			return sftpsvc.CompressLocalWithProgress(ctx, dir, names, dst, f, report)
 		})
 		return nil
 	}
@@ -254,11 +359,15 @@ func (a *App) compress(cn *conn, ask *compressAsk, m locales.Messages) error {
 	if sc == nil || client == nil {
 		return errNotConnected
 	}
-	a.startWork(cn, w, dir, name, func(ctx context.Context) error {
+	a.startWork(cn, w, dir, name, func(ctx context.Context, report func(sftpsvc.ArchiveProgress)) error {
 		if sc.Exists(dst) {
 			return exists
 		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		cmd := sftpsvc.CompressCommand(dir, names, dst, f)
+		report(sftpsvc.ArchiveProgress{})
 		if cn.dockerTarget != nil {
 			return sc.ContainerArchive(ctx, cmd, dst)
 		}
@@ -294,11 +403,12 @@ func (a *App) extract(cn *conn, remote bool, name string) {
 	made := path.Base(filepath.ToSlash(dst))
 	w := fileWork{remote: remote, extract: true, name: name}
 	if !remote {
-		a.startWork(cn, w, dir, made, func(ctx context.Context) error {
+		a.startWork(cn, w, dir, made, func(ctx context.Context, report func(sftpsvc.ArchiveProgress)) error {
 			if err := os.Mkdir(dst, 0o755); err != nil {
 				return err
 			}
-			err := sftpsvc.ExtractLocal(ctx, archive, dst)
+			report(sftpsvc.ArchiveProgress{})
+			err := sftpsvc.ExtractLocalWithProgress(ctx, archive, dst, report)
 			if err != nil {
 				os.RemoveAll(dst)
 			}
@@ -311,14 +421,22 @@ func (a *App) extract(cn *conn, remote bool, name string) {
 		a.filesErr(cn, true, errNotConnected)
 		return
 	}
-	a.startWork(cn, w, dir, made, func(ctx context.Context) error {
+	a.startWork(cn, w, dir, made, func(ctx context.Context, report func(sftpsvc.ArchiveProgress)) error {
 		cmd, err := sftpsvc.ExtractCommand(archive, dst)
 		if err != nil {
 			return err
 		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if _, err := sc.Mkdir(dir, made); err != nil {
 			return err
 		}
+		if ctx.Err() != nil {
+			sc.Remove(dst)
+			return ctx.Err()
+		}
+		report(sftpsvc.ArchiveProgress{})
 		if cn.dockerTarget != nil {
 			return sc.ContainerArchive(ctx, cmd, dst)
 		}
