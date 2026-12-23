@@ -2121,6 +2121,7 @@
   "toolPanesNote": "替换显示一次只显示一个工具，在原位置切换；并排显示会保留每个打开的工具，超过 3 个或宽度不够时，在已打开的工具下方打开",
   "toolPanesSplit": "并排显示",
   "toolPanesTabs": "替换显示",
+  "railResize": "拖动调整右侧栏宽度，双击恢复默认宽度",
   "railSection": "右侧栏显示项",
   "railHide": "从右侧栏隐藏",
   "railCustomize": "自定义右侧栏…",

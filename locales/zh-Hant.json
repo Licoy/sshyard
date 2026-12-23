@@ -2121,6 +2121,7 @@
   "toolPanesNote": "取代顯示一次只顯示一個工具，在原位置切換；並排顯示會保留每個開啟的工具，超過 3 個或寬度不夠時，在已開啟的工具下方開啟",
   "toolPanesSplit": "並排顯示",
   "toolPanesTabs": "取代顯示",
+  "railResize": "拖曳調整右側欄寬度，按兩下恢復預設寬度",
   "railSection": "右側欄顯示項目",
   "railHide": "從右側欄隱藏",
   "railCustomize": "自訂右側欄…",

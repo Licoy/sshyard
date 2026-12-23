@@ -158,7 +158,6 @@ func (a *App) frameView(c *ui.Context, w *winState) {
 					if a.page != pageWorkspace {
 						return
 					}
-					a.backgroundSeparator(c, tok.GlassEdge, a.chromeFill(tok.Glass)).Width(1).FillHeight().Shrink(0)
 					a.railView(c, m, tok)
 				})
 				if a.page == pageWorkspace {
