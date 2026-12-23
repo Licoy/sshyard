@@ -317,12 +317,12 @@ func TestRestoreKeepsLocalDownloadDir(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _ := newTestApp(t)
 			s := a.settings
-			s.DownloadDir = tc.localDir
+			s.DownloadDir, s.FilesLocalDir = tc.localDir, tc.localDir
 			if err := a.ApplySettings(s); err != nil {
 				t.Fatal(err)
 			}
 			incoming := settings.Default()
-			incoming.DownloadDir, incoming.KeepAliveSeconds = tc.incoming, 77
+			incoming.DownloadDir, incoming.FilesLocalDir, incoming.KeepAliveSeconds = tc.incoming, tc.incoming, 77
 			encoded, err := json.Marshal(backupPayload{Settings: incoming})
 			if err != nil {
 				t.Fatal(err)
@@ -337,6 +337,9 @@ func TestRestoreKeepsLocalDownloadDir(t *testing.T) {
 			saved, err := settings.Load(filepath.Join(a.p.DataDir, "settings.json"))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if saved.FilesLocalDir != tc.localDir {
+				t.Fatalf("saved last folder %q, want %q", saved.FilesLocalDir, tc.localDir)
 			}
 			if saved.DownloadDir != tc.localDir || saved.KeepAliveSeconds != 77 {
 				t.Fatalf("saved directory %q, want %q; keep-alive %d, want 77", saved.DownloadDir, tc.localDir, saved.KeepAliveSeconds)

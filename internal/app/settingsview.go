@@ -906,7 +906,7 @@ func (a *App) prefFiles(c *ui.Context, m locales.Messages, tok theme.Tokens, s *
 				a.chooseDownloadDir(m, dir)
 			}
 			if (IconButton{Icon: icons.Reset, Label: m.ResetDownloadFolder(), Disabled: s.DownloadDir == "", Size: Small}).Clicked(c, "download-dir:reset") {
-				s.DownloadDir, *changed = "", true
+				s.DownloadDir, s.FilesLocalDir, *changed = "", "", true
 			}
 		})
 		g.row(m.TransferConcurrency(), m.TransferConcurrencyHint(), func() {
@@ -964,7 +964,7 @@ func (a *App) chooseDownloadDir(m locales.Messages, start string) {
 			}
 			if dir != "" {
 				s := a.settings
-				s.DownloadDir = dir
+				s.DownloadDir, s.FilesLocalDir = dir, ""
 				if err := a.ApplySettings(s); err != nil {
 					a.toastError(m.ErrGeneric(err.Error()))
 				}

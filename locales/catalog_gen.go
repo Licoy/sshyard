@@ -3719,11 +3719,11 @@ func (msgs Messages) DefaultDirLocal() string {
 	return Catalog.Format(msgs.locale, "defaultDirLocal", nil)
 }
 
-// DefaultDirsHint says "Where a new terminal and Files pane start. Empty is the home folder, and ~ stands for it. The terminal changes to its…"
+// DefaultDirsHint says "Where a new terminal and Files pane start. ~ is the home folder. Empty starts the terminal and server files there, an…"
 // in the language the app shows.
 func DefaultDirsHint() string { return In(i18n.Locale()).DefaultDirsHint() }
 
-// DefaultDirsHint says "Where a new terminal and Files pane start. Empty is the home folder, and ~ stands for it. The terminal changes to its…"
+// DefaultDirsHint says "Where a new terminal and Files pane start. ~ is the home folder. Empty starts the terminal and server files there, an…"
 // in the language of msgs.
 func (msgs Messages) DefaultDirsHint() string {
 	return Catalog.Format(msgs.locale, "defaultDirsHint", nil)
@@ -5617,11 +5617,11 @@ func (msgs Messages) DefaultDownloadFolder() string {
 	return Catalog.Format(msgs.locale, "defaultDownloadFolder", nil)
 }
 
-// DefaultDownloadFolderNote says "The local Files pane and download dialogs start here. Files received in the terminal are saved here by default."
+// DefaultDownloadFolderNote says "Download dialogs start here, and so does the local Files pane until you open another folder; after that it reopens th…"
 // in the language the app shows.
 func DefaultDownloadFolderNote() string { return In(i18n.Locale()).DefaultDownloadFolderNote() }
 
-// DefaultDownloadFolderNote says "The local Files pane and download dialogs start here. Files received in the terminal are saved here by default."
+// DefaultDownloadFolderNote says "Download dialogs start here, and so does the local Files pane until you open another folder; after that it reopens th…"
 // in the language of msgs.
 func (msgs Messages) DefaultDownloadFolderNote() string {
 	return Catalog.Format(msgs.locale, "defaultDownloadFolderNote", nil)

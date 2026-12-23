@@ -451,7 +451,7 @@ func mergeSettings(cur, in settings.Settings) settings.Settings {
 	out.TrayClick, out.TrayMaterial, out.TrayHeight = cur.TrayClick, cur.TrayMaterial, cur.TrayHeight
 	out.UIFont, out.TerminalFont = cur.UIFont, cur.TerminalFont
 	out.FilesDual, out.FilesSplit = cur.FilesDual, cur.FilesSplit
-	out.DownloadDir = cur.DownloadDir
+	out.DownloadDir, out.FilesLocalDir = cur.DownloadDir, cur.FilesLocalDir
 	out.TerminalTransfer.DownloadDir = cur.TerminalTransfer.DownloadDir
 	out.EditorTreeWidth, out.EditorTreeHidden = cur.EditorTreeWidth, cur.EditorTreeHidden
 	// A backup never turns the MCP endpoint on, changes which hosts it
