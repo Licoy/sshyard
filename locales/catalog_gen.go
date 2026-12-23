@@ -5185,56 +5185,24 @@ func (msgs Messages) DeleteItem() string {
 	return Catalog.Format(msgs.locale, "deleteItem", nil)
 }
 
-// QuickDeleteItem says "Quick Delete…"
+// QuickDeleteOption says "Delete quickly on the server"
 // in the language the app shows.
-func QuickDeleteItem() string { return In(i18n.Locale()).QuickDeleteItem() }
+func QuickDeleteOption() string { return In(i18n.Locale()).QuickDeleteOption() }
 
-// QuickDeleteItem says "Quick Delete…"
+// QuickDeleteOption says "Delete quickly on the server"
 // in the language of msgs.
-func (msgs Messages) QuickDeleteItem() string {
-	return Catalog.Format(msgs.locale, "quickDeleteItem", nil)
+func (msgs Messages) QuickDeleteOption() string {
+	return Catalog.Format(msgs.locale, "quickDeleteOption", nil)
 }
 
-// QuickDeleteTitle says "Quick Delete"
+// QuickDeleteNote says "The server deletes them itself, much faster for folders with many files. Once started it can’t be canceled, and it …"
 // in the language the app shows.
-func QuickDeleteTitle() string { return In(i18n.Locale()).QuickDeleteTitle() }
+func QuickDeleteNote() string { return In(i18n.Locale()).QuickDeleteNote() }
 
-// QuickDeleteTitle says "Quick Delete"
+// QuickDeleteNote says "The server deletes them itself, much faster for folders with many files. Once started it can’t be canceled, and it …"
 // in the language of msgs.
-func (msgs Messages) QuickDeleteTitle() string {
-	return Catalog.Format(msgs.locale, "quickDeleteTitle", nil)
-}
-
-// QuickDeletePrompt says "Permanently delete the following items on {host}? ({count})"
-// in the language the app shows.
-func QuickDeletePrompt(host string, count string) string {
-	return In(i18n.Locale()).QuickDeletePrompt(host, count)
-}
-
-// QuickDeletePrompt says "Permanently delete the following items on {host}? ({count})"
-// in the language of msgs.
-func (msgs Messages) QuickDeletePrompt(host string, count string) string {
-	return Catalog.Format(msgs.locale, "quickDeletePrompt", map[string]any{"host": host, "count": count})
-}
-
-// QuickDeleteWarning says "All folder contents will be deleted. This cannot be undone."
-// in the language the app shows.
-func QuickDeleteWarning() string { return In(i18n.Locale()).QuickDeleteWarning() }
-
-// QuickDeleteWarning says "All folder contents will be deleted. This cannot be undone."
-// in the language of msgs.
-func (msgs Messages) QuickDeleteWarning() string {
-	return Catalog.Format(msgs.locale, "quickDeleteWarning", nil)
-}
-
-// QuickDeleteConfirm says "Confirm Quick Delete"
-// in the language the app shows.
-func QuickDeleteConfirm() string { return In(i18n.Locale()).QuickDeleteConfirm() }
-
-// QuickDeleteConfirm says "Confirm Quick Delete"
-// in the language of msgs.
-func (msgs Messages) QuickDeleteConfirm() string {
-	return Catalog.Format(msgs.locale, "quickDeleteConfirm", nil)
+func (msgs Messages) QuickDeleteNote() string {
+	return Catalog.Format(msgs.locale, "quickDeleteNote", nil)
 }
 
 // QuickDeleteProgress says "Show deletion percentage"
@@ -5307,11 +5275,11 @@ func (msgs Messages) QuickDeleteChanged() string {
 	return Catalog.Format(msgs.locale, "quickDeleteChanged", nil)
 }
 
-// QuickDeleteUnavailable says "Quick delete is unavailable. Check SSH command access, sh and rm, or GNU find for percentages. Use regular Delete."
+// QuickDeleteUnavailable says "Quick delete isn’t available here. Delete without it instead. The server must allow SSH commands, show them the sam…"
 // in the language the app shows.
 func QuickDeleteUnavailable() string { return In(i18n.Locale()).QuickDeleteUnavailable() }
 
-// QuickDeleteUnavailable says "Quick delete is unavailable. Check SSH command access, sh and rm, or GNU find for percentages. Use regular Delete."
+// QuickDeleteUnavailable says "Quick delete isn’t available here. Delete without it instead. The server must allow SSH commands, show them the sam…"
 // in the language of msgs.
 func (msgs Messages) QuickDeleteUnavailable() string {
 	return Catalog.Format(msgs.locale, "quickDeleteUnavailable", nil)

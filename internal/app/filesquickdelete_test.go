@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,80 +60,96 @@ func quickDeletePane(t *testing.T, fail bool) (*App, *conn, *atomic.Int32) {
 	return &App{conns: map[int]*conn{cn.id: cn}}, cn, &sent
 }
 
-func TestQuickDeleteActions(t *testing.T) {
+// TestQuickDeleteOffered: the delete dialog offers the quick delete, off,
+// only where the server can run it, and sends nothing until confirmed.
+func TestQuickDeleteOffered(t *testing.T) {
 	a, cn, sent := quickDeletePane(t, false)
 	file := sftpsvc.Entry{Name: "-a '$(x) [1]"}
 	dir := sftpsvc.Entry{Name: "folder", IsDir: true}
+	both := []sftpsvc.Entry{file, dir}
 	for _, tc := range []struct {
-		name      string
-		entries   []sftpsvc.Entry
-		wantQuick bool
+		name    string
+		entries []sftpsvc.Entry
+		want    bool
 	}{
 		{"file", []sftpsvc.Entry{file}, true},
 		{"folder", []sftpsvc.Entry{dir}, true},
-		{"mixed", []sftpsvc.Entry{file, dir}, true},
-		{"local", []sftpsvc.Entry{file, dir}, false},
-		{"sudo", []sftpsvc.Entry{file, dir}, false},
-		{"docker", []sftpsvc.Entry{file, dir}, false},
-		{"editor", []sftpsvc.Entry{file, dir}, false},
-		{"windows", []sftpsvc.Entry{file, dir}, false},
+		{"mixed", both, true},
+		{"local", both, false},
+		{"sudo", both, false},
+		{"docker", both, false},
+		{"editor", both, false},
+		{"windows", both, false},
+		{"archiving", both, false},
+		{"home", []sftpsvc.Entry{{Name: "demo", IsDir: true}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			remote := tc.name != "local"
 			cn.host.SFTPSudo = tc.name == "sudo"
-			cn.dockerTarget, cn.ed = nil, nil
-			if tc.name == "docker" {
-				cn.dockerTarget = &dockerTarget{}
-			}
-			if tc.name == "editor" {
-				cn.ed = &edWin{}
-			}
-			sd := cn.fs.side(remote)
+			cn.dockerTarget, cn.ed, cn.fs.working = nil, nil, nil
 			cn.fs.remote.home = "/home/demo"
 			dir := "/home/demo/work"
-			if tc.name == "windows" {
+			switch tc.name {
+			case "docker":
+				cn.dockerTarget = &dockerTarget{}
+			case "editor":
+				cn.ed = &edWin{}
+			case "windows":
 				cn.fs.remote.home, dir = "/C:/Users/demo", "/C:/Users/demo/work"
+			case "archiving":
+				cn.fs.working = &fileWork{}
+			case "home":
+				dir = "/home"
 			}
+			sd := cn.fs.side(remote)
 			sd.show(dir, tc.entries)
 			sd.chosen.Clear()
 			for _, e := range tc.entries {
 				sd.chosen.Add(e.Name)
 			}
-			var normal, quick func()
-			for _, action := range a.fileEntries(cn, remote, locales.In("en")) {
-				if action.Disabled || !action.Danger {
-					continue
-				}
-				switch {
-				case action.Key == deleteKey && action.Mods == deleteMods:
-					normal = action.Do
-				case action.Key == 0:
-					quick = action.Do
-				}
+			a.askDelete(cn, remote, sd.picked())
+			del := cn.fs.del
+			if !cn.fs.delOpen || del == nil || del.remote != remote || !slices.Equal(del.paths, sd.paths(remote, sd.picked())) {
+				t.Fatalf("delete did not ask about the selected paths: %+v", del)
 			}
-			if normal == nil {
-				t.Fatal("ordinary delete shortcut is unavailable")
+			if (del.quick != nil) != tc.want {
+				t.Fatalf("quick delete offered = %t, want %t", del.quick != nil, tc.want)
 			}
-			normal()
-			fs := cn.fs
-			if !fs.delOpen || fs.del == nil || fs.del.quick != nil || fs.del.remote != remote || !slices.Equal(fs.del.paths, sd.paths(remote, sd.picked())) {
-				t.Fatalf("ordinary delete did not ask about the selected paths: %+v", fs.del)
+			if del.quick != nil && (del.quick.on || del.quick.detailed) {
+				t.Fatal("quick delete chosen for the user")
 			}
-			fs.delOpen, fs.del = false, nil
-			if (quick != nil) != tc.wantQuick {
-				t.Fatalf("separate quick delete available = %t, want %t", quick != nil, tc.wantQuick)
-			}
-			if quick != nil {
-				quick()
-				if !fs.delOpen || fs.del == nil || fs.del.quick == nil || fs.del.quick.detailed || !slices.Equal(fs.del.paths, sd.paths(true, sd.picked())) {
-					t.Fatalf("expected quick delete confirmation without counting: %+v", fs.del)
-				}
-				if sent.Load() != 0 || fs.working != nil {
-					t.Fatal("sent a command before confirmation")
-				}
-				fs.delOpen, fs.del = false, nil
+			if sent.Load() != 0 {
+				t.Fatal("sent a command before confirmation")
 			}
 		})
+	}
+}
+
+// TestQuickDeleteChoice: confirming deletes over SFTP unless the user
+// chose the quick delete, which alone runs a command.
+func TestQuickDeleteChoice(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		root := t.TempDir()
+		t.Chdir(root)
+		dir := filepath.ToSlash(strings.TrimPrefix(root, filepath.VolumeName(root)))
+		write(t, filepath.Join(root, "file"), "")
+		a, cn, sent := quickDeletePane(t, false)
+		pump := newDispatchPump()
+		a.p.Post = pump.post
+		r := &cn.fs.remote
+		r.show(dir, []sftpsvc.Entry{{Name: "file"}})
+		r.only(0)
+		a.askDelete(cn, true, r.picked())
+		cn.fs.del.quick.on = on
+		a.deleteConfirmed(cn, cn.fs.del, locales.In("en"))
+		if (cn.fs.working != nil) != on {
+			t.Fatalf("quick %t: working %+v", on, cn.fs.working)
+		}
+		pump.next(t)
+		// The test server's command deletes nothing.
+		if _, err := os.Stat(filepath.Join(root, "file")); (err == nil) != on || (sent.Load() == 1) != on {
+			t.Fatalf("quick %t: %d commands, file %v", on, sent.Load(), err)
+		}
 	}
 }
 
@@ -153,9 +170,9 @@ func TestQuickDeleteStaleConfirmation(t *testing.T) {
 			r := &cn.fs.remote
 			r.show("/home/demo/work", []sftpsvc.Entry{{Name: "a"}, {Name: "b"}})
 			r.only(0)
-			a.askQuickDelete(cn, newQuickDeleteAsk(cn, r.picked()), m)
-			if !cn.fs.delOpen || cn.fs.del == nil || cn.fs.del.quick == nil {
-				t.Fatal("confirmation missing")
+			a.askDelete(cn, true, r.picked())
+			if cn.fs.del.quick == nil {
+				t.Fatal("quick delete not offered")
 			}
 			q := cn.fs.del.quick
 			cn.fs.delOpen, cn.fs.del = false, nil
@@ -189,7 +206,7 @@ func TestQuickDeleteRefresh(t *testing.T) {
 				r.chosen.Add("remaining")
 			}
 			r.remember(dirListing{dir: dir + "/gone"})
-			a.startQuickDelete(cn, newQuickDeleteAsk(cn, r.picked()), locales.In("en"))
+			a.startQuickDelete(cn, a.quickDeleteFor(cn, r.picked()), locales.In("en"))
 			for cn.fs.working != nil {
 				pump.next(t)
 			}

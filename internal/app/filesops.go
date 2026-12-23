@@ -51,11 +51,13 @@ type nameAsk struct {
 // deleteAsk confirms deleting entries of one side: their paths, and, of
 // one, its name and whether it is a folder.
 type deleteAsk struct {
-	quick  *quickDeleteAsk
 	remote bool
 	paths  []string
 	name   string
 	isDir  bool
+	// quick is set where the server can delete them itself, which the
+	// dialog then offers.
+	quick *quickDeleteAsk
 }
 
 // resolution is what to do with a file a transfer would copy over.
@@ -167,13 +169,8 @@ func (a *App) fileEntries(cn *conn, remote bool, m locales.Messages) []menuEntry
 			out = append(out, menuEntry{Icon: icons.Extract, Label: m.ExtractItem(), Disabled: remote && off || fs.working != nil, Do: func() { a.extract(cn, remote, e.Name) }})
 		}
 		out = append(out, menuSep,
-			menuEntry{Icon: icons.Delete, Label: m.DeleteItem(), Mods: deleteMods, Key: deleteKey, Danger: true, Do: func() { a.askDelete(cn, remote, es) }})
-		if remote && a.canQuickDelete(cn) {
-			ask := newQuickDeleteAsk(cn, es)
-			out = append(out, menuEntry{Icon: icons.Delete, Label: m.QuickDeleteItem(), Danger: true, Disabled: fs.working != nil,
-				Do: func() { a.askQuickDelete(cn, ask, m) }})
-		}
-		out = append(out, menuSep)
+			menuEntry{Icon: icons.Delete, Label: m.DeleteItem(), Mods: deleteMods, Key: deleteKey, Danger: true, Do: func() { a.askDelete(cn, remote, es) }},
+			menuSep)
 	}
 	return append(out, a.folderEntries(cn, remote, m)...)
 }
@@ -269,6 +266,9 @@ func (a *App) askDelete(cn *conn, remote bool, es []sftpsvc.Entry) {
 	}
 	sd := cn.fs.side(remote)
 	cn.fs.del = &deleteAsk{remote: remote, paths: sd.paths(remote, es), name: es[0].Name, isDir: es[0].IsDir}
+	if remote {
+		cn.fs.del.quick = a.quickDeleteFor(cn, es)
+	}
 	cn.fs.delOpen = true
 }
 
@@ -386,10 +386,6 @@ func (a *App) deleteView(c *ui.Context, cn *conn, m locales.Messages) {
 		return
 	}
 	del := fs.del
-	if del.quick != nil {
-		a.quickDeleteView(c, cn, del, m)
-		return
-	}
 	msg := m.DeleteFileConfirm(del.name)
 	switch {
 	case len(del.paths) > 1:
@@ -397,40 +393,56 @@ func (a *App) deleteView(c *ui.Context, cn *conn, m locales.Messages) {
 	case del.isDir:
 		msg = m.DeleteFolderConfirm(del.name)
 	}
-	if ui.AlertDialog(c.Key("del"), &fs.delOpen, m.DeleteItem(), msg, m.Cancel(), m.Delete()) == 1 {
-		client := fs.remote.client
-		go func() {
-			var err error
-			var gone []string
-			for _, p := range del.paths {
-				var perr error
-				switch {
-				case !del.remote:
-					perr = sftpsvc.RemoveLocal(p)
-				case client == nil:
-					perr = errNotConnected
-				default:
-					perr = client.Remove(p)
-				}
-				if perr == nil {
-					gone = append(gone, p)
-				}
-				err = cmp.Or(err, perr) // the first failure; the others go on
-			}
-			a.post(func() {
-				if cn.ed != nil {
-					a.treeDeleted(cn, gone)
-				}
-				// Success clears a previous failure; a failure stays
-				// through the refresh below.
-				a.filesErr(cn, del.remote, err)
-				a.refreshSides(cn)
-			})
-		}()
+	var confirmed bool
+	if del.quick != nil {
+		confirmed = quickDeleteSheet(c, &fs.delOpen, del.quick, msg, m)
+	} else {
+		confirmed = ui.AlertDialog(c.Key("del"), &fs.delOpen, m.DeleteItem(), msg, m.Cancel(), m.Delete()) == 1
+	}
+	if confirmed {
+		a.deleteConfirmed(cn, del, m)
 	}
 	if !fs.delOpen {
 		fs.del = nil
 	}
+}
+
+// deleteConfirmed deletes what del names: the server itself when the user
+// chose so, else one entry after another.
+func (a *App) deleteConfirmed(cn *conn, del *deleteAsk, m locales.Messages) {
+	if del.quick != nil && del.quick.on {
+		a.startQuickDelete(cn, del.quick, m)
+		return
+	}
+	client := cn.fs.remote.client
+	go func() {
+		var err error
+		var gone []string
+		for _, p := range del.paths {
+			var perr error
+			switch {
+			case !del.remote:
+				perr = sftpsvc.RemoveLocal(p)
+			case client == nil:
+				perr = errNotConnected
+			default:
+				perr = client.Remove(p)
+			}
+			if perr == nil {
+				gone = append(gone, p)
+			}
+			err = cmp.Or(err, perr) // the first failure; the others go on
+		}
+		a.post(func() {
+			if cn.ed != nil {
+				a.treeDeleted(cn, gone)
+			}
+			// Success clears a previous failure; a failure stays
+			// through the refresh below.
+			a.filesErr(cn, del.remote, err)
+			a.refreshSides(cn)
+		})
+	}()
 }
 
 func (a *App) approveUnsafeDst(cn *conn, u *unsafeDstAsk) {

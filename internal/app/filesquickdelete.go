@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
-	"strconv"
 
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/session"
@@ -17,14 +16,19 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// quickDeleteAsk 固定右键时的连接和目标，避免把旧菜单或确认框带到重连后的主机。
+// quickDeleteAsk is deleting entries on the server itself rather than one
+// request each over SFTP, which the delete dialog offers. It keeps the
+// connection and the folder the entries were chosen on, so that a dialog
+// left open never acts on another host or folder.
 type quickDeleteAsk struct {
 	client                    *sftpsvc.Client
 	ssh                       *ssh.Client
 	connects                  int
 	hostID, target, dir, home string
 	entries                   []sftpsvc.Entry
-	detailed                  bool
+	// on is the user's choice, off as the dialog opens; detailed counts
+	// the entries first, to show a percentage.
+	on, detailed bool
 }
 
 func (a *App) canQuickDelete(cn *conn) bool {
@@ -32,84 +36,70 @@ func (a *App) canQuickDelete(cn *conn) bool {
 	if cn.ed != nil || cn.dockerTarget != nil || cn.s == nil || r.client == nil || r.client.Sudo() || !cn.host.SSH() || cn.host.SFTPSudo {
 		return false
 	}
-	if cn.host.ID != "" && a.liveHost(cn.host).SFTPSudo {
-		return false
-	}
-	if !sftpsvc.QuickDeletePaths(r.dir, r.home) {
+	if cn.fs.working != nil || cn.host.ID != "" && a.liveHost(cn.host).SFTPSudo {
 		return false
 	}
 	st := cn.s.Status()
 	return st.State == session.Connected && st.Connects == r.connects && cn.s.Client() != nil
 }
 
-func newQuickDeleteAsk(cn *conn, entries []sftpsvc.Entry) *quickDeleteAsk {
+// quickDeleteFor is the quick delete of entries of the server's folder
+// shown, nil where only the ordinary one works.
+func (a *App) quickDeleteFor(cn *conn, entries []sftpsvc.Entry) *quickDeleteAsk {
 	r := &cn.fs.remote
+	if !a.canQuickDelete(cn) || sftpsvc.CheckQuickDelete(r.dir, r.home, entries) != nil {
+		return nil
+	}
 	return &quickDeleteAsk{client: r.client, ssh: cn.s.Client(), connects: r.connects, hostID: cn.host.ID,
 		target: cn.host.Target(), dir: r.dir, home: r.home, entries: entries}
 }
 
 func (q *quickDeleteAsk) current(a *App, cn *conn) bool {
 	r := &cn.fs.remote
-	return a.conns[cn.id] == cn && a.canQuickDelete(cn) && cn.fs.working == nil &&
+	return a.conns[cn.id] == cn && a.canQuickDelete(cn) &&
 		q.client == r.client && q.ssh == cn.s.Client() && q.connects == r.connects &&
 		q.hostID == cn.host.ID && q.target == cn.host.Target() && q.dir == r.dir && q.home == r.home &&
 		slices.Equal(q.entries, r.picked())
 }
 
-func (a *App) askQuickDelete(cn *conn, q *quickDeleteAsk, m locales.Messages) {
-	if !q.current(a, cn) {
-		a.filesErr(cn, true, errors.New(m.QuickDeleteChanged()))
-		return
-	}
-	if err := sftpsvc.CheckQuickDelete(q.dir, q.home, q.entries); err != nil {
-		a.filesErr(cn, true, errors.New(quickDeleteError(m, err)))
-		return
-	}
-	cn.fs.del = &deleteAsk{remote: true, quick: q, paths: cn.fs.remote.paths(true, q.entries)}
-	cn.fs.delOpen = true
-}
-
-func (a *App) quickDeleteView(c *ui.Context, cn *conn, del *deleteAsk, m locales.Messages) {
-	fs, q, tok := cn.fs, del.quick, currentTokens(c)
-	confirm := false
-	sheet(ui.Modal(c.Key("quick-delete"), &fs.delOpen, func() {
-		ui.Column(c).Gap(theme.Space(3)).Width(theme.Space(116)).Children(func() {
+// quickDeleteSheet is the delete dialog asking msg where the quick delete
+// q can be chosen; it returns whether the user confirmed.
+func quickDeleteSheet(c *ui.Context, open *bool, q *quickDeleteAsk, msg string, m locales.Messages) bool {
+	tok, confirmed := currentTokens(c), false
+	sheet(ui.Modal(c.Key("del"), open, func() {
+		ui.Column(c).Gap(theme.Space(3)).Width(theme.Space(100)).Children(func() {
 			ui.Row(c).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
 				softTile(c, icons.Delete, tok.Danger, theme.Space(8))
-				ui.Text(c, m.QuickDeleteTitle()).FontSize(theme.Title3).FontWeight(600)
+				ui.Text(c, m.DeleteItem()).FontSize(theme.Title3).FontWeight(600).Shrink(1)
 			})
-			ui.Text(c, m.QuickDeletePrompt(a.pv(shownName(q.target)), strconv.Itoa(len(del.paths)))).Wrap()
-			gutterScroll(c, ui.Scroll(c.Key("paths")).MaxHeight(theme.Space(40)).FillWidth()).Children(func() {
-				ui.Column(c).FillWidth().Gap(theme.Space(1)).Children(func() {
-					for _, p := range del.paths {
-						ui.Text(c, shownName(p)).FontSize(theme.Footnote).Wrap().Selectable()
-					}
-				})
-			})
-			ui.Text(c, m.QuickDeleteWarning()).TextColor(tok.Danger).Wrap()
-			formCheckbox(c.Key("progress"), &q.detailed, m.QuickDeleteProgress())
-			ui.Text(c, m.QuickDeleteHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Wrap()
+			ui.Text(c, msg).Wrap()
+			formCheckbox(c.Key("quick"), &q.on, m.QuickDeleteOption())
+			if q.on {
+				ui.Text(c, m.QuickDeleteNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Wrap()
+				formCheckbox(c.Key("progress"), &q.detailed, m.QuickDeleteProgress())
+				if q.detailed {
+					ui.Text(c, m.QuickDeleteHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Wrap()
+				}
+			}
 			ui.Row(c).Gap(theme.Space(2)).Children(func() {
 				ui.Spacer(c)
 				if pill(c, m.Cancel(), false, false, false) {
-					fs.delOpen = false
+					*open = false
 				}
-				if pill(c, m.QuickDeleteConfirm(), false, true, false) {
-					confirm = true
-					fs.delOpen = false
+				// Enter deletes, as in the dialog without the choice.
+				del, clicked := pillEl(c, m.Delete(), false, true, false)
+				del.AutoFocus()
+				if clicked {
+					confirmed, *open = true, false
 				}
 			})
 		})
 	}), tok)
-	if !fs.delOpen {
-		fs.del = nil
-		if confirm {
-			a.startQuickDelete(cn, q, m)
-		}
-	}
+	return confirmed
 }
 
-// startQuickDelete 只接受用户显式确认，删除过程不继承传输队列的重试和取消操作。
+// startQuickDelete runs the quick delete q the user confirmed, once: it is
+// neither retried nor canceled, which could leave the server deleting.
 func (a *App) startQuickDelete(cn *conn, q *quickDeleteAsk, m locales.Messages) {
 	if !q.current(a, cn) {
 		a.filesErr(cn, true, errors.New(m.QuickDeleteChanged()))
@@ -119,7 +109,7 @@ func (a *App) startQuickDelete(cn *conn, q *quickDeleteAsk, m locales.Messages) 
 	ctx, cancel := context.WithCancel(context.Background())
 	progress := &quickDeleteProgress{detailed: q.detailed}
 	w := &fileWork{remote: true, deletion: progress, cancel: cancel}
-	fs.working = w
+	fs.working, fs.archiveResult = w, nil
 	a.filesErr(cn, true, nil)
 	var report func(int64, int64)
 	if q.detailed {
@@ -158,7 +148,8 @@ func (a *App) startQuickDelete(cn *conn, q *quickDeleteAsk, m locales.Messages) 
 					return ui.Toast{Title: label, Type: "success"}
 				})
 			}
-			// 切换目录后只失效原目录缓存，不把用户拉回任务起点。
+			// Of a folder left meanwhile only the listings kept go: the
+			// user stays where they went.
 			r.forget(q.dir, true)
 			if r.dir == q.dir {
 				a.listAgain(cn, true)
