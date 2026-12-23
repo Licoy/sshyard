@@ -81,6 +81,7 @@ type Settings struct {
 	// to the folder its shell was in before, as the shell reported it.
 	ReturnToFolder bool    `json:"returnToFolder"`
 	SidebarWidth   float32 `json:"sidebarWidth"`
+	RailWidth      float32 `json:"railWidth"`
 	// TerminalType is the TERM new terminals report, unless their host
 	// names its own (Host.Term); "" is session.DefaultTerm.
 	TerminalType string `json:"terminalType,omitempty"`
@@ -1197,9 +1198,16 @@ func (s Settings) UploadFilterOptions() uploadfilter.Options {
 	return uploadfilter.Options{IgnoreSystemFiles: !s.UploadSystemFiles, UseGitignore: s.UseGitignore}
 }
 
+// The right toolbar keeps a usable target even at its narrowest.
+const (
+	RailWidthMin     = 30
+	RailWidthDefault = 40
+	RailWidthMax     = 64
+)
+
 // Default returns the defaults.
 func Default() Settings {
-	return Settings{Background: DefaultBackground(), Theme: theme.Auto, CloseBehavior: CloseToTray, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayMaterial: MaterialTranslucent, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, CommandDoneNotify: true, CommandDoneMinSeconds: CommandDoneMinDefault, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AntiIdleSeconds: AntiIdleDefault, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, ChromeMaterial: MaterialTranslucent, ContentMaterial: MaterialOpaque, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, TerminalTransfer: TerminalTransfer{DropProtocol: TermDropAsk, RzArgs: DefaultRzArgs, DownloadAsk: TermDownloadAsk}, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
+	return Settings{Background: DefaultBackground(), Theme: theme.Auto, CloseBehavior: CloseToTray, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayMaterial: MaterialTranslucent, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, CommandDoneNotify: true, CommandDoneMinSeconds: CommandDoneMinDefault, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AntiIdleSeconds: AntiIdleDefault, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, RailWidth: RailWidthDefault, ChromeMaterial: MaterialTranslucent, ContentMaterial: MaterialOpaque, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, TerminalTransfer: TerminalTransfer{DropProtocol: TermDropAsk, RzArgs: DefaultRzArgs, DownloadAsk: TermDownloadAsk}, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
 		FileEditor: FileEditorBuiltin, ExternalUpload: ExternalUploadAuto, ExternalNotify: true, UnsafeUploadDir: UnsafeUploadAsk,
 		AIDefaultAgent: "builtin", AIDefaultMode: "ask", AIReviewStrictness: AIReviewStandard, AIContextLines: 200, AIAuditRetentionDays: 90, AIRequestTimeout: DefaultAIRequestTimeout, AIRedact: true, MCPPort: MCPPortDefault, LocalKeys: true, Highlight: Highlight{On: true}, RenewalNotify: true}
 }
@@ -1295,6 +1303,9 @@ func (s *Settings) Normalize() {
 	}
 	s.UIFont, s.TerminalFont = fontName(s.UIFont), fontName(s.TerminalFont)
 	s.TerminalFallbackFont = fontName(s.TerminalFallbackFont)
+	if s.RailWidth < RailWidthMin || s.RailWidth > RailWidthMax {
+		s.RailWidth = d.RailWidth
+	}
 	if s.SidebarWidth < 160 || s.SidebarWidth > 480 {
 		s.SidebarWidth = d.SidebarWidth
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/session"
+	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
@@ -20,9 +21,6 @@ import (
 // others; see toolpane.go) and actions on the focused session. The user
 // hides the items they do not use (settings.RailHidden); what they open
 // stays in the menus, the shortcuts and the command palette.
-
-// railWidth is the rail's width, the status bar's height.
-const railWidth = statusBarHeight
 
 // railItem is an item of the rail: its ID, which the settings keep, the
 // group it shows in (a separator falls between two groups), its icon and
@@ -83,25 +81,64 @@ func railRows(hidden []string) (top, bottom []string) {
 	return top, bottom
 }
 
-// railView is the rail: the items the user did not hide, in their groups,
-// the bottom ones under the spacer. Its menu, and each item's, choose the
-// items.
+// 拖动时只更新当前窗口的预览，松手后再保存，避免每帧写设置。
+func (a *App) railDivider(c *ui.Context, m locales.Messages, tok theme.Tokens) float32 {
+	grip := ui.Box(c.Key("rail-divider")).Width(theme.Space(2)).FillHeight().Shrink(0).
+		Cursor(ui.CursorResizeEW).Focusable().Role(ui.RoleSplitter).Label(m.RailResize()).Tooltip(m.RailResize()).
+		AlignItems(ui.Center).Background(a.chromeFill(tok.Glass))
+	delta := ui.Local(grip, "drag", func() float32 { return 0 })
+	dx, _, held := grip.Dragged()
+	// 保留越过边界的位移，拖回分隔线时再开始反向移动。
+	*delta -= dx
+	if grip.DoubleClicked() {
+		*delta = settings.RailWidthDefault - a.settings.RailWidth
+	} else if grip.Shortcut(0, ui.KeyLeft) {
+		*delta += theme.Space(1)
+	} else if grip.Shortcut(0, ui.KeyRight) {
+		*delta -= theme.Space(1)
+	}
+	if grip.PressCanceled() {
+		*delta = 0
+	}
+	width := min(max(a.settings.RailWidth+*delta, settings.RailWidthMin), settings.RailWidthMax)
+	if !held && *delta != 0 {
+		*delta = 0
+		if width != a.settings.RailWidth {
+			st := a.settings
+			st.RailWidth = width
+			if err := a.ApplySettings(st); err != nil {
+				a.toast(func(m locales.Messages) ui.Toast { return ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"} })
+				width = a.settings.RailWidth
+			}
+		}
+	}
+	line := tok.GlassEdge
+	if held || grip.Hovered() {
+		line = tok.Accent
+	}
+	grip.Children(func() { ui.Box(c).Width(1).FillHeight().Background(line) })
+	return width
+}
+
+// railView keeps the quick actions below a scrollable group of tools.
 func (a *App) railView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
+	width := a.railDivider(c, m, tok)
 	cn := a.focused()
 	top, bottom := railRows(a.settings.RailHidden)
-	rail := ui.Column(c.Key("rail")).Width(railWidth).Shrink(0).FillHeight().Padding(theme.Space(2), 0).Gap(theme.Space(1)).
+	rail := ui.Column(c.Key("rail")).Width(width).Shrink(0).FillHeight().Padding(theme.Space(2), 0).Gap(theme.Space(1)).
 		AlignItems(ui.Center).Background(a.chromeFill(tok.Glass))
 	rail.Children(func() {
-		for i, id := range top {
-			if id == railSep {
-				ui.Box(c.Key("sep" + strconv.Itoa(i))).Width(14).Height(1).Shrink(0).MarginY(theme.Space(1)).Background(tok.Line)
-				continue
+		ui.Scroll(c.Key("rail-tools")).Grow(1).Shrink(1).MinHeight(0).FillWidth().AlignItems(ui.Center).Gap(theme.Space(1)).Children(func() {
+			for i, id := range top {
+				if id == railSep {
+					ui.Box(c.Key("sep" + strconv.Itoa(i))).Width(width / 2).Height(1).Shrink(0).MarginY(theme.Space(1)).Background(tok.Line)
+					continue
+				}
+				a.railButton(c, m, cn, id, width)
 			}
-			a.railButton(c, m, cn, id)
-		}
-		ui.Spacer(c)
+		})
 		for _, id := range bottom {
-			a.railButton(c, m, cn, id)
+			a.railButton(c, m, cn, id, width)
 		}
 	})
 	a.contextMenu(rail, func() []menuEntry { return a.railEntries(m, "") })
@@ -109,7 +146,7 @@ func (a *App) railView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 
 // railButton is the rail's button of item id, which runs it on a click;
 // its menu hides it.
-func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string) {
+func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string, width float32) {
 	var b IconButton
 	var do func()
 	// A tool pane's toggle, lit while it is in this tab.
@@ -178,8 +215,9 @@ func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string)
 	default:
 		return
 	}
-	b.Size = Small
-	el := b.Show(c, "rail:"+id)
+	b.Size = Small + (width-settings.RailWidthMin)/2
+	pad := (width - theme.Space(1.5) - b.Size) / 2
+	el := b.Show(c, "rail:"+id).Padding(pad).Shrink(0)
 	a.contextMenu(el, func() []menuEntry { return a.railEntries(m, id) })
 	if el.Clicked() && !b.Disabled {
 		do()

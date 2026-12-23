@@ -446,6 +446,7 @@ func mergeSettings(cur, in settings.Settings) settings.Settings {
 	out.AgentSocket = cur.AgentSocket
 	out.RememberLayout = cur.RememberLayout
 	out.SidebarWidth, out.SidebarHidden = cur.SidebarWidth, cur.SidebarHidden
+	out.RailWidth = cur.RailWidth
 	out.ChromeMaterial, out.ContentMaterial = cur.ChromeMaterial, cur.ContentMaterial
 	out.TrayClick, out.TrayMaterial, out.TrayHeight = cur.TrayClick, cur.TrayMaterial, cur.TrayHeight
 	out.UIFont, out.TerminalFont = cur.UIFont, cur.TerminalFont
