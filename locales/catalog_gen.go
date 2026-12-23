@@ -14095,6 +14095,118 @@ func (msgs Messages) Extracting(name string) string {
 	return Catalog.Format(msgs.locale, "extracting", map[string]any{"name": name})
 }
 
+// ArchivePreparing says "Preparing destination…"
+// in the language the app shows.
+func ArchivePreparing() string { return In(i18n.Locale()).ArchivePreparing() }
+
+// ArchivePreparing says "Preparing destination…"
+// in the language of msgs.
+func (msgs Messages) ArchivePreparing() string {
+	return Catalog.Format(msgs.locale, "archivePreparing", nil)
+}
+
+// ArchiveWaiting says "Waiting for the server to return a result…"
+// in the language the app shows.
+func ArchiveWaiting() string { return In(i18n.Locale()).ArchiveWaiting() }
+
+// ArchiveWaiting says "Waiting for the server to return a result…"
+// in the language of msgs.
+func (msgs Messages) ArchiveWaiting() string {
+	return Catalog.Format(msgs.locale, "archiveWaiting", nil)
+}
+
+// ArchiveElapsed says "Elapsed {duration}"
+// in the language the app shows.
+func ArchiveElapsed(duration string) string { return In(i18n.Locale()).ArchiveElapsed(duration) }
+
+// ArchiveElapsed says "Elapsed {duration}"
+// in the language of msgs.
+func (msgs Messages) ArchiveElapsed(duration string) string {
+	return Catalog.Format(msgs.locale, "archiveElapsed", map[string]any{"duration": duration})
+}
+
+// ArchiveProcessed says "Files processed: {count} · {size}"
+// in the language the app shows.
+func ArchiveProcessed(count string, size string) string {
+	return In(i18n.Locale()).ArchiveProcessed(count, size)
+}
+
+// ArchiveProcessed says "Files processed: {count} · {size}"
+// in the language of msgs.
+func (msgs Messages) ArchiveProcessed(count string, size string) string {
+	return Catalog.Format(msgs.locale, "archiveProcessed", map[string]any{"count": count, "size": size})
+}
+
+// ArchiveCurrent says "Current file: {name}"
+// in the language the app shows.
+func ArchiveCurrent(name string) string { return In(i18n.Locale()).ArchiveCurrent(name) }
+
+// ArchiveCurrent says "Current file: {name}"
+// in the language of msgs.
+func (msgs Messages) ArchiveCurrent(name string) string {
+	return Catalog.Format(msgs.locale, "archiveCurrent", map[string]any{"name": name})
+}
+
+// ArchiveCompressed says "Compression complete: {name}"
+// in the language the app shows.
+func ArchiveCompressed(name string) string { return In(i18n.Locale()).ArchiveCompressed(name) }
+
+// ArchiveCompressed says "Compression complete: {name}"
+// in the language of msgs.
+func (msgs Messages) ArchiveCompressed(name string) string {
+	return Catalog.Format(msgs.locale, "archiveCompressed", map[string]any{"name": name})
+}
+
+// ArchiveExtracted says "Extraction complete: {name}"
+// in the language the app shows.
+func ArchiveExtracted(name string) string { return In(i18n.Locale()).ArchiveExtracted(name) }
+
+// ArchiveExtracted says "Extraction complete: {name}"
+// in the language of msgs.
+func (msgs Messages) ArchiveExtracted(name string) string {
+	return Catalog.Format(msgs.locale, "archiveExtracted", map[string]any{"name": name})
+}
+
+// ArchiveCompressFailed says "Compression failed: {name}"
+// in the language the app shows.
+func ArchiveCompressFailed(name string) string { return In(i18n.Locale()).ArchiveCompressFailed(name) }
+
+// ArchiveCompressFailed says "Compression failed: {name}"
+// in the language of msgs.
+func (msgs Messages) ArchiveCompressFailed(name string) string {
+	return Catalog.Format(msgs.locale, "archiveCompressFailed", map[string]any{"name": name})
+}
+
+// ArchiveExtractFailed says "Extraction failed: {name}"
+// in the language the app shows.
+func ArchiveExtractFailed(name string) string { return In(i18n.Locale()).ArchiveExtractFailed(name) }
+
+// ArchiveExtractFailed says "Extraction failed: {name}"
+// in the language of msgs.
+func (msgs Messages) ArchiveExtractFailed(name string) string {
+	return Catalog.Format(msgs.locale, "archiveExtractFailed", map[string]any{"name": name})
+}
+
+// ArchiveCanceled says "Canceled: {name}"
+// in the language the app shows.
+func ArchiveCanceled(name string) string { return In(i18n.Locale()).ArchiveCanceled(name) }
+
+// ArchiveCanceled says "Canceled: {name}"
+// in the language of msgs.
+func (msgs Messages) ArchiveCanceled(name string) string {
+	return Catalog.Format(msgs.locale, "archiveCanceled", map[string]any{"name": name})
+}
+
+// ArchiveStopUnknown says "Stop requested for {name}. Remote outcome unconfirmed."
+// in the language the app shows.
+func ArchiveStopUnknown(name string) string { return In(i18n.Locale()).ArchiveStopUnknown(name) }
+
+// ArchiveStopUnknown says "Stop requested for {name}. Remote outcome unconfirmed."
+// in the language of msgs.
+func (msgs Messages) ArchiveStopUnknown(name string) string {
+	return Catalog.Format(msgs.locale, "archiveStopUnknown", map[string]any{"name": name})
+}
+
 // ErrNameExists says "“{name}” already exists."
 // in the language the app shows.
 func ErrNameExists(name string) string { return In(i18n.Locale()).ErrNameExists(name) }

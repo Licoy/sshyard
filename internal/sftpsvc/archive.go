@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ArchiveFormat is the kind of archive Compress makes.
@@ -107,10 +108,67 @@ func ExtractCommand(archive, dst string) (string, error) {
 	return "tar -x" + flag + "f " + ShellQuote(archive) + " -C " + ShellQuote(dst), nil
 }
 
+// ArchiveProgress counts ordinary files and uncompressed bytes written so far.
+type ArchiveProgress struct {
+	Name  string
+	Files int
+	Bytes int64
+}
+
+type archiveMeter struct {
+	ctx      context.Context
+	report   func(ArchiveProgress)
+	progress ArchiveProgress
+	last     time.Time
+}
+
+func (m *archiveMeter) emit() {
+	if m.report != nil {
+		m.last = time.Now()
+		m.report(m.progress)
+	}
+}
+
+func (m *archiveMeter) completed() {
+	m.progress.Files++
+	if time.Since(m.last) >= 200*time.Millisecond {
+		m.emit()
+	}
+}
+
+// 按实际写入量更新，单个大文件复制期间也能响应取消。
+type archiveWriter struct {
+	dst   io.Writer
+	meter *archiveMeter
+}
+
+func (w archiveWriter) Write(p []byte) (int, error) {
+	m := w.meter
+	if err := m.ctx.Err(); err != nil {
+		return 0, err
+	}
+	n, err := w.dst.Write(p)
+	m.progress.Bytes += int64(n)
+	if m.report != nil && time.Since(m.last) >= 200*time.Millisecond {
+		m.emit()
+	}
+	if err == nil {
+		err = m.ctx.Err()
+	}
+	return n, err
+}
+
 // CompressLocal makes the archive dst, of format f, of the entries names
 // of the local folder dir, stored by their names. Links are stored as
 // links. A failed or canceled archive is removed.
-func CompressLocal(ctx context.Context, dir string, names []string, dst string, f ArchiveFormat) (err error) {
+func CompressLocal(ctx context.Context, dir string, names []string, dst string, f ArchiveFormat) error {
+	return CompressLocalWithProgress(ctx, dir, names, dst, f, nil)
+}
+
+// CompressLocalWithProgress reports progress synchronously on the worker.
+func CompressLocalWithProgress(ctx context.Context, dir string, names []string, dst string, f ArchiveFormat, report func(ArchiveProgress)) (err error) {
+	meter := &archiveMeter{ctx: ctx, report: report}
+	defer meter.emit()
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
@@ -128,7 +186,7 @@ func CompressLocal(ctx context.Context, dir string, names []string, dst string, 
 	if f == TarGz {
 		gz := gzip.NewWriter(out)
 		tw := tar.NewWriter(gz)
-		add = func(rel, p string, fi fs.FileInfo) error { return addTar(tw, rel, p, fi) }
+		add = func(rel, p string, fi fs.FileInfo) error { return addTar(tw, rel, p, fi, meter) }
 		finish = func() error {
 			if err := tw.Close(); err != nil {
 				return err
@@ -137,7 +195,7 @@ func CompressLocal(ctx context.Context, dir string, names []string, dst string, 
 		}
 	} else {
 		zw := zip.NewWriter(out)
-		add = func(rel, p string, fi fs.FileInfo) error { return addZip(zw, rel, p, fi) }
+		add = func(rel, p string, fi fs.FileInfo) error { return addZip(zw, rel, p, fi, meter) }
 		finish = zw.Close
 	}
 	for _, n := range names {
@@ -155,7 +213,12 @@ func CompressLocal(ctx context.Context, dir string, names []string, dst string, 
 			if err != nil {
 				return err
 			}
-			return add(filepath.ToSlash(rel), p, fi)
+			meter.progress.Name = filepath.ToSlash(rel)
+			err = add(meter.progress.Name, p, fi)
+			if err == nil && fi.Mode().IsRegular() {
+				meter.completed()
+			}
+			return err
 		})
 		if err != nil {
 			return err
@@ -172,7 +235,7 @@ func linkTarget(p string, fi fs.FileInfo) (string, error) {
 	return os.Readlink(p)
 }
 
-func addTar(tw *tar.Writer, rel, p string, fi fs.FileInfo) error {
+func addTar(tw *tar.Writer, rel, p string, fi fs.FileInfo, meter *archiveMeter) error {
 	link, err := linkTarget(p, fi)
 	if err != nil {
 		return err
@@ -191,10 +254,10 @@ func addTar(tw *tar.Writer, rel, p string, fi fs.FileInfo) error {
 	if !fi.Mode().IsRegular() {
 		return nil
 	}
-	return copyFile(tw, p)
+	return copyFile(tw, p, meter)
 }
 
-func addZip(zw *zip.Writer, rel, p string, fi fs.FileInfo) error {
+func addZip(zw *zip.Writer, rel, p string, fi fs.FileInfo, meter *archiveMeter) error {
 	link, err := linkTarget(p, fi)
 	if err != nil {
 		return err
@@ -219,18 +282,18 @@ func addZip(zw *zip.Writer, rel, p string, fi fs.FileInfo) error {
 		_, err = io.WriteString(w, link)
 		return err
 	case fi.Mode().IsRegular():
-		return copyFile(w, p)
+		return copyFile(w, p, meter)
 	}
 	return nil
 }
 
-func copyFile(w io.Writer, p string) error {
+func copyFile(w io.Writer, p string, meter *archiveMeter) error {
 	f, err := os.Open(p)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	_, err = io.Copy(w, f)
+	_, err = io.Copy(archiveWriter{w, meter}, f)
 	return err
 }
 
@@ -238,6 +301,13 @@ func copyFile(w io.Writer, p string) error {
 // there. Every entry stays inside dst (an entry naming a place outside it
 // fails the extraction); links and other special files are left out.
 func ExtractLocal(ctx context.Context, archive, dst string) error {
+	return ExtractLocalWithProgress(ctx, archive, dst, nil)
+}
+
+// ExtractLocalWithProgress reports progress for ordinary files only.
+func ExtractLocalWithProgress(ctx context.Context, archive, dst string, report func(ArchiveProgress)) error {
+	meter := &archiveMeter{ctx: ctx, report: report}
+	defer meter.emit()
 	_, flag, ok := archiveExt(archive)
 	if !ok || flag == "J" {
 		return ErrNotArchive
@@ -248,7 +318,7 @@ func ExtractLocal(ctx context.Context, archive, dst string) error {
 	}
 	defer root.Close()
 	if flag == "" {
-		return extractZip(ctx, archive, root)
+		return extractZip(ctx, archive, root, meter)
 	}
 	f, err := os.Open(archive)
 	if err != nil {
@@ -283,7 +353,7 @@ func ExtractLocal(ctx context.Context, archive, dst string) error {
 		case tar.TypeDir:
 			err = extractDir(root, h.Name)
 		case tar.TypeReg:
-			err = extractFile(root, h.Name, fs.FileMode(h.Mode), tr)
+			err = extractFile(root, h.Name, fs.FileMode(h.Mode), tr, meter)
 		}
 		if err != nil {
 			return err
@@ -291,7 +361,7 @@ func ExtractLocal(ctx context.Context, archive, dst string) error {
 	}
 }
 
-func extractZip(ctx context.Context, archive string, root *os.Root) error {
+func extractZip(ctx context.Context, archive string, root *os.Root, meter *archiveMeter) error {
 	zr, err := zip.OpenReader(archive)
 	if err != nil {
 		return err
@@ -308,7 +378,7 @@ func extractZip(ctx context.Context, archive string, root *os.Root) error {
 		case mode.IsRegular():
 			var rc io.ReadCloser
 			if rc, err = f.Open(); err == nil {
-				err = extractFile(root, f.Name, mode, rc)
+				err = extractFile(root, f.Name, mode, rc, meter)
 				rc.Close()
 			}
 		}
@@ -338,7 +408,8 @@ func extractDir(root *os.Root, name string) error {
 	return root.MkdirAll(p, 0o755)
 }
 
-func extractFile(root *os.Root, name string, mode fs.FileMode, r io.Reader) error {
+func extractFile(root *os.Root, name string, mode fs.FileMode, r io.Reader, meter *archiveMeter) error {
+	meter.progress.Name = name
 	p, err := entryPath(name)
 	if err != nil {
 		return err
@@ -356,9 +427,12 @@ func extractFile(root *os.Root, name string, mode fs.FileMode, r io.Reader) erro
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(f, r)
+	_, err = io.Copy(archiveWriter{f, meter}, r)
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil {
+		meter.completed()
 	}
 	return err
 }
