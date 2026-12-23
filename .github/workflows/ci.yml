@@ -119,9 +119,9 @@ jobs:
           - { os: windows-latest, goos: windows, goarch: amd64 }
           - { os: windows-11-arm, goos: windows, goarch: arm64 }
           # One job for both Macs: hosted macOS runners are scarce, and a
-          # job left waiting for one is cancelled. amd64 is cross-compiled
-          # on Apple silicon (no cgo).
-          - { os: macos-latest, goos: darwin, goarch: [arm64, amd64] }
+          # job left waiting for one is cancelled. arm64 is cross-compiled
+          # on Intel, as in release.yml (no cgo).
+          - { os: macos-26-intel, goos: darwin, goarch: [arm64, amd64] }
     defaults:
       run:
         shell: bash

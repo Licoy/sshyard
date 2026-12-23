@@ -155,8 +155,11 @@ jobs:
           - { os: ubuntu-24.04-arm, goos: linux, goarch: arm64 }
           - { os: windows-latest, goos: windows, goarch: amd64 }
           - { os: windows-11-arm, goos: windows, goarch: arm64 }
-          - { os: macos-latest, goos: darwin, goarch: arm64 }
-          - { os: macos-latest, goos: darwin, goarch: amd64 }
+          # Intel runners for both Macs: the Apple silicon ones are short of
+          # capacity, and a job not given a runner in 15 minutes is
+          # cancelled. arm64 is cross-compiled (no cgo).
+          - { os: macos-26-intel, goos: darwin, goarch: arm64 }
+          - { os: macos-26-intel, goos: darwin, goarch: amd64 }
     defaults:
       run:
         shell: bash
