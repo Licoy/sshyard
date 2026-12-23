@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"path"
 	"strings"
 	"time"
@@ -21,8 +20,9 @@ var (
 	ErrQuickDeleteUnknown     = errors.New("quick delete result unknown")
 )
 
-// QuickDeletePaths 要求文件面板和远端 Shell 使用相同格式的绝对路径。
-func QuickDeletePaths(dir, home string) bool {
+// quickDeletePaths reports whether a server's shell reads dir and home as
+// the files pane does: clean absolute paths, not a Windows server's.
+func quickDeletePaths(dir, home string) bool {
 	for _, p := range []string{dir, home} {
 		if !path.IsAbs(p) || path.Clean(p) != p || windowsPath(p) || strings.ContainsRune(p, 0) {
 			return false
@@ -31,9 +31,12 @@ func QuickDeletePaths(dir, home string) bool {
 	return true
 }
 
-// CheckQuickDelete 在拼接前验证所有原始条目，避免路径清理掩盖越级或空名称。
+// CheckQuickDelete refuses entries of dir a quick delete must not touch:
+// names that leave dir, the home folder or a folder holding it, and the
+// folders at the root. The names are checked before they are joined to
+// dir, which would hide an empty one or "..".
 func CheckQuickDelete(dir, home string, entries []Entry) error {
-	if !QuickDeletePaths(dir, home) {
+	if !quickDeletePaths(dir, home) {
 		return ErrQuickDeleteUnavailable
 	}
 	if len(entries) == 0 {
@@ -53,8 +56,17 @@ func CheckQuickDelete(dir, home string, entries []Entry) error {
 	return nil
 }
 
-// quickDeleteScript 整批预检通过后才删除。以当前目录为锚点，所有参数只含一个
-// 文件名，避免把前导短横线解释为选项。脚本经标准输入传输，限制每次外部命令的参数量。
+// quickDeleteScript deletes entries of dir only once all of them passed
+// its checks: the shell is in the home folder SFTP sees, and each entry is
+// still of the kind listed. dir may be reached through links; the folder
+// it leads to is checked as CheckQuickDelete does. Everything is named
+// from inside that folder, as "./name", so that no name reads as an
+// option. The script goes over standard input, and each command it runs
+// takes a bounded length of arguments.
+//
+// It exits with 81 for entries that changed, 82 where the server lacks
+// what it takes, 83 when counting failed, 84 when deleting did and 85 for
+// a protected folder.
 func quickDeleteScript(dir, home string, entries []Entry, progress bool) string {
 	var b strings.Builder
 	b.WriteString(`{
@@ -63,8 +75,9 @@ unset CDPATH
 `)
 	fmt.Fprintf(&b, "home=%s\ndir=%s\n", ShellQuote(home), ShellQuote(dir))
 	b.WriteString(`cd -P . && [ "$PWD" = "$home" ] && [ -n "$HOME" ] &&
-    cd -P "$HOME" && [ "$PWD" = "$home" ] &&
-    cd -P "$dir" && [ "$PWD" = "$dir" ] || exit 81
+    cd -P "$HOME" && [ "$PWD" = "$home" ] || exit 82
+cd -P "$dir" || exit 81
+here=${PWD%/}
 `)
 	if progress {
 		b.WriteString(`case "$(find --version 2>/dev/null)" in *"GNU findutils"*) ;; *) exit 82 ;; esac
@@ -72,7 +85,7 @@ unset CDPATH
 	} else {
 		b.WriteString("command -v rm >/dev/null || exit 82\n")
 	}
-	// 不用列表中的 IsDir 判断链接类型，目录链接在文件面板里也能打开。
+	// A link to a folder is listed as one (IsDir): only its mode tells.
 	var files, dirs []string
 	for _, e := range entries {
 		q := ShellQuote("./" + e.Name)
@@ -82,6 +95,7 @@ unset CDPATH
 			files = append(files, q)
 		case e.IsDir || e.Mode.IsDir():
 			fmt.Fprintf(&b, "[ ! -L %s ] && [ -d %s ] || exit 81\n", q, q)
+			fmt.Fprintf(&b, "[ -n \"$here\" ] || exit 85\ncase $home/ in \"$here\"/%s/*) exit 85 ;; esac\n", ShellQuote(e.Name))
 			dirs = append(dirs, q)
 		default:
 			fmt.Fprintf(&b, "[ ! -L %s ] && [ -e %s ] && [ ! -d %s ] || exit 81\n", q, q, q)
@@ -122,8 +136,10 @@ unset CDPATH
 	return b.String()
 }
 
-// B 到 D 之间的点是统计数量，D 到 E 之间只计删除成功的条目。
-// 不能按文件名或换行计数，也不能假设 SSH 的一次写入就是一条消息。
+// deleteCounter reads what the script writes: a dot for each entry counted
+// between B and D, and for each one deleted between D and E. Names are
+// never written, as they may hold anything, and a write from the server
+// may hold any part of it.
 type deleteCounter struct {
 	phase       byte
 	total, done int64
@@ -156,7 +172,8 @@ func (p *deleteCounter) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-// 远程命令可能为每个失败项输出一行，限制内存占用并继续排空 SSH 通道。
+// deleteErrors keeps the start of what the script writes to its errors,
+// which may be a line for each entry, and reads the rest.
 type deleteErrors struct{ b bytes.Buffer }
 
 func (e *deleteErrors) Write(data []byte) (int, error) {
@@ -166,7 +183,9 @@ func (e *deleteErrors) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-// QuickDelete 只在列出这些文件的原 SSH 连接上运行一次。report 为空时跳过统计。
+// QuickDelete has the server delete entries of its folder dir by itself,
+// with one command on the connection that listed them. home is the
+// server's home folder. A nil report skips counting the entries first.
 func (c *Client) QuickDelete(ctx context.Context, dir, home string, entries []Entry, report func(done, total int64)) error {
 	if c.conn == nil || c.sudo != nil || c.container != nil {
 		return ErrQuickDeleteUnavailable
@@ -178,9 +197,7 @@ func (c *Client) QuickDelete(ctx context.Context, dir, home string, entries []En
 	counter := deleteCounter{report: report}
 	var stderr deleteErrors
 	started := false
-	log.Printf("INFO 快速删除远程调用 入参 项目数=%d 统计=%t", len(entries), report != nil)
 	err := session.ExecScriptStarted(ctx, c.conn, script, &counter, &stderr, func(*ssh.Session) { started = true })
-	log.Printf("INFO 快速删除远程响应 已启动=%t 阶段=%q 已删计数=%d 总计数=%d 错误类型=%T", started, counter.phase, counter.done, counter.total, err)
 	if err != nil {
 		if !started {
 			return ErrQuickDeleteUnavailable
@@ -194,8 +211,10 @@ func (c *Client) QuickDelete(ctx context.Context, dir, home string, entries []En
 			return ErrQuickDeleteChanged
 		case 82, 126, 127:
 			return ErrQuickDeleteUnavailable
+		case 85:
+			return &fs.PathError{Op: "quick delete", Path: dir, Err: ErrUnsafePath}
 		}
-		if reason := strings.TrimSpace(stderr.b.String()); reason != "" {
+		if reason, _, _ := strings.Cut(strings.TrimSpace(stderr.b.String()), "\n"); reason != "" {
 			return errors.New(reason)
 		}
 		return err

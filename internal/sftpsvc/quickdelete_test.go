@@ -146,7 +146,8 @@ func TestQuickDeleteStatus(t *testing.T) {
 	}
 }
 
-// 用独立临时目录模拟远端工作目录，不读取或修改开发机的登录目录。
+// deleteShell is a server whose shell has a temporary folder for its home:
+// it neither reads nor changes the real one.
 func deleteShell(t *testing.T) (*Client, string, string) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -215,7 +216,7 @@ func TestQuickDeleteShell(t *testing.T) {
 			es := []Entry{{Name: name}, {Name: "dir", IsDir: true}, {Name: "link", Mode: fs.ModeSymlink, IsDir: true}}
 			expected := int64(5)
 			if runtime.GOOS == "windows" {
-				// Git 的 POSIX 环境可以在无 Windows 符号链接权限时创建自己的链接。
+				// The shell of Git makes links of its own, which need no privilege.
 				bin := filepath.Join(os.Getenv("ProgramFiles"), "Git", "usr", "bin")
 				link := exec.Command(filepath.Join(bin, "sh.exe"), "-c", "ln -s keep link && test -L link")
 				link.Dir = root
@@ -249,13 +250,49 @@ func TestQuickDeleteShell(t *testing.T) {
 			}
 		})
 	}
-	for _, wrongHome := range []string{home, home + "/different"} {
+	// Nothing goes unless every entry passes, nor where the shell has
+	// another home than SFTP, which is no change to refresh for.
+	for wrongHome, want := range map[string]error{home: ErrQuickDeleteChanged, home + "/different": ErrQuickDeleteUnavailable} {
 		err := c.QuickDelete(t.Context(), home, wrongHome, []Entry{{Name: "keep", IsDir: true}, {Name: "missing"}}, nil)
-		if !errors.Is(err, ErrQuickDeleteChanged) {
-			t.Fatalf("preflight %v", err)
+		if !errors.Is(err, want) {
+			t.Fatalf("preflight %v, want %v", err, want)
 		}
 		if _, err := os.Stat(filepath.Join(root, "keep")); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// TestQuickDeleteThroughLink: a folder reached through a link deletes what
+// it holds, and what the link leads to stays protected.
+func TestQuickDeleteThroughLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need a privilege")
+	}
+	c, root, home := deleteShell(t)
+	mustWrite(t, filepath.Join(root, "releases", "1", "old", "a"), "a")
+	mustWrite(t, filepath.Join(root, "releases", "1", "keep"), "k")
+	for name, to := range map[string]string{"current": "releases/1", "up": "..", "top": "/"} {
+		if err := os.Symlink(to, filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.QuickDelete(t.Context(), home+"/current", home, []Entry{{Name: "old", IsDir: true}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if es, err := os.ReadDir(filepath.Join(root, "releases", "1")); err != nil || len(es) != 1 || es[0].Name() != "keep" {
+		t.Fatalf("left %v, %v", es, err)
+	}
+	// The home folder and a folder at the root, by other names. Entries
+	// that are not there follow, so that nothing goes if a check fails.
+	first := strings.Split(home, "/")[1]
+	for dir, name := range map[string]string{"/up": filepath.Base(root), "/top": first} {
+		err := c.QuickDelete(t.Context(), home+dir, home, []Entry{{Name: name, IsDir: true}, {Name: "missing-entry"}}, nil)
+		if !errors.Is(err, ErrUnsafePath) {
+			t.Fatalf("%s: %v", dir, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "releases", "1", "keep")); err != nil {
+		t.Fatal(err)
 	}
 }
