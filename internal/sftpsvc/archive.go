@@ -136,7 +136,8 @@ func (m *archiveMeter) completed() {
 	}
 }
 
-// 按实际写入量更新，单个大文件复制期间也能响应取消。
+// archiveWriter counts what is written, so that one large file shows its
+// progress and stops when canceled.
 type archiveWriter struct {
 	dst   io.Writer
 	meter *archiveMeter

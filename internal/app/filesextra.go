@@ -6,7 +6,6 @@ import (
 	"errors"
 	"image"
 	"io"
-	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -78,12 +77,14 @@ func (fs *filesState) finishArchive(run *fileWork, err error, now time.Time) boo
 		return false
 	}
 	fs.working = nil
-	// SSH 会话关闭不能证明远端进程已经退出。
+	// Closing the SSH session does not prove the remote process ended.
 	fs.archiveResult = &archiveResult{name: run.name, extract: run.extract, elapsed: now.Sub(run.started), err: err,
 		unconfirmed: run.remote && !run.docker && run.processing && errors.Is(err, context.Canceled)}
 	return true
 }
 
+// workingView shows the compression or extraction under way, with a way
+// to cancel it, then how it ended until dismissed.
 func (a *App) workingView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
 	fs := cn.fs
 	w := fs.working
@@ -170,7 +171,10 @@ func (a *App) workingView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.M
 	})
 }
 
-// startWork keeps progress and results on the UI thread.
+// startWork runs job, a compression or an extraction on a side, off the
+// UI thread; job reports its progress. Once it is done, the side's folder
+// dir lists again, with made (what it made there) chosen; a failure shows
+// on the side.
 func (a *App) startWork(cn *conn, w fileWork, dir, made string, job func(context.Context, func(sftpsvc.ArchiveProgress)) error) {
 	fs := cn.fs
 	ctx, cancel := context.WithCancel(context.Background())
@@ -182,13 +186,11 @@ func (a *App) startWork(cn *conn, w fileWork, dir, made string, job func(context
 	fs.archiveResult = nil
 	a.filesErr(cn, w.remote, nil)
 	go func() {
-		log.Printf("INFO 归档任务开始 解压=%t 远程=%t 容器=%t", w.extract, w.remote, w.docker)
 		err := job(ctx, func(p sftpsvc.ArchiveProgress) {
 			a.post(func() { fs.updateArchive(run, p) })
 		})
 		ended := time.Now()
 		cancel()
-		log.Printf("INFO 归档任务结束 解压=%t 远程=%t 容器=%t 耗时=%s 错误类型=%T 已取消=%t", w.extract, w.remote, w.docker, ended.Sub(w.started), err, errors.Is(err, context.Canceled))
 		a.post(func() {
 			if !fs.finishArchive(run, err, ended) {
 				return
