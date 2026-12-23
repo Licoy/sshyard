@@ -1505,7 +1505,11 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 		a.unfinishedView(c, cn, tok, m)
 		a.noReportView(c, t, cn, tok, m)
 		a.planningView(c, cn, tok, m)
-		a.workingView(c, cn, tok, m)
+		if work := cn.fs.working; work != nil && work.deletion != nil {
+			work.deletion.view(c, tok, m)
+		} else {
+			a.workingView(c, cn, tok, m)
+		}
 		a.skippedView(c, cn, tok, m)
 		a.uploadSkippedView(c, cn, tok, m)
 		// Each side keeps clear of the line the sides are resized by.

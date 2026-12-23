@@ -51,6 +51,7 @@ type nameAsk struct {
 // deleteAsk confirms deleting entries of one side: their paths, and, of
 // one, its name and whether it is a folder.
 type deleteAsk struct {
+	quick  *quickDeleteAsk
 	remote bool
 	paths  []string
 	name   string
@@ -166,8 +167,13 @@ func (a *App) fileEntries(cn *conn, remote bool, m locales.Messages) []menuEntry
 			out = append(out, menuEntry{Icon: icons.Extract, Label: m.ExtractItem(), Disabled: remote && off || fs.working != nil, Do: func() { a.extract(cn, remote, e.Name) }})
 		}
 		out = append(out, menuSep,
-			menuEntry{Icon: icons.Delete, Label: m.DeleteItem(), Mods: deleteMods, Key: deleteKey, Danger: true, Do: func() { a.askDelete(cn, remote, es) }},
-			menuSep)
+			menuEntry{Icon: icons.Delete, Label: m.DeleteItem(), Mods: deleteMods, Key: deleteKey, Danger: true, Do: func() { a.askDelete(cn, remote, es) }})
+		if remote && a.canQuickDelete(cn) {
+			ask := newQuickDeleteAsk(cn, es)
+			out = append(out, menuEntry{Icon: icons.Delete, Label: m.QuickDeleteItem(), Danger: true, Disabled: fs.working != nil,
+				Do: func() { a.askQuickDelete(cn, ask, m) }})
+		}
+		out = append(out, menuSep)
 	}
 	return append(out, a.folderEntries(cn, remote, m)...)
 }
@@ -380,6 +386,10 @@ func (a *App) deleteView(c *ui.Context, cn *conn, m locales.Messages) {
 		return
 	}
 	del := fs.del
+	if del.quick != nil {
+		a.quickDeleteView(c, cn, del, m)
+		return
+	}
 	msg := m.DeleteFileConfirm(del.name)
 	switch {
 	case len(del.paths) > 1:
