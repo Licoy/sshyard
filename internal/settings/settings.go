@@ -81,7 +81,8 @@ type Settings struct {
 	// to the folder its shell was in before, as the shell reported it.
 	ReturnToFolder bool    `json:"returnToFolder"`
 	SidebarWidth   float32 `json:"sidebarWidth"`
-	RailWidth      float32 `json:"railWidth"`
+	// RailWidth is the right rail's width, whose icons grow with it.
+	RailWidth float32 `json:"railWidth"`
 	// TerminalType is the TERM new terminals report, unless their host
 	// names its own (Host.Term); "" is session.DefaultTerm.
 	TerminalType string `json:"terminalType,omitempty"`
@@ -1198,10 +1199,11 @@ func (s Settings) UploadFilterOptions() uploadfilter.Options {
 	return uploadfilter.Options{IgnoreSystemFiles: !s.UploadSystemFiles, UseGitignore: s.UseGitignore}
 }
 
-// The right toolbar keeps a usable target even at its narrowest.
+// The right rail's width: as wide as the status bar is high unless the
+// user widens it.
 const (
 	RailWidthMin     = 30
-	RailWidthDefault = 40
+	RailWidthDefault = RailWidthMin
 	RailWidthMax     = 64
 )
 

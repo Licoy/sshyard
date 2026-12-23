@@ -81,14 +81,22 @@ func railRows(hidden []string) (top, bottom []string) {
 	return top, bottom
 }
 
-// 拖动时只更新当前窗口的预览，松手后再保存，避免每帧写设置。
+// railGrip is how wide the handle over the rail's line is: as far past the
+// line on each side as the narrowest rail's buttons keep from it.
+const railGrip = 7
+
+// railDivider is the line at the rail's left edge, with a handle over it
+// that takes no room of its own, and returns the rail's width. A drag only
+// previews the width in this window; it is saved once let go.
 func (a *App) railDivider(c *ui.Context, m locales.Messages, tok theme.Tokens) float32 {
-	grip := ui.Box(c.Key("rail-divider")).Width(theme.Space(2)).FillHeight().Shrink(0).
+	a.backgroundSeparator(c, tok.GlassEdge, a.chromeFill(tok.Glass)).Width(1).FillHeight().Shrink(0)
+	grip := ui.Box(c.Key("rail-divider")).Absolute().Top(0).Bottom(0).Width(railGrip).
 		Cursor(ui.CursorResizeEW).Focusable().Role(ui.RoleSplitter).Label(m.RailResize()).Tooltip(m.RailResize()).
-		AlignItems(ui.Center).Background(a.chromeFill(tok.Glass))
+		AlignItems(ui.Center)
 	delta := ui.Local(grip, "drag", func() float32 { return 0 })
 	dx, _, held := grip.Dragged()
-	// 保留越过边界的位移，拖回分隔线时再开始反向移动。
+	// Kept past the limits, so that dragging back moves the line only once
+	// the pointer is over it again.
 	*delta -= dx
 	if grip.DoubleClicked() {
 		*delta = settings.RailWidthDefault - a.settings.RailWidth
@@ -112,15 +120,19 @@ func (a *App) railDivider(c *ui.Context, m locales.Messages, tok theme.Tokens) f
 			}
 		}
 	}
-	line := tok.GlassEdge
+	grip.Right(width - (railGrip-1)/2)
 	if held || grip.Hovered() {
-		line = tok.Accent
+		grip.Children(func() { ui.Box(c).Width(1).FillHeight().Background(tok.Accent) })
 	}
-	grip.Children(func() { ui.Box(c).Width(1).FillHeight().Background(line) })
 	return width
 }
 
-// railView keeps the quick actions below a scrollable group of tools.
+// railIcon is the size of the icons of a rail of width.
+func railIcon(width float32) float32 { return Small + (width-settings.RailWidthMin)/2 }
+
+// railView is the rail: the items the user did not hide, in their groups,
+// which scroll when the window is too short for them, and the bottom ones
+// under them. Its menu, and each item's, choose the items.
 func (a *App) railView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	width := a.railDivider(c, m, tok)
 	cn := a.focused()
@@ -131,7 +143,7 @@ func (a *App) railView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		ui.Scroll(c.Key("rail-tools")).Grow(1).Shrink(1).MinHeight(0).FillWidth().AlignItems(ui.Center).Gap(theme.Space(1)).Children(func() {
 			for i, id := range top {
 				if id == railSep {
-					ui.Box(c.Key("sep" + strconv.Itoa(i))).Width(width / 2).Height(1).Shrink(0).MarginY(theme.Space(1)).Background(tok.Line)
+					ui.Box(c.Key("sep" + strconv.Itoa(i))).Width(railIcon(width)).Height(1).Shrink(0).MarginY(theme.Space(1)).Background(tok.Line)
 					continue
 				}
 				a.railButton(c, m, cn, id, width)
@@ -215,7 +227,7 @@ func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string,
 	default:
 		return
 	}
-	b.Size = Small + (width-settings.RailWidthMin)/2
+	b.Size = railIcon(width)
 	pad := (width - theme.Space(1.5) - b.Size) / 2
 	el := b.Show(c, "rail:"+id).Padding(pad).Shrink(0)
 	a.contextMenu(el, func() []menuEntry { return a.railEntries(m, id) })

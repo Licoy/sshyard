@@ -19663,11 +19663,11 @@ func (msgs Messages) ToolPanesTabs() string {
 	return Catalog.Format(msgs.locale, "toolPanesTabs", nil)
 }
 
-// RailResize says "Drag to resize the right toolbar. Double-click to reset."
+// RailResize says "Drag to resize the rail. Double-click to reset."
 // in the language the app shows.
 func RailResize() string { return In(i18n.Locale()).RailResize() }
 
-// RailResize says "Drag to resize the right toolbar. Double-click to reset."
+// RailResize says "Drag to resize the rail. Double-click to reset."
 // in the language of msgs.
 func (msgs Messages) RailResize() string {
 	return Catalog.Format(msgs.locale, "railResize", nil)
