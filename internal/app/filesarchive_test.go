@@ -11,9 +11,14 @@ import (
 
 func TestArchiveCancellationState(t *testing.T) {
 	for _, tc := range []struct {
-		name                        string
-		remote, docker, unconfirmed bool
-	}{{"local", false, false, false}, {"ssh", true, false, true}, {"docker", true, true, false}} {
+		name                                 string
+		remote, docker, started, unconfirmed bool
+	}{
+		{"local", false, false, true, false},
+		{"ssh", true, false, true, true},
+		{"ssh before the command", true, false, false, false},
+		{"docker", true, true, true, false},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := newFilesState(nil)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -21,6 +26,10 @@ func TestArchiveCancellationState(t *testing.T) {
 			run := &fileWork{remote: tc.remote, docker: tc.docker, started: time.Now(), cancel: cancel}
 			fs.working = run
 			run.requestCancel()
+			if tc.started {
+				// Reported just before the cancel, seen after it.
+				fs.updateArchive(run, sftpsvc.ArchiveProgress{})
+			}
 			if !run.canceling || ctx.Err() != context.Canceled || fs.working != run || fs.archiveResult != nil {
 				t.Fatal("cancellation must keep job active until worker returns")
 			}

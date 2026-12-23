@@ -49,10 +49,10 @@ type fileWork struct {
 }
 
 type archiveResult struct {
-	name                         string
-	extract, docker, unconfirmed bool
-	elapsed                      time.Duration
-	err                          error
+	name                 string
+	extract, unconfirmed bool
+	elapsed              time.Duration
+	err                  error
 }
 
 func (w *fileWork) requestCancel() {
@@ -63,8 +63,12 @@ func (w *fileWork) requestCancel() {
 }
 
 func (fs *filesState) updateArchive(run *fileWork, p sftpsvc.ArchiveProgress) {
-	if fs.working == run && !run.canceling {
-		run.processing = true
+	if fs.working != run {
+		return
+	}
+	// Even once canceled: the command may have been sent by then.
+	run.processing = true
+	if !run.canceling {
 		run.progress = p
 	}
 }
@@ -75,8 +79,8 @@ func (fs *filesState) finishArchive(run *fileWork, err error, now time.Time) boo
 	}
 	fs.working = nil
 	// SSH 会话关闭不能证明远端进程已经退出。
-	fs.archiveResult = &archiveResult{name: run.name, extract: run.extract, docker: run.docker, elapsed: now.Sub(run.started), err: err,
-		unconfirmed: run.remote && !run.docker && errors.Is(err, context.Canceled)}
+	fs.archiveResult = &archiveResult{name: run.name, extract: run.extract, elapsed: now.Sub(run.started), err: err,
+		unconfirmed: run.remote && !run.docker && run.processing && errors.Is(err, context.Canceled)}
 	return true
 }
 
@@ -123,11 +127,7 @@ func (a *App) workingView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.M
 			if r.extract {
 				title = m.ArchiveExtractFailed(name)
 			}
-			detail = securityErrorText(m, r.err)
-			if r.docker {
-				detail, _ = containerFilesError(m, r.err)
-			}
-			detail = a.pv(shownName(detail))
+			// The side shows why (filesErr), masked in privacy mode.
 		default:
 			title, col, ic = m.ArchiveCompressed(name), tok.Success, icons.Check
 			if r.extract {
