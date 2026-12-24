@@ -134,6 +134,9 @@ type Host struct {
 	TerminalDir string `json:"terminalDir,omitempty"`
 	RemoteDir   string `json:"remoteDir,omitempty"`
 	LocalDir    string `json:"localDir,omitempty"`
+	// PathFavorites are the folders of an SSH host kept to go back to, in
+	// the user's order.
+	PathFavorites []PathFavorite `json:"pathFavorites,omitempty"`
 	// SFTPSudo runs the SFTP server of an SSH host's Files panes as root
 	// through sudo, which the login password, or one typed, answers.
 	SFTPSudo bool `json:"sftpSudo,omitempty"`
@@ -303,6 +306,7 @@ func (h *Host) Normalize() {
 	} else {
 		h.Serial, h.NewLine, h.LocalEcho, h.Backspace = nil, "", false, ""
 		h.TerminalDir, h.RemoteDir, h.LocalDir = cleanDir(h.TerminalDir), cleanDir(h.RemoteDir), cleanDir(h.LocalDir)
+		h.PathFavorites = normalizePathFavorites(h.PathFavorites)
 		if h.FileProtocol == FileSCP {
 			h.SFTPSudo = false
 		}
@@ -431,7 +435,7 @@ func (h Host) Validate() error {
 	case h.FileProtocol != FileAuto && h.FileProtocol != FileSFTP && h.FileProtocol != FileSCP:
 		return &FieldError{"fileProtocol", "unknown"}
 	}
-	return nil
+	return validatePathFavorites(h.PathFavorites)
 }
 
 // ErrNotFound reports an ID the store does not have.

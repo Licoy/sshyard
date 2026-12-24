@@ -92,7 +92,12 @@ func (a *App) groupTree(c *ui.Context, m locales.Messages, tok theme.Tokens, g s
 // first, and for the last down to the middle of its first row and into it,
 // round at the turn.
 func groupGuide(p *ui.Painter, r ui.Rect, tok theme.Tokens, first, last bool) {
-	x := r.X + theme.Space(2) + 7 // under the group's arrow
+	treeGuide(p, r, tok, theme.Space(2)+7, first, last) // under the group's arrow
+}
+
+// treeGuide is groupGuide, dx in from the row's start.
+func treeGuide(p *ui.Painter, r ui.Rect, tok theme.Tokens, dx float32, first, last bool) {
+	x := r.X + dx
 	top := r.Y - theme.Space(0.5) // across the gap above it
 	if first {
 		top -= theme.Space(1.5)

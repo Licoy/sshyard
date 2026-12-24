@@ -3729,6 +3729,246 @@ func (msgs Messages) DefaultDirsHint() string {
 	return Catalog.Format(msgs.locale, "defaultDirsHint", nil)
 }
 
+// PathFavorites says "Path Favorites"
+// in the language the app shows.
+func PathFavorites() string { return In(i18n.Locale()).PathFavorites() }
+
+// PathFavorites says "Path Favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavorites() string {
+	return Catalog.Format(msgs.locale, "pathFavorites", nil)
+}
+
+// PathFavoritesEmpty says "No path favorites yet"
+// in the language the app shows.
+func PathFavoritesEmpty() string { return In(i18n.Locale()).PathFavoritesEmpty() }
+
+// PathFavoritesEmpty says "No path favorites yet"
+// in the language of msgs.
+func (msgs Messages) PathFavoritesEmpty() string {
+	return Catalog.Format(msgs.locale, "pathFavoritesEmpty", nil)
+}
+
+// PathFavoriteAddHere says "Add Current Path to Favorites"
+// in the language the app shows.
+func PathFavoriteAddHere() string { return In(i18n.Locale()).PathFavoriteAddHere() }
+
+// PathFavoriteAddHere says "Add Current Path to Favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteAddHere() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteAddHere", nil)
+}
+
+// PathFavoriteRemoveHere says "Remove Current Path from Favorites"
+// in the language the app shows.
+func PathFavoriteRemoveHere() string { return In(i18n.Locale()).PathFavoriteRemoveHere() }
+
+// PathFavoriteRemoveHere says "Remove Current Path from Favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteRemoveHere() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteRemoveHere", nil)
+}
+
+// PathFavoriteAdd says "Add to Path Favorites"
+// in the language the app shows.
+func PathFavoriteAdd() string { return In(i18n.Locale()).PathFavoriteAdd() }
+
+// PathFavoriteAdd says "Add to Path Favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteAdd() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteAdd", nil)
+}
+
+// PathFavoriteRemove says "Remove from Path Favorites"
+// in the language the app shows.
+func PathFavoriteRemove() string { return In(i18n.Locale()).PathFavoriteRemove() }
+
+// PathFavoriteRemove says "Remove from Path Favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteRemove() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteRemove", nil)
+}
+
+// PathFavoriteAdded says "Added {name} to Path Favorites"
+// in the language the app shows.
+func PathFavoriteAdded(name string) string { return In(i18n.Locale()).PathFavoriteAdded(name) }
+
+// PathFavoriteAdded says "Added {name} to Path Favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteAdded(name string) string {
+	return Catalog.Format(msgs.locale, "pathFavoriteAdded", map[string]any{"name": name})
+}
+
+// PathFavoritesManage says "Manage Path Favorites…"
+// in the language the app shows.
+func PathFavoritesManage() string { return In(i18n.Locale()).PathFavoritesManage() }
+
+// PathFavoritesManage says "Manage Path Favorites…"
+// in the language of msgs.
+func (msgs Messages) PathFavoritesManage() string {
+	return Catalog.Format(msgs.locale, "pathFavoritesManage", nil)
+}
+
+// PathFavoriteSaveHost says "Save this host first"
+// in the language the app shows.
+func PathFavoriteSaveHost() string { return In(i18n.Locale()).PathFavoriteSaveHost() }
+
+// PathFavoriteSaveHost says "Save this host first"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteSaveHost() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteSaveHost", nil)
+}
+
+// PathFavoriteGo says "Go to This Path"
+// in the language the app shows.
+func PathFavoriteGo() string { return In(i18n.Locale()).PathFavoriteGo() }
+
+// PathFavoriteGo says "Go to This Path"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteGo() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteGo", nil)
+}
+
+// PathFavoriteTerminal says "Open in New Terminal"
+// in the language the app shows.
+func PathFavoriteTerminal() string { return In(i18n.Locale()).PathFavoriteTerminal() }
+
+// PathFavoriteTerminal says "Open in New Terminal"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteTerminal() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteTerminal", nil)
+}
+
+// PathFavoriteFiles says "Open in Files Pane"
+// in the language the app shows.
+func PathFavoriteFiles() string { return In(i18n.Locale()).PathFavoriteFiles() }
+
+// PathFavoriteFiles says "Open in Files Pane"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteFiles() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteFiles", nil)
+}
+
+// PathFavoritesShow says "Show Path Favorites"
+// in the language the app shows.
+func PathFavoritesShow() string { return In(i18n.Locale()).PathFavoritesShow() }
+
+// PathFavoritesShow says "Show Path Favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavoritesShow() string {
+	return Catalog.Format(msgs.locale, "pathFavoritesShow", nil)
+}
+
+// PathFavoritesHide says "Hide Path Favorites"
+// in the language the app shows.
+func PathFavoritesHide() string { return In(i18n.Locale()).PathFavoritesHide() }
+
+// PathFavoritesHide says "Hide Path Favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavoritesHide() string {
+	return Catalog.Format(msgs.locale, "pathFavoritesHide", nil)
+}
+
+// PathFavoriteBusy says "The terminal is running a program, so the path was not changed"
+// in the language the app shows.
+func PathFavoriteBusy() string { return In(i18n.Locale()).PathFavoriteBusy() }
+
+// PathFavoriteBusy says "The terminal is running a program, so the path was not changed"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteBusy() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteBusy", nil)
+}
+
+// PathFavoriteNotAtPrompt says "The terminal is not at an empty prompt, so the path was not changed"
+// in the language the app shows.
+func PathFavoriteNotAtPrompt() string { return In(i18n.Locale()).PathFavoriteNotAtPrompt() }
+
+// PathFavoriteNotAtPrompt says "The terminal is not at an empty prompt, so the path was not changed"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteNotAtPrompt() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteNotAtPrompt", nil)
+}
+
+// PathFavoriteFilled says "The cd command is filled in. Press Enter to run it"
+// in the language the app shows.
+func PathFavoriteFilled() string { return In(i18n.Locale()).PathFavoriteFilled() }
+
+// PathFavoriteFilled says "The cd command is filled in. Press Enter to run it"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteFilled() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteFilled", nil)
+}
+
+// PathFavoriteNewRow says "Add Path"
+// in the language the app shows.
+func PathFavoriteNewRow() string { return In(i18n.Locale()).PathFavoriteNewRow() }
+
+// PathFavoriteNewRow says "Add Path"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteNewRow() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteNewRow", nil)
+}
+
+// PathFavoritePath says "Path"
+// in the language the app shows.
+func PathFavoritePath() string { return In(i18n.Locale()).PathFavoritePath() }
+
+// PathFavoritePath says "Path"
+// in the language of msgs.
+func (msgs Messages) PathFavoritePath() string {
+	return Catalog.Format(msgs.locale, "pathFavoritePath", nil)
+}
+
+// PathFavoriteDrag says "Drag to Reorder"
+// in the language the app shows.
+func PathFavoriteDrag() string { return In(i18n.Locale()).PathFavoriteDrag() }
+
+// PathFavoriteDrag says "Drag to Reorder"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteDrag() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteDrag", nil)
+}
+
+// PathFavoritesHint says "Folders on this server to switch to from the status bar and the sidebar. A path starts with / or ~. Without a name, t…"
+// in the language the app shows.
+func PathFavoritesHint() string { return In(i18n.Locale()).PathFavoritesHint() }
+
+// PathFavoritesHint says "Folders on this server to switch to from the status bar and the sidebar. A path starts with / or ~. Without a name, t…"
+// in the language of msgs.
+func (msgs Messages) PathFavoritesHint() string {
+	return Catalog.Format(msgs.locale, "pathFavoritesHint", nil)
+}
+
+// PathFavoriteInvalid says "Each path favorite needs a path starting with / or ~"
+// in the language the app shows.
+func PathFavoriteInvalid() string { return In(i18n.Locale()).PathFavoriteInvalid() }
+
+// PathFavoriteInvalid says "Each path favorite needs a path starting with / or ~"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteInvalid() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteInvalid", nil)
+}
+
+// PathFavoriteDuplicate says "Path favorites list the same path twice"
+// in the language the app shows.
+func PathFavoriteDuplicate() string { return In(i18n.Locale()).PathFavoriteDuplicate() }
+
+// PathFavoriteDuplicate says "Path favorites list the same path twice"
+// in the language of msgs.
+func (msgs Messages) PathFavoriteDuplicate() string {
+	return Catalog.Format(msgs.locale, "pathFavoriteDuplicate", nil)
+}
+
+// PathFavoritesTooMany says "A host keeps at most {max} path favorites"
+// in the language the app shows.
+func PathFavoritesTooMany(max string) string { return In(i18n.Locale()).PathFavoritesTooMany(max) }
+
+// PathFavoritesTooMany says "A host keeps at most {max} path favorites"
+// in the language of msgs.
+func (msgs Messages) PathFavoritesTooMany(max string) string {
+	return Catalog.Format(msgs.locale, "pathFavoritesTooMany", map[string]any{"max": max})
+}
+
 // FieldProxy says "Proxy"
 // in the language the app shows.
 func FieldProxy() string { return In(i18n.Locale()).FieldProxy() }

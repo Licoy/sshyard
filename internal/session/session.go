@@ -782,11 +782,14 @@ func (s *Session) enterShell(ctx context.Context, client *ssh.Client, shell *ssh
 	}
 }
 
-// cdLine is the line changing a shell to dir, single-quoted as POSIX
-// shells and fish read it, with "~" left to the shell to expand.
+// cdLine is the line changing a shell to dir (CdCommand).
 // Its leading space keeps it out of the history of shells that ignore
 // such lines.
-func cdLine(dir string) string {
+func cdLine(dir string) string { return " " + CdCommand(dir) + "\r" }
+
+// CdCommand is the command changing a shell to dir, single-quoted as POSIX
+// shells and fish read it, with "~" left to the shell to expand.
+func CdCommand(dir string) string {
 	arg := ShellQuote(dir)
 	switch {
 	case dir == "~":
@@ -794,7 +797,7 @@ func cdLine(dir string) string {
 	case strings.HasPrefix(dir, "~/"):
 		arg = "~/" + ShellQuote(dir[2:])
 	}
-	return " cd " + arg + "\r"
+	return "cd " + arg
 }
 
 // ShellQuote is s as one word for a POSIX shell: single-quoted, each

@@ -256,6 +256,7 @@ type remoteSide struct {
 	sideList
 	client   *sftpsvc.Client
 	home     string // the server's home folder, once connected
+	start    string // the folder to open on, "~" under home; "" for the host's
 	connects int    // the connection the client is on
 	opening  bool
 	err      string
@@ -593,7 +594,10 @@ func (a *App) ensureSFTP(cn *conn) {
 	}
 	s.opening, s.err, s.listErr, s.openErr = true, "", false, nil
 	connects := st.Connects
-	dir, start := s.dir, cn.host.RemoteDir
+	dir, start, asked := s.dir, cn.host.RemoteDir, s.start != ""
+	if asked {
+		start = s.start
+	}
 	if target != nil {
 		start = ""
 	}
@@ -616,6 +620,7 @@ func (a *App) ensureSFTP(cn *conn) {
 		var home string
 		var es []sftpsvc.Entry
 		var un []sftpsvc.Unfinished
+		var startErr error
 		if err == nil {
 			home, err = c.Home()
 		}
@@ -626,6 +631,9 @@ func (a *App) ensureSFTP(cn *conn) {
 			if es, un, err = c.ListUnfinished(d); err == nil {
 				dir, listed = d, true
 			} else {
+				if asked {
+					startErr = err
+				}
 				err = nil
 			}
 		}
@@ -663,6 +671,10 @@ func (a *App) ensureSFTP(cn *conn) {
 			s.listSeq++
 			s.cache = []dirListing{{dir: dir, entries: es, unfinished: un}}
 			s.show(dir, es)
+			s.start = ""
+			if startErr != nil {
+				s.err, s.listErr = startErr.Error(), true
+			}
 			cn.fs.publish(c, connects, nil)
 			if cn.kind == layout.Files {
 				a.readNames(cn, c)

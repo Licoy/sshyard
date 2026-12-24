@@ -127,6 +127,9 @@ func (a *App) fileEntries(cn *conn, remote bool, m locales.Messages) []menuEntry
 		case !one:
 		case e.IsDir:
 			out = append(out, menuEntry{Icon: icons.OpenFile, Label: m.OpenFolder(), Do: func() { a.goTo(cn, remote, p) }})
+			if remote && hasPaths(cn) {
+				out = append(out, a.pathEntry(cn, p, m))
+			}
 		case isImage(e):
 			out = append(out, menuEntry{Icon: icons.Image, Label: m.PreviewItem(), Key: ui.KeySpace, Disabled: remote && off,
 				Do: func() { a.openPreview(cn, remote, e.Name) }})

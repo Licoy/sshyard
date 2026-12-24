@@ -130,9 +130,12 @@ func (a *App) crumbsBar(c *ui.Context, cn *conn, remote bool, tok theme.Tokens, 
 	}
 	bar := ui.Row(c.Key(key)).Height(22*z).Shrink(0).FillWidth().MinWidth(0).AlignItems(ui.Center).Padding(0, 2).
 		Role(ui.RoleGroup).Label(m.CrumbsLabel())
-	// A double click beside the crumbs types a path, as the button does.
+	star, width := remote && hasPaths(cn), bar.Bounds().W
+	// A double click beside the crumbs types a path, as the button does. On
+	// the star it is two clicks of the star.
 	bar.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind == ui.InputPointerDown && ev.Button == 0 && ev.Clicks == 2 {
+		onStar := star && ev.X >= width-2*crumbTypeButton-4
+		if ev.Kind == ui.InputPointerDown && ev.Button == 0 && ev.Clicks == 2 && !onStar {
 			sd.startTyping()
 			return true
 		}
@@ -163,6 +166,9 @@ func (a *App) crumbsBar(c *ui.Context, cn *conn, remote bool, tok theme.Tokens, 
 		widths[i] = w + crumbPad + chevron
 	}
 	room := bar.Bounds().W - 4 - crumbTypeButton
+	if star {
+		room -= crumbTypeButton
+	}
 	if n := sd.chosen.Len(); n > 1 {
 		w, _ := c.MeasureText(0, ui.Span{Text: m.ItemsSelected(n), Size: theme.Caption * z})
 		room -= w + theme.Space(3)
@@ -213,6 +219,9 @@ func (a *App) crumbsBar(c *ui.Context, cn *conn, remote bool, tok theme.Tokens, 
 		ui.Spacer(c)
 		if n := sd.chosen.Len(); n > 1 {
 			ui.Text(c, m.ItemsSelected(n)).FontSize(theme.Caption * z).TextColor(tok.TextMuted).SingleLine().Shrink(0).MarginStart(theme.Space(3))
+		}
+		if star {
+			a.pathStar(c, cn, m)
 		}
 		if (IconButton{Icon: icons.Edit, Label: m.TypePath(), Size: Tiny}).Clicked(c, "typepath") {
 			sd.startTyping()
@@ -266,7 +275,8 @@ func driveCrumbButton(c *ui.Context, tok theme.Tokens, key, label, tip string, i
 	return b
 }
 
-// crumbTypeButton is the room the button that types a path takes.
+// crumbTypeButton is the room the button that types a path takes, as the
+// one that adds it to the path favorites does.
 const crumbTypeButton = 20
 
 // startTyping shows the side's path field on the folder shown.

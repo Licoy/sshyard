@@ -158,6 +158,12 @@ func (a *App) restoreGroupSections(sections map[string]bool) {
 			a.sections[key] = &open
 		}
 	}
+	for _, h := range a.store.List() {
+		key := pathSection(h.ID)
+		if open, ok := sections[key]; ok {
+			a.sections[key] = &open
+		}
+	}
 }
 
 // Establish a baseline only when serialization succeeds, retaining diagnostics on failure.

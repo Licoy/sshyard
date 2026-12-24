@@ -2,7 +2,6 @@ package app
 
 import (
 	"github.com/Licoy/sshyard/internal/icons"
-	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
@@ -12,7 +11,8 @@ import (
 const statusBarHeight = 30
 
 // statusBar is the band along the bottom of the content: on the left the
-// focused session (its state, time connected, directory) and
+// focused session (its state, time connected, directory, which opens its
+// host's path favorites) and
 // what runs (sessions, forwards, an update); on the right IconButtons to
 // a local terminal, the theme, privacy, the command palette and the
 // shortcuts. The settings
@@ -68,13 +68,7 @@ func (a *App) statusSession(c *ui.Context, m locales.Messages, tok theme.Tokens)
 		statusItem(c, "up", icons.Uptime, fmtDur(m, since), m.SysConnectedFor()+" "+fmtDur(m, since), tok.TextMuted)
 		tickDur(c, since)
 	}
-	if cn.kind == layout.Terminal && cn.cwd != "" {
-		el := ui.Row(c.Key("cwd")).Gap(4).Shrink(1).MinWidth(0).AlignItems(ui.Center).Label(m.StatusWorkingDir()).Tooltip(cn.cwd)
-		el.Children(func() {
-			ui.Icon(c, icons.Folder.SVG).Size(12, 12).Shrink(0).TextColor(tok.TextMuted)
-			ui.Text(c, cn.cwd).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
-		})
-	}
+	a.statusPath(c, m, tok, cn)
 }
 
 func (a *App) statusCounts(c *ui.Context, m locales.Messages, tok theme.Tokens) {

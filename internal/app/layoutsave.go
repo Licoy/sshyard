@@ -119,6 +119,12 @@ func (a *App) groupLayoutSnapshot() layoutSnap {
 			snap.Sections[key] = false
 		}
 	}
+	for _, h := range a.store.List() {
+		key := pathSection(h.ID)
+		if open := a.sections[key]; open != nil && !*open && len(h.PathFavorites) > 0 {
+			snap.Sections[key] = false
+		}
+	}
 	return snap
 }
 func (a *App) snapNode(n *layout.Node) *nodeSnap {

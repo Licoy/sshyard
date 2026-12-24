@@ -117,6 +117,7 @@ type hostForm struct {
 	streamForm
 	rdpForm
 	renewalForm
+	pathForm
 }
 
 // authChoice is one option of the editor's auth select.
@@ -191,6 +192,7 @@ func (a *App) openEditor(h *assets.Host) {
 		}
 		f.netOpen = f.proxy != "" || len(f.jumps) > 0 || f.connectTimeout != ""
 		f.termDir, f.remoteDir, f.localDir = h.TerminalDir, h.RemoteDir, h.LocalDir
+		f.loadPaths(h.PathFavorites)
 		f.tmux = h.Tmux
 		if h.SSH() && h.Startup {
 			if data, err := a.kc.Get(keychain.HostStartup(h.ID)); err == nil {
@@ -253,6 +255,10 @@ func (a *App) openEditor(h *assets.Host) {
 			}
 		}
 	}
+	if h != nil && a.editPaths == h.ID && h.ID != "" {
+		f.pathsOpen, f.pathsShow = true, true
+	}
+	a.editPaths = ""
 	a.form, a.editing = f, true
 }
 
@@ -321,6 +327,12 @@ func fieldError(m locales.Messages, err error) string {
 		return m.TermTypeInvalid()
 	case fe.Field == "startup":
 		return m.StartupInvalid()
+	case fe.Field == "pathFavorites" && fe.Reason == "taken":
+		return m.PathFavoriteDuplicate()
+	case fe.Field == "pathFavorites" && fe.Reason == "too many":
+		return m.PathFavoritesTooMany(strconv.Itoa(assets.PathFavoritesMax))
+	case fe.Field == "pathFavorites":
+		return m.PathFavoriteInvalid()
 	case fe.Field == "preConnect":
 		return m.PreConnectInvalid()
 	case fe.Field == "jump" && fe.Reason == "not ssh":
@@ -383,6 +395,7 @@ func (a *App) SaveForm(m locales.Messages) bool {
 	h.ProxyID = f.proxy
 	h.JumpChain = slices.Clone(f.jumps)
 	h.TerminalDir, h.RemoteDir, h.LocalDir = f.termDir, f.remoteDir, f.localDir
+	h.PathFavorites = f.pathFavorites()
 	h.Tmux = strings.TrimSpace(f.tmux)
 	h.Encoding = string(f.encoding)
 	h.Term = f.term
@@ -617,6 +630,15 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 								ui.Collapsible(c.Key("f:dirs"), m.DefaultDirs(), &f.dirsOpen, func() {
 									a.dirFields(c, m, tok, f)
 								})
+							})
+							sideField(c, "", func() {
+								sec := ui.Collapsible(c.Key("f:paths"), m.PathFavorites(), &f.pathsOpen, func() {
+									a.pathFields(c, m, tok, f)
+								})
+								if f.pathsShow {
+									sec.ScrollIntoView()
+									f.pathsShow = false
+								}
 							})
 							fileProtocolField(c, m, tok, f)
 							if fileProtocols[f.fileProtoIdx] != assets.FileSCP {

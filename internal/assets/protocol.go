@@ -151,6 +151,7 @@ func (h *Host) normalizeStream() {
 	h.AskPassphrase, h.Certificate = false, ""
 	h.CwdFollow = false
 	h.TerminalDir, h.RemoteDir, h.LocalDir, h.Tmux = "", "", "", ""
+	h.PathFavorites = nil
 	h.Startup, h.PreConnect, h.PreConnectTimeout = false, false, 0
 	if h.Protocol != ProtoTelnet {
 		h.ConnectTimeout = 0

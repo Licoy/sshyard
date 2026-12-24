@@ -49,6 +49,7 @@ var (
 	SettingsOn   = load("settings-3-fill")
 	Star         = load("star-line")
 	StarOn       = load("star-fill")
+	DragHandle   = load("draggable")
 	Folder       = load("folder-3-line")
 	FolderOn     = load("folder-3-fill")
 	File         = load("file-3-line")

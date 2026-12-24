@@ -67,6 +67,12 @@ func inputReady(c *conn) error {
 
 // sendInputTo is sendInput to the terminal c, nil when it is gone.
 func (a *App) sendInputTo(c *conn, content func() (string, error), sendEnter bool) error {
+	return a.writeInputTo(c, content, sendEnter, a.snippetSendResult)
+}
+
+// writeInputTo is sendInputTo with done told, on the UI thread, how the
+// write went.
+func (a *App) writeInputTo(c *conn, content func() (string, error), sendEnter bool, done func(error)) error {
 	if err := inputReady(c); err != nil {
 		return err
 	}
@@ -93,7 +99,7 @@ func (a *App) sendInputTo(c *conn, content func() (string, error), sendEnter boo
 				v.offset, v.scrollAcc = 0, 0
 				v.selected, v.selecting = false, false
 			}
-			a.snippetSendResult(err)
+			done(err)
 		})
 	}()
 	return nil

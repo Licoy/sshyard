@@ -245,6 +245,10 @@ func (a *App) selectedHost() string {
 // end of its row: two small IconButtons and the gap between them.
 const hostActionsWidth = 2*24 + 2 + 4
 
+// pathFoldWidth is the room the arrow of a host's path favorites takes at
+// the end of its row.
+const pathFoldWidth = 20 + 2
+
 // renewalMarkWidth is the room the mark of a renewal soon takes at the
 // end of a sidebar host's row, beside its latency, in place of its
 // actions.
@@ -257,7 +261,8 @@ var renewalMarkWidth = 14 + theme.Space(1)
 // mark at the end that its subscription renews soon. Resting the pointer
 // on it shows its card; its latency shows at the end while its actions
 // do not. The item lays its children out reversed, so that
-// the tile it is given (after its label, as a badge) comes first.
+// the tile it is given (after its label, as a badge) comes first. Its path
+// favorites follow it, until folded.
 func (a *App) hostItem(c *ui.Context, m locales.Messages, h assets.Host, prefix string) {
 	tok := currentTokens(c)
 	label := a.hostRowLabel(h, prefix != "")
@@ -272,6 +277,13 @@ func (a *App) hostItem(c *ui.Context, m locales.Messages, h assets.Host, prefix 
 		a.locateMark(c, tok, it, h.ID)
 	}
 	more := "more:" + prefix + h.ID
+	// A host with path favorites has the arrow showing them at its end,
+	// after its marks and its actions.
+	fold := len(h.PathFavorites) > 0 && !a.multi.on
+	end := float32(0)
+	if fold {
+		end = pathFoldWidth
+	}
 	shown := chosen || !a.multi.on && it.Hovered() || a.menu.key == more
 	days, soon := h.Renewal.Reminding(c.Now())
 	lat, measured := a.pingOf(h)
@@ -284,9 +296,9 @@ func (a *App) hostItem(c *ui.Context, m locales.Messages, h assets.Host, prefix 
 	}
 	switch {
 	case shown:
-		it.Padding(theme.Space(1.5), hostActionsWidth, theme.Space(1.5), theme.Space(2))
-	case marks > 0:
-		it.Padding(theme.Space(1.5), marks+theme.Space(3), theme.Space(1.5), theme.Space(2))
+		it.Padding(theme.Space(1.5), hostActionsWidth+end, theme.Space(1.5), theme.Space(2))
+	case marks+end > 0:
+		it.Padding(theme.Space(1.5), marks+end+theme.Space(3), theme.Space(1.5), theme.Space(2))
 	}
 	it.Children(func() {
 		// Laid out reversed: the check box comes before the tile.
@@ -305,7 +317,7 @@ func (a *App) hostItem(c *ui.Context, m locales.Messages, h assets.Host, prefix 
 			pickBox(c, "pick", label, state, func(on bool) { a.pickHost(h.ID, on) })
 		}
 		if marks > 0 && !shown {
-			ui.Row(c.Key("marks")).Absolute().Top(0).Bottom(0).Right(theme.Space(2)).Gap(theme.Space(1)).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("marks")).Absolute().Top(0).Bottom(0).Right(theme.Space(2) + end).Gap(theme.Space(1)).AlignItems(ui.Center).Children(func() {
 				if soon {
 					ui.Box(c.Key("renewal")).Shrink(0).Label(m.RenewalSoon(renewWhen(m, days))).Children(func() {
 						ui.Icon(c, icons.Renewal.SVG).Size(14, 14).TextColor(renewalColor(tok, h.Renewal, c.Now()))
@@ -317,7 +329,7 @@ func (a *App) hostItem(c *ui.Context, m locales.Messages, h assets.Host, prefix 
 			})
 		}
 		// Shown while its menu is open, which outlives the hover.
-		acts := ui.Row(c.Key("acts")).Absolute().Top(0).Bottom(0).Right(4).Gap(2).AlignItems(ui.Center)
+		acts := ui.Row(c.Key("acts")).Absolute().Top(0).Bottom(0).Right(4 + end).Gap(2).AlignItems(ui.Center)
 		if !shown {
 			acts.Invisible()
 		}
@@ -329,6 +341,18 @@ func (a *App) hostItem(c *ui.Context, m locales.Messages, h assets.Host, prefix 
 				return a.hostEntries(m, h)
 			})
 		})
+		if fold {
+			open := a.section(pathSection(h.ID))
+			b := IconButton{Icon: icons.GroupClosed, Label: m.PathFavoritesShow(), Size: Tiny}
+			if *open {
+				b.Icon, b.Label = icons.GroupOpen, m.PathFavoritesHide()
+			}
+			ui.Row(c.Key("fold")).Absolute().Top(0).Bottom(0).Right(4).AlignItems(ui.Center).Children(func() {
+				if b.Clicked(c, "paths") {
+					*open = !*open
+				}
+			})
+		}
 	})
 	a.hostCardOn(c, m, tok, it, prefix+h.ID, h)
 	switch {
@@ -339,6 +363,7 @@ func (a *App) hostItem(c *ui.Context, m locales.Messages, h assets.Host, prefix 
 		a.Connect(h.ID, openAt{})
 	}
 	a.contextMenu(it, func() []menuEntry { return a.hostEntries(m, h) })
+	a.hostPaths(c, m, tok, h, prefix)
 }
 
 // hostEntries are what can be done with a sidebar host: its context

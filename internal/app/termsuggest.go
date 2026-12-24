@@ -139,6 +139,54 @@ func readsLine(m vt.Modes, paste bool, reports, enterAt uint64, prompt string) b
 	return cmdline.LooksLikePrompt(prompt)
 }
 
+// lineState is what the cursor's line holds, as far as the screen and the
+// keys typed since Enter tell.
+type lineState int
+
+const (
+	lineOther   lineState = iota // no shell's prompt, or a line typed at one
+	lineEmpty                    // a prompt with nothing typed after it
+	lineUnclear                  // maybe one: the prompt is not known as such
+)
+
+// lineState reads what the cursor's line holds now.
+func (s *termSuggest) lineState(t *vt.Terminal) lineState {
+	var snap vt.Snapshot
+	t.SnapshotInto(&snap, 0)
+	if snap.Modes.AltScreen || snap.Modes.Mouse != vt.MouseOff {
+		return lineOther
+	}
+	before, after, ok := snap.CursorText()
+	// a shell's right prompt aside
+	if !ok || after != "" && !strings.HasPrefix(after, "  ") {
+		return lineOther
+	}
+	return lineStateOf(before, s.prompt, s.typed)
+}
+
+// lineStateOf is the state of the line whose text before the cursor is
+// before, typed characters typed since Enter at prompt, "" when not known.
+func lineStateOf(before, prompt string, typed int) lineState {
+	text := strings.TrimRight(before, " ")
+	looks := cmdline.LooksLikePrompt(before)
+	switch {
+	case text == "":
+		return lineOther
+	case typed > 0 && prompt != "":
+		if before == prompt {
+			return lineEmpty
+		}
+		return lineOther
+	case text == ">":
+		return lineUnclear // a command going on over lines, or a bare prompt
+	case typed == 0 && looks:
+		return lineEmpty
+	case typed == 0 || looks:
+		return lineUnclear
+	}
+	return lineOther
+}
+
 // enabled reports whether the view completes at all.
 func (s *termSuggest) enabled() bool {
 	return s.on && s.src != nil && s.mode != settings.CompletionOff

@@ -272,6 +272,7 @@ type conn struct {
 	start        *shellStart
 	container    bool          // a terminal running a container shell
 	dockerTarget *dockerTarget // runtime-only filesystem binding
+	changingDir  bool          // a cd to a path favorite asks whether the shell is idle
 	tmuxConn     int
 	tmuxUp       time.Time
 	tmuxAt       time.Time
@@ -446,6 +447,9 @@ type App struct {
 	searchOpen  bool // the search shows its field across the toolbar
 	// newTabQuery is the search of the "+" menu's hosts, while it shows.
 	newTabQuery string
+	// editPaths is the host whose editor opens at its path favorites next
+	// (managePathFavorites), "" for none.
+	editPaths string
 	// sideHosts are the sidebar groups, hostOptions the names shared by
 	// host pickers. frame counts the main window's builds (paneWake).
 	sideHosts   hostsView
@@ -1272,7 +1276,7 @@ func (a *App) open(hostID string, kind layout.Kind, at openAt, from *conn) (int,
 	return a.openIn(hostID, kind, at, from, "")
 }
 
-// openIn is open, with dir the folder a local terminal starts in.
+// openIn is open, with dir the folder a terminal starts in (makeConnIn).
 func (a *App) openIn(hostID string, kind layout.Kind, at openAt, from *conn, dir string) (int, error) {
 	if kind == layout.Terminal && a.systemDesktop() {
 		// An RDP host's "terminal" is its desktop, here in the Windows client.
@@ -1308,7 +1312,9 @@ func (a *App) makeConn(hostID string, kind layout.Kind, link int) (*conn, error)
 	return a.makeConnIn(hostID, kind, link, "")
 }
 
-// makeConnIn is makeConn, with dir the folder a local terminal starts in.
+// makeConnIn is makeConn, with dir the folder a terminal starts in: this
+// computer's for a local one, the server's for an SSH one, in place of the
+// host's own and of its tmux session, which has folders of its own.
 func (a *App) makeConnIn(hostID string, kind layout.Kind, link int, dir string) (*conn, error) {
 	if !a.ready() {
 		return nil, keychain.ErrLocked
@@ -1378,11 +1384,14 @@ func (a *App) makeConnIn(hostID string, kind layout.Kind, link int, dir string) 
 	}
 	if kind == layout.Terminal {
 		opts.Dir = h.TerminalDir
-		if isLocal(h.ID) {
+		if isLocal(h.ID) || dir != "" {
 			opts.Dir = dir
 		}
 		if !opts.Local && !isStream(h) {
-			c.start = &shellStart{host: h.Tmux, dir: h.TerminalDir, startup: h.Startup}
+			c.start = &shellStart{host: h.Tmux, dir: opts.Dir, startup: h.Startup}
+			if dir != "" {
+				c.start.host = ""
+			}
 			opts.Start = a.shellStartCmd(c)
 		}
 	}

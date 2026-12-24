@@ -267,6 +267,9 @@ func (a *App) matchEntries(cn *conn, remote bool, mt sftpsvc.Match, m locales.Me
 	var out []menuEntry
 	if e.IsDir {
 		out = append(out, menuEntry{Icon: icons.OpenFile, Label: m.OpenFolder(), Do: func() { a.openMatch(cn, remote, mt) }})
+		if remote && hasPaths(cn) {
+			out = append(out, a.pathEntry(cn, p, m))
+		}
 	}
 	out = append(out, menuEntry{Icon: icons.Folder, Label: m.FileSearchShowInFolder(), Do: func() {
 		fs.side(remote).closeSearch()
