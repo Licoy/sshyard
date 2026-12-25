@@ -97,6 +97,9 @@ func URI(secret []byte, issuer, account string) string {
 // Step is the time step of t.
 func Step(t time.Time) int64 { return t.Unix() / period }
 
+// StepStart is when time step step starts.
+func StepStart(step int64) time.Time { return time.Unix(step*period, 0) }
+
 // Code is the code of secret at time step step.
 func Code(secret []byte, step int64) string {
 	var msg [8]byte

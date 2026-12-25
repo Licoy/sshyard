@@ -169,6 +169,8 @@ func (t *authTrace) callback(next ssh.ClientAuthCallback) ssh.ClientAuthCallback
 		switch {
 		case err != nil:
 			t.add("next: stop (%v)", err)
+		case m != nil && slices.Contains(ctx.AllowedMethods, "keyboard-interactive"):
+			t.add("next: keyboard-interactive again")
 		case m != nil:
 			t.add("next: keyboard-interactive, though the server does not list it")
 		default:

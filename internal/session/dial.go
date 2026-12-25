@@ -381,7 +381,8 @@ func (cfg *Config) dialHop(ctx context.Context, hop Hop, dial func(ctx context.C
 	}
 	// authMethods puts keyboard-interactive last.
 	var unlisted bool
-	next := tr.callback(unlistedKbd(methods[len(methods)-1], cr.Password != "", &unlisted))
+	last := methods[len(methods)-1]
+	next := tr.callback(kbd.retrying(last, unlistedKbd(last, cr.Password != "", &unlisted)))
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
