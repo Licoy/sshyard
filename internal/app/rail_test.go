@@ -21,7 +21,7 @@ func TestRailRows(t *testing.T) {
 		}
 		seen[it.id] = true
 	}
-	all := []string{"monitor", "usage", "host", railSep, "files", "docker", "tmux", "ai", "forward", railSep, "snippets", "history", "broadcast", "logs"}
+	all := []string{"monitor", "usage", "services", "host", railSep, "files", "docker", "tmux", "ai", "forward", railSep, "snippets", "history", "broadcast", "logs"}
 	for _, tc := range []struct {
 		name        string
 		hidden      []string
@@ -30,14 +30,14 @@ func TestRailRows(t *testing.T) {
 		{"none", nil, all, []string{"quick", "import"}},
 		{"unknown", []string{"later", ""}, all, []string{"quick", "import"}},
 		{"some", []string{"usage", "tmux", "import"},
-			[]string{"monitor", "host", railSep, "files", "docker", "ai", "forward", railSep, "snippets", "history", "broadcast", "logs"}, []string{"quick"}},
-		{"first group", []string{"monitor", "usage", "host"},
+			[]string{"monitor", "services", "host", railSep, "files", "docker", "ai", "forward", railSep, "snippets", "history", "broadcast", "logs"}, []string{"quick"}},
+		{"first group", []string{"monitor", "usage", "services", "host"},
 			[]string{"files", "docker", "tmux", "ai", "forward", railSep, "snippets", "history", "broadcast", "logs"}, []string{"quick", "import"}},
 		{"middle group", []string{"files", "docker", "tmux", "ai", "forward"},
-			[]string{"monitor", "usage", "host", railSep, "snippets", "history", "broadcast", "logs"}, []string{"quick", "import"}},
+			[]string{"monitor", "usage", "services", "host", railSep, "snippets", "history", "broadcast", "logs"}, []string{"quick", "import"}},
 		{"last group", []string{"snippets", "history", "broadcast", "logs", "quick", "import"},
-			[]string{"monitor", "usage", "host", railSep, "files", "docker", "tmux", "ai", "forward"}, nil},
-		{"one left", []string{"monitor", "usage", "host", "files", "docker", "tmux", "ai", "snippets", "history", "broadcast", "logs"},
+			[]string{"monitor", "usage", "services", "host", railSep, "files", "docker", "tmux", "ai", "forward"}, nil},
+		{"one left", []string{"monitor", "usage", "services", "host", "files", "docker", "tmux", "ai", "snippets", "history", "broadcast", "logs"},
 			[]string{"forward"}, []string{"quick", "import"}},
 	} {
 		top, bottom := railRows(tc.hidden)

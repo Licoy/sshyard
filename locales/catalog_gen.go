@@ -11945,6 +11945,608 @@ func (msgs Messages) DockerImageUnused() string {
 	return Catalog.Format(msgs.locale, "dockerImageUnused", nil)
 }
 
+// SystemServices says "System Services"
+// in the language the app shows.
+func SystemServices() string { return In(i18n.Locale()).SystemServices() }
+
+// SystemServices says "System Services"
+// in the language of msgs.
+func (msgs Messages) SystemServices() string {
+	return Catalog.Format(msgs.locale, "systemServices", nil)
+}
+
+// ServiceFault says "Failed"
+// in the language the app shows.
+func ServiceFault() string { return In(i18n.Locale()).ServiceFault() }
+
+// ServiceFault says "Failed"
+// in the language of msgs.
+func (msgs Messages) ServiceFault() string {
+	return Catalog.Format(msgs.locale, "serviceFault", nil)
+}
+
+// ServiceSystem says "System services"
+// in the language the app shows.
+func ServiceSystem() string { return In(i18n.Locale()).ServiceSystem() }
+
+// ServiceSystem says "System services"
+// in the language of msgs.
+func (msgs Messages) ServiceSystem() string {
+	return Catalog.Format(msgs.locale, "serviceSystem", nil)
+}
+
+// ServiceHostState says "System state"
+// in the language the app shows.
+func ServiceHostState() string { return In(i18n.Locale()).ServiceHostState() }
+
+// ServiceHostState says "System state"
+// in the language of msgs.
+func (msgs Messages) ServiceHostState() string {
+	return Catalog.Format(msgs.locale, "serviceHostState", nil)
+}
+
+// ServiceDegraded says "Degraded"
+// in the language the app shows.
+func ServiceDegraded() string { return In(i18n.Locale()).ServiceDegraded() }
+
+// ServiceDegraded says "Degraded"
+// in the language of msgs.
+func (msgs Messages) ServiceDegraded() string {
+	return Catalog.Format(msgs.locale, "serviceDegraded", nil)
+}
+
+// ServiceStarting says "Starting"
+// in the language the app shows.
+func ServiceStarting() string { return In(i18n.Locale()).ServiceStarting() }
+
+// ServiceStarting says "Starting"
+// in the language of msgs.
+func (msgs Messages) ServiceStarting() string {
+	return Catalog.Format(msgs.locale, "serviceStarting", nil)
+}
+
+// ServiceStopping says "Stopping"
+// in the language the app shows.
+func ServiceStopping() string { return In(i18n.Locale()).ServiceStopping() }
+
+// ServiceStopping says "Stopping"
+// in the language of msgs.
+func (msgs Messages) ServiceStopping() string {
+	return Catalog.Format(msgs.locale, "serviceStopping", nil)
+}
+
+// ServiceReloading says "Reloading"
+// in the language the app shows.
+func ServiceReloading() string { return In(i18n.Locale()).ServiceReloading() }
+
+// ServiceReloading says "Reloading"
+// in the language of msgs.
+func (msgs Messages) ServiceReloading() string {
+	return Catalog.Format(msgs.locale, "serviceReloading", nil)
+}
+
+// ServiceAlias says "Alias"
+// in the language the app shows.
+func ServiceAlias() string { return In(i18n.Locale()).ServiceAlias() }
+
+// ServiceAlias says "Alias"
+// in the language of msgs.
+func (msgs Messages) ServiceAlias() string {
+	return Catalog.Format(msgs.locale, "serviceAlias", nil)
+}
+
+// ServiceRuntime says "Runtime only"
+// in the language the app shows.
+func ServiceRuntime() string { return In(i18n.Locale()).ServiceRuntime() }
+
+// ServiceRuntime says "Runtime only"
+// in the language of msgs.
+func (msgs Messages) ServiceRuntime() string {
+	return Catalog.Format(msgs.locale, "serviceRuntime", nil)
+}
+
+// ServiceGenerated says "Generated"
+// in the language the app shows.
+func ServiceGenerated() string { return In(i18n.Locale()).ServiceGenerated() }
+
+// ServiceGenerated says "Generated"
+// in the language of msgs.
+func (msgs Messages) ServiceGenerated() string {
+	return Catalog.Format(msgs.locale, "serviceGenerated", nil)
+}
+
+// ServiceLinked says "Linked"
+// in the language the app shows.
+func ServiceLinked() string { return In(i18n.Locale()).ServiceLinked() }
+
+// ServiceLinked says "Linked"
+// in the language of msgs.
+func (msgs Messages) ServiceLinked() string {
+	return Catalog.Format(msgs.locale, "serviceLinked", nil)
+}
+
+// ServiceIndirect says "Indirect"
+// in the language the app shows.
+func ServiceIndirect() string { return In(i18n.Locale()).ServiceIndirect() }
+
+// ServiceIndirect says "Indirect"
+// in the language of msgs.
+func (msgs Messages) ServiceIndirect() string {
+	return Catalog.Format(msgs.locale, "serviceIndirect", nil)
+}
+
+// ServiceTemplate says "Select a service instance to manage this template."
+// in the language the app shows.
+func ServiceTemplate() string { return In(i18n.Locale()).ServiceTemplate() }
+
+// ServiceTemplate says "Select a service instance to manage this template."
+// in the language of msgs.
+func (msgs Messages) ServiceTemplate() string {
+	return Catalog.Format(msgs.locale, "serviceTemplate", nil)
+}
+
+// ServiceLimit says "Remote output is too large. Try fewer lines."
+// in the language the app shows.
+func ServiceLimit() string { return In(i18n.Locale()).ServiceLimit() }
+
+// ServiceLimit says "Remote output is too large. Try fewer lines."
+// in the language of msgs.
+func (msgs Messages) ServiceLimit() string {
+	return Catalog.Format(msgs.locale, "serviceLimit", nil)
+}
+
+// ServiceDenied says "Authorization required."
+// in the language the app shows.
+func ServiceDenied() string { return In(i18n.Locale()).ServiceDenied() }
+
+// ServiceDenied says "Authorization required."
+// in the language of msgs.
+func (msgs Messages) ServiceDenied() string {
+	return Catalog.Format(msgs.locale, "serviceDenied", nil)
+}
+
+// ServiceSearch says "Search names and descriptions"
+// in the language the app shows.
+func ServiceSearch() string { return In(i18n.Locale()).ServiceSearch() }
+
+// ServiceSearch says "Search names and descriptions"
+// in the language of msgs.
+func (msgs Messages) ServiceSearch() string {
+	return Catalog.Format(msgs.locale, "serviceSearch", nil)
+}
+
+// ServiceAll says "All"
+// in the language the app shows.
+func ServiceAll() string { return In(i18n.Locale()).ServiceAll() }
+
+// ServiceAll says "All"
+// in the language of msgs.
+func (msgs Messages) ServiceAll() string {
+	return Catalog.Format(msgs.locale, "serviceAll", nil)
+}
+
+// ServiceRunning says "Running"
+// in the language the app shows.
+func ServiceRunning() string { return In(i18n.Locale()).ServiceRunning() }
+
+// ServiceRunning says "Running"
+// in the language of msgs.
+func (msgs Messages) ServiceRunning() string {
+	return Catalog.Format(msgs.locale, "serviceRunning", nil)
+}
+
+// ServiceStopped says "Stopped"
+// in the language the app shows.
+func ServiceStopped() string { return In(i18n.Locale()).ServiceStopped() }
+
+// ServiceStopped says "Stopped"
+// in the language of msgs.
+func (msgs Messages) ServiceStopped() string {
+	return Catalog.Format(msgs.locale, "serviceStopped", nil)
+}
+
+// ServiceCustom says "Custom services"
+// in the language the app shows.
+func ServiceCustom() string { return In(i18n.Locale()).ServiceCustom() }
+
+// ServiceCustom says "Custom services"
+// in the language of msgs.
+func (msgs Messages) ServiceCustom() string {
+	return Catalog.Format(msgs.locale, "serviceCustom", nil)
+}
+
+// ServiceUser says "User services"
+// in the language the app shows.
+func ServiceUser() string { return In(i18n.Locale()).ServiceUser() }
+
+// ServiceUser says "User services"
+// in the language of msgs.
+func (msgs Messages) ServiceUser() string {
+	return Catalog.Format(msgs.locale, "serviceUser", nil)
+}
+
+// ServiceEmpty says "No matching services"
+// in the language the app shows.
+func ServiceEmpty() string { return In(i18n.Locale()).ServiceEmpty() }
+
+// ServiceEmpty says "No matching services"
+// in the language of msgs.
+func (msgs Messages) ServiceEmpty() string {
+	return Catalog.Format(msgs.locale, "serviceEmpty", nil)
+}
+
+// ServiceMissing says "This host requires systemd and systemctl to manage services."
+// in the language the app shows.
+func ServiceMissing() string { return In(i18n.Locale()).ServiceMissing() }
+
+// ServiceMissing says "This host requires systemd and systemctl to manage services."
+// in the language of msgs.
+func (msgs Messages) ServiceMissing() string {
+	return Catalog.Format(msgs.locale, "serviceMissing", nil)
+}
+
+// ServiceUserMissing says "User service manager unavailable"
+// in the language the app shows.
+func ServiceUserMissing() string { return In(i18n.Locale()).ServiceUserMissing() }
+
+// ServiceUserMissing says "User service manager unavailable"
+// in the language of msgs.
+func (msgs Messages) ServiceUserMissing() string {
+	return Catalog.Format(msgs.locale, "serviceUserMissing", nil)
+}
+
+// ServiceFailed says "Service request failed · {detail}"
+// in the language the app shows.
+func ServiceFailed(detail string) string { return In(i18n.Locale()).ServiceFailed(detail) }
+
+// ServiceFailed says "Service request failed · {detail}"
+// in the language of msgs.
+func (msgs Messages) ServiceFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "serviceFailed", map[string]any{"detail": detail})
+}
+
+// ServicePermission says "Authorization required. Insert the command in the SSH terminal and run it there."
+// in the language the app shows.
+func ServicePermission() string { return In(i18n.Locale()).ServicePermission() }
+
+// ServicePermission says "Authorization required. Insert the command in the SSH terminal and run it there."
+// in the language of msgs.
+func (msgs Messages) ServicePermission() string {
+	return Catalog.Format(msgs.locale, "servicePermission", nil)
+}
+
+// ServiceStart says "Start"
+// in the language the app shows.
+func ServiceStart() string { return In(i18n.Locale()).ServiceStart() }
+
+// ServiceStart says "Start"
+// in the language of msgs.
+func (msgs Messages) ServiceStart() string {
+	return Catalog.Format(msgs.locale, "serviceStart", nil)
+}
+
+// ServiceStop says "Stop"
+// in the language the app shows.
+func ServiceStop() string { return In(i18n.Locale()).ServiceStop() }
+
+// ServiceStop says "Stop"
+// in the language of msgs.
+func (msgs Messages) ServiceStop() string {
+	return Catalog.Format(msgs.locale, "serviceStop", nil)
+}
+
+// ServiceRestart says "Restart"
+// in the language the app shows.
+func ServiceRestart() string { return In(i18n.Locale()).ServiceRestart() }
+
+// ServiceRestart says "Restart"
+// in the language of msgs.
+func (msgs Messages) ServiceRestart() string {
+	return Catalog.Format(msgs.locale, "serviceRestart", nil)
+}
+
+// ServiceReload says "Reload configuration"
+// in the language the app shows.
+func ServiceReload() string { return In(i18n.Locale()).ServiceReload() }
+
+// ServiceReload says "Reload configuration"
+// in the language of msgs.
+func (msgs Messages) ServiceReload() string {
+	return Catalog.Format(msgs.locale, "serviceReload", nil)
+}
+
+// ServiceEnable says "Enable at boot"
+// in the language the app shows.
+func ServiceEnable() string { return In(i18n.Locale()).ServiceEnable() }
+
+// ServiceEnable says "Enable at boot"
+// in the language of msgs.
+func (msgs Messages) ServiceEnable() string {
+	return Catalog.Format(msgs.locale, "serviceEnable", nil)
+}
+
+// ServiceDisable says "Disable at boot"
+// in the language the app shows.
+func ServiceDisable() string { return In(i18n.Locale()).ServiceDisable() }
+
+// ServiceDisable says "Disable at boot"
+// in the language of msgs.
+func (msgs Messages) ServiceDisable() string {
+	return Catalog.Format(msgs.locale, "serviceDisable", nil)
+}
+
+// ServiceEnabled says "Enabled"
+// in the language the app shows.
+func ServiceEnabled() string { return In(i18n.Locale()).ServiceEnabled() }
+
+// ServiceEnabled says "Enabled"
+// in the language of msgs.
+func (msgs Messages) ServiceEnabled() string {
+	return Catalog.Format(msgs.locale, "serviceEnabled", nil)
+}
+
+// ServiceDisabled says "Disabled"
+// in the language the app shows.
+func ServiceDisabled() string { return In(i18n.Locale()).ServiceDisabled() }
+
+// ServiceDisabled says "Disabled"
+// in the language of msgs.
+func (msgs Messages) ServiceDisabled() string {
+	return Catalog.Format(msgs.locale, "serviceDisabled", nil)
+}
+
+// ServiceStatic says "Static"
+// in the language the app shows.
+func ServiceStatic() string { return In(i18n.Locale()).ServiceStatic() }
+
+// ServiceStatic says "Static"
+// in the language of msgs.
+func (msgs Messages) ServiceStatic() string {
+	return Catalog.Format(msgs.locale, "serviceStatic", nil)
+}
+
+// ServiceMasked says "Masked"
+// in the language the app shows.
+func ServiceMasked() string { return In(i18n.Locale()).ServiceMasked() }
+
+// ServiceMasked says "Masked"
+// in the language of msgs.
+func (msgs Messages) ServiceMasked() string {
+	return Catalog.Format(msgs.locale, "serviceMasked", nil)
+}
+
+// ServiceExited says "Exited"
+// in the language the app shows.
+func ServiceExited() string { return In(i18n.Locale()).ServiceExited() }
+
+// ServiceExited says "Exited"
+// in the language of msgs.
+func (msgs Messages) ServiceExited() string {
+	return Catalog.Format(msgs.locale, "serviceExited", nil)
+}
+
+// ServiceConfirm says "{host} · {unit} — Changing SSH or network services may disconnect this session. Continue?"
+// in the language the app shows.
+func ServiceConfirm(host string, unit string) string {
+	return In(i18n.Locale()).ServiceConfirm(host, unit)
+}
+
+// ServiceConfirm says "{host} · {unit} — Changing SSH or network services may disconnect this session. Continue?"
+// in the language of msgs.
+func (msgs Messages) ServiceConfirm(host string, unit string) string {
+	return Catalog.Format(msgs.locale, "serviceConfirm", map[string]any{"host": host, "unit": unit})
+}
+
+// ServiceDone says "{unit} · Operation completed"
+// in the language the app shows.
+func ServiceDone(unit string) string { return In(i18n.Locale()).ServiceDone(unit) }
+
+// ServiceDone says "{unit} · Operation completed"
+// in the language of msgs.
+func (msgs Messages) ServiceDone(unit string) string {
+	return Catalog.Format(msgs.locale, "serviceDone", map[string]any{"unit": unit})
+}
+
+// ServiceDetails says "Service details"
+// in the language the app shows.
+func ServiceDetails() string { return In(i18n.Locale()).ServiceDetails() }
+
+// ServiceDetails says "Service details"
+// in the language of msgs.
+func (msgs Messages) ServiceDetails() string {
+	return Catalog.Format(msgs.locale, "serviceDetails", nil)
+}
+
+// ServiceStatus says "Status"
+// in the language the app shows.
+func ServiceStatus() string { return In(i18n.Locale()).ServiceStatus() }
+
+// ServiceStatus says "Status"
+// in the language of msgs.
+func (msgs Messages) ServiceStatus() string {
+	return Catalog.Format(msgs.locale, "serviceStatus", nil)
+}
+
+// ServiceLogs says "Logs"
+// in the language the app shows.
+func ServiceLogs() string { return In(i18n.Locale()).ServiceLogs() }
+
+// ServiceLogs says "Logs"
+// in the language of msgs.
+func (msgs Messages) ServiceLogs() string {
+	return Catalog.Format(msgs.locale, "serviceLogs", nil)
+}
+
+// ServiceFollow says "Follow logs in terminal"
+// in the language the app shows.
+func ServiceFollow() string { return In(i18n.Locale()).ServiceFollow() }
+
+// ServiceFollow says "Follow logs in terminal"
+// in the language of msgs.
+func (msgs Messages) ServiceFollow() string {
+	return Catalog.Format(msgs.locale, "serviceFollow", nil)
+}
+
+// ServiceInsert says "Insert command in terminal"
+// in the language the app shows.
+func ServiceInsert() string { return In(i18n.Locale()).ServiceInsert() }
+
+// ServiceInsert says "Insert command in terminal"
+// in the language of msgs.
+func (msgs Messages) ServiceInsert() string {
+	return Catalog.Format(msgs.locale, "serviceInsert", nil)
+}
+
+// ServiceAuto says "Auto refresh"
+// in the language the app shows.
+func ServiceAuto() string { return In(i18n.Locale()).ServiceAuto() }
+
+// ServiceAuto says "Auto refresh"
+// in the language of msgs.
+func (msgs Messages) ServiceAuto() string {
+	return Catalog.Format(msgs.locale, "serviceAuto", nil)
+}
+
+// ServiceNoLogs says "No log entries"
+// in the language the app shows.
+func ServiceNoLogs() string { return In(i18n.Locale()).ServiceNoLogs() }
+
+// ServiceNoLogs says "No log entries"
+// in the language of msgs.
+func (msgs Messages) ServiceNoLogs() string {
+	return Catalog.Format(msgs.locale, "serviceNoLogs", nil)
+}
+
+// ServiceLines says "Recent lines"
+// in the language the app shows.
+func ServiceLines() string { return In(i18n.Locale()).ServiceLines() }
+
+// ServiceLines says "Recent lines"
+// in the language of msgs.
+func (msgs Messages) ServiceLines() string {
+	return Catalog.Format(msgs.locale, "serviceLines", nil)
+}
+
+// ServiceNoBus says "Cannot reach the systemd service manager."
+// in the language the app shows.
+func ServiceNoBus() string { return In(i18n.Locale()).ServiceNoBus() }
+
+// ServiceNoBus says "Cannot reach the systemd service manager."
+// in the language of msgs.
+func (msgs Messages) ServiceNoBus() string {
+	return Catalog.Format(msgs.locale, "serviceNoBus", nil)
+}
+
+// ServiceColLoad says "Load state"
+// in the language the app shows.
+func ServiceColLoad() string { return In(i18n.Locale()).ServiceColLoad() }
+
+// ServiceColLoad says "Load state"
+// in the language of msgs.
+func (msgs Messages) ServiceColLoad() string {
+	return Catalog.Format(msgs.locale, "serviceColLoad", nil)
+}
+
+// ServiceColActive says "Active state"
+// in the language the app shows.
+func ServiceColActive() string { return In(i18n.Locale()).ServiceColActive() }
+
+// ServiceColActive says "Active state"
+// in the language of msgs.
+func (msgs Messages) ServiceColActive() string {
+	return Catalog.Format(msgs.locale, "serviceColActive", nil)
+}
+
+// ServiceColBoot says "Boot state"
+// in the language the app shows.
+func ServiceColBoot() string { return In(i18n.Locale()).ServiceColBoot() }
+
+// ServiceColBoot says "Boot state"
+// in the language of msgs.
+func (msgs Messages) ServiceColBoot() string {
+	return Catalog.Format(msgs.locale, "serviceColBoot", nil)
+}
+
+// ServiceColPID says "Main PID"
+// in the language the app shows.
+func ServiceColPID() string { return In(i18n.Locale()).ServiceColPID() }
+
+// ServiceColPID says "Main PID"
+// in the language of msgs.
+func (msgs Messages) ServiceColPID() string {
+	return Catalog.Format(msgs.locale, "serviceColPID", nil)
+}
+
+// ServiceColMemory says "Memory"
+// in the language the app shows.
+func ServiceColMemory() string { return In(i18n.Locale()).ServiceColMemory() }
+
+// ServiceColMemory says "Memory"
+// in the language of msgs.
+func (msgs Messages) ServiceColMemory() string {
+	return Catalog.Format(msgs.locale, "serviceColMemory", nil)
+}
+
+// ServiceColTasks says "Tasks"
+// in the language the app shows.
+func ServiceColTasks() string { return In(i18n.Locale()).ServiceColTasks() }
+
+// ServiceColTasks says "Tasks"
+// in the language of msgs.
+func (msgs Messages) ServiceColTasks() string {
+	return Catalog.Format(msgs.locale, "serviceColTasks", nil)
+}
+
+// ServiceColRestarts says "Restarts"
+// in the language the app shows.
+func ServiceColRestarts() string { return In(i18n.Locale()).ServiceColRestarts() }
+
+// ServiceColRestarts says "Restarts"
+// in the language of msgs.
+func (msgs Messages) ServiceColRestarts() string {
+	return Catalog.Format(msgs.locale, "serviceColRestarts", nil)
+}
+
+// ServiceColExit says "Exit status"
+// in the language the app shows.
+func ServiceColExit() string { return In(i18n.Locale()).ServiceColExit() }
+
+// ServiceColExit says "Exit status"
+// in the language of msgs.
+func (msgs Messages) ServiceColExit() string {
+	return Catalog.Format(msgs.locale, "serviceColExit", nil)
+}
+
+// ServiceColStarted says "Started at"
+// in the language the app shows.
+func ServiceColStarted() string { return In(i18n.Locale()).ServiceColStarted() }
+
+// ServiceColStarted says "Started at"
+// in the language of msgs.
+func (msgs Messages) ServiceColStarted() string {
+	return Catalog.Format(msgs.locale, "serviceColStarted", nil)
+}
+
+// ServiceColStoppedAt says "Stopped at"
+// in the language the app shows.
+func ServiceColStoppedAt() string { return In(i18n.Locale()).ServiceColStoppedAt() }
+
+// ServiceColStoppedAt says "Stopped at"
+// in the language of msgs.
+func (msgs Messages) ServiceColStoppedAt() string {
+	return Catalog.Format(msgs.locale, "serviceColStoppedAt", nil)
+}
+
+// ServiceColFile says "Unit file"
+// in the language the app shows.
+func ServiceColFile() string { return In(i18n.Locale()).ServiceColFile() }
+
+// ServiceColFile says "Unit file"
+// in the language of msgs.
+func (msgs Messages) ServiceColFile() string {
+	return Catalog.Format(msgs.locale, "serviceColFile", nil)
+}
+
 // TmuxManager says "tmux Sessions"
 // in the language the app shows.
 func TmuxManager() string { return In(i18n.Locale()).TmuxManager() }

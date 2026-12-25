@@ -156,6 +156,8 @@ func kindIcon(k layout.Kind, on bool) *icons.Icon {
 		return icons.DesktopOn
 	case k == layout.Desktop:
 		return icons.Desktop
+	case k == layout.Services:
+		return icons.Services
 	case k == layout.Tmux && on:
 		return icons.TmuxOn
 	case k == layout.Tmux:

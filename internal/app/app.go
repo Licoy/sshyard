@@ -438,6 +438,7 @@ type App struct {
 	usage       *usageState
 	docker      *dockerState
 	tmux        *tmuxState
+	services    *servicesState
 	hist        *historyState
 	sug         *suggestState // what the terminals complete from
 	listAsk     int           // the pane whose path list its shortcut asked for, 0 none
@@ -1825,6 +1826,9 @@ func (a *App) finishCloseSession(c *conn) {
 		a.leaveDesktopScreen()
 	}
 	a.keepRailWidth(c)
+	if c.kind == layout.Services || a.services != nil && a.services.conn == id {
+		a.services = nil
+	}
 	t, _ := a.ws.Locate(id)
 	active := t != nil && t == a.ws.ActiveTab()
 	held := active && t.Focused().ID == id
