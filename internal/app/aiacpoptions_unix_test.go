@@ -186,7 +186,7 @@ func TestACPModelSwitchLifecycle(t *testing.T) {
 			t.Fatal("model changed silently while choosing effort")
 		}
 		assertACPLog(t, a)
-		a.setPaneMode(c, "ask")
+		a.invalidateAI(c)
 		if s.sendBlocked() {
 			t.Fatal("refusal leaked into a new runtime")
 		}

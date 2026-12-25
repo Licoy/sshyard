@@ -128,21 +128,41 @@ func NewGate(cfg GateConfig) Gate {
 }
 
 func (g *gate) Authorize(ctx context.Context, a Action, diff string) (Verdict, error) {
-	mode := g.mode()
-	if !mode.Valid() {
-		mode = ModeAsk
+	for {
+		v, again, err := g.authorize(ctx, a, diff)
+		if !again {
+			return v, err
+		}
 	}
+}
+
+// currentMode is the session's mode now, which the user can change while
+// an action waits for its review or its answer.
+func (g *gate) currentMode() Mode {
+	if mode := g.mode(); mode.Valid() {
+		return mode
+	}
+	return ModeAsk
+}
+
+// authorize decides under the mode it starts with. again is set, with
+// nothing recorded, when the mode changed before the decision was made.
+func (g *gate) authorize(ctx context.Context, a Action, diff string) (_ Verdict, again bool, _ error) {
+	mode := g.currentMode()
 	d := g.eng.Decide(mode, g.eng.Classify(a, g.scope), g.reviewer != nil)
 	v := Verdict{Decision: d}
 
 	if ctx.Err() != nil {
-		return g.stop(v, a, diff, Cancelled, refusalCancel)
+		return final(g.stop(v, a, diff, Cancelled, refusalCancel))
 	}
 
 	if d.Outcome == Review && g.reviewer != nil {
 		allow, reason, err := g.callReview(ctx, g.reviewInput(a, d, diff))
 		if ctx.Err() != nil {
-			return g.stop(v, a, diff, Cancelled, refusalCancel)
+			return final(g.stop(v, a, diff, Cancelled, refusalCancel))
+		}
+		if g.currentMode() != mode {
+			return Verdict{}, true, nil
 		}
 		if err != nil {
 			if reason == "" {
@@ -160,7 +180,7 @@ func (g *gate) Authorize(ctx context.Context, a Action, diff string) (Verdict, e
 			v.By = ByReviewer
 			v.Outcome = Allow
 			v.ReviewReason = reason
-			return g.commit(v, a, diff)
+			return final(g.commit(v, a, diff))
 		} else {
 			v.ReviewReason = reason
 			d.Outcome = Ask
@@ -170,7 +190,7 @@ func (g *gate) Authorize(ctx context.Context, a Action, diff string) (Verdict, e
 
 	if v.Outcome == Allow {
 		v.Run = true
-		return g.commit(v, a, diff)
+		return final(g.commit(v, a, diff))
 	}
 
 	// Under a reviewer, a grant only covers one plain command, so a script
@@ -183,10 +203,10 @@ func (g *gate) Authorize(ctx context.Context, a Action, diff string) (Verdict, e
 		v.By = ByUser
 		v.Answer = AllowSimilar
 		v.Outcome = Allow
-		return g.commit(v, a, diff)
+		return final(g.commit(v, a, diff))
 	}
 	if g.prompter == nil {
-		return g.stop(v, a, diff, Reject, refusalNoAsk)
+		return final(g.stop(v, a, diff, Reject, refusalNoAsk))
 	}
 	switch g.callPrompt(ctx, Prompt{Action: a, Decision: v.Decision, Diff: diff, ReviewNote: v.ReviewReason}) {
 	case AllowOnce:
@@ -204,15 +224,20 @@ func (g *gate) Authorize(ctx context.Context, a Action, diff string) (Verdict, e
 		} else {
 			v.Answer = AllowOnce
 		}
+	case ModeChanged:
+		return Verdict{}, true, nil
 	case TimedOut:
-		return g.stop(v, a, diff, TimedOut, refusalTimeout)
+		return final(g.stop(v, a, diff, TimedOut, refusalTimeout))
 	case Cancelled:
-		return g.stop(v, a, diff, Cancelled, refusalCancel)
+		return final(g.stop(v, a, diff, Cancelled, refusalCancel))
 	default:
-		return g.stop(v, a, diff, Reject, refusalReject)
+		return final(g.stop(v, a, diff, Reject, refusalReject))
 	}
-	return g.commit(v, a, diff)
+	return final(g.commit(v, a, diff))
 }
+
+// final is a verdict that authorize does not have to reach again.
+func final(v Verdict, err error) (Verdict, bool, error) { return v, false, err }
 
 func (g *gate) stop(v Verdict, a Action, diff string, ans Answer, refusal string) (Verdict, error) {
 	v.Run = false

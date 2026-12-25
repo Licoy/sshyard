@@ -135,6 +135,7 @@ const (
 	AllowSimilar // this pane session only
 	TimedOut     // 5 minutes without an answer: treated as Reject
 	Cancelled    // Stop / session cancel
+	ModeChanged  // the mode changed while asking: the gate decides again under the new one
 )
 
 // Prompt is what the confirmation dialog shows.
@@ -145,7 +146,8 @@ type Prompt struct {
 	ReviewNote string // the review model's reason, if it was consulted
 }
 
-// Prompter asks the user. It must return when ctx is done (Cancelled).
+// Prompter asks the user. It must return when ctx is done (Cancelled), and
+// may return ModeChanged once the session's mode is not Prompt.Decision.Mode.
 type Prompter interface {
 	Ask(ctx context.Context, p Prompt) Answer
 }
@@ -189,7 +191,8 @@ type Verdict struct {
 
 // Gate grades, decides, asks the reviewer and the user as needed, records
 // "allow similar" grants for its session, and writes the audit record.
-// One Gate per AI pane session.
+// The mode may change at any time, during an Authorize too: what is not yet
+// decided is decided under the new one. One Gate per AI pane session.
 type Gate interface {
 	Authorize(ctx context.Context, a Action, diff string) (Verdict, error)
 	// Done records the result of an action that ran (audit: exit code,

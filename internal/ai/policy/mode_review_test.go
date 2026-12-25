@@ -172,3 +172,64 @@ func TestConfiguredReviewHonorsManualAllowOnce(t *testing.T) {
 		t.Fatalf("manual allow once authorized another attempt: %+v err=%v", v, err)
 	}
 }
+
+// funcPrompt and funcReview answer with a function, which can change the
+// session's mode first.
+type funcPrompt func(Prompt) Answer
+
+func (f funcPrompt) Ask(_ context.Context, p Prompt) Answer { return f(p) }
+
+type funcReview func() (bool, string, error)
+
+func (f funcReview) Review(context.Context, ReviewInput) (bool, string, error) { return f() }
+
+// A mode chosen while an action waits decides that action, which is
+// recorded once, under the new mode.
+func TestModeChangeDecidesWaitingActionAgain(t *testing.T) {
+	a := cmdAction("systemctl restart nginx")
+	check := func(t *testing.T, g Gate, aud *memAudit, run bool, by Decider, mode Mode) {
+		t.Helper()
+		v, err := g.Authorize(context.Background(), a, "")
+		if err != nil || v.Run != run || v.By != by || v.Mode != mode {
+			t.Fatalf("verdict=%+v err=%v", v, err)
+		}
+		if v.Run {
+			g.Done(a, v, 0, 1, 0)
+		}
+		if recs := aud.list(); len(recs) != 1 || recs[0].Mode != string(mode) {
+			t.Fatalf("records %+v", recs)
+		}
+	}
+
+	t.Run("ask to full while asking", func(t *testing.T) {
+		mode, asked, aud := ModeAsk, 0, &memAudit{}
+		check(t, NewGate(GateConfig{Mode: func() Mode { return mode }, Auditor: aud, Prompter: funcPrompt(func(Prompt) Answer {
+			asked++
+			mode = ModeFull
+			return ModeChanged
+		})}), aud, true, ByFull, ModeFull)
+		if asked != 1 {
+			t.Fatalf("asked %d times", asked)
+		}
+	})
+
+	t.Run("ask to review while asking", func(t *testing.T) {
+		mode, aud := ModeAsk, &memAudit{}
+		check(t, NewGate(GateConfig{Mode: func() Mode { return mode }, Auditor: aud,
+			Reviewer: funcReview(func() (bool, string, error) { return true, "requested", nil }),
+			Prompter: funcPrompt(func(Prompt) Answer { mode = ModeReview; return ModeChanged }),
+		}), aud, true, ByReviewer, ModeReview)
+	})
+
+	// The model's allow no longer counts once the user wants to be asked.
+	t.Run("review to ask while reviewing", func(t *testing.T) {
+		mode, asked, aud := ModeReview, 0, &memAudit{}
+		check(t, NewGate(GateConfig{Mode: func() Mode { return mode }, Auditor: aud,
+			Reviewer: funcReview(func() (bool, string, error) { mode = ModeAsk; return true, "requested", nil }),
+			Prompter: funcPrompt(func(Prompt) Answer { asked++; return Reject }),
+		}), aud, false, ByRule, ModeAsk)
+		if asked != 1 {
+			t.Fatalf("asked %d times", asked)
+		}
+	})
+}
