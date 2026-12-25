@@ -2806,5 +2806,18 @@
   "driveOptical": "光碟機",
   "driveRAM": "RAM 磁碟",
   "driveUnknown": "磁碟機",
-  "noDrives": "沒有可用的磁碟機"
+  "noDrives": "沒有可用的磁碟機",
+  "credKindOTP": "OTP",
+  "fieldOTPSecret": "OTP 金鑰",
+  "credOTPSecretPlaceholder": "Base32 金鑰或 otpauth:// 連結",
+  "credOTPSecretRequired": "請輸入 OTP 金鑰。",
+  "errOTPSecretInvalid": "OTP 金鑰必須是有效的 Base32 字串或 otpauth://totp/ 連結。",
+  "fieldOTP": "OTP",
+  "otpEnableAuto": "啟用 OTP 自動驗證",
+  "newOTPChoice": "新增 OTP…",
+  "otpRequired": "請選擇一個 OTP 憑證。",
+  "otpDisableChoice": "停用 OTP 自動驗證",
+  "credentialNotLogin": "OTP 憑證只能用於 OTP 自動驗證，不能作為登入憑證。",
+  "credentialKeepLogin": "有主機使用此憑證登入，因此不能改為 OTP 憑證。",
+  "credentialKeepOTP": "有主機使用此憑證進行 OTP 自動驗證，因此它必須保持為 OTP 憑證。"
 }

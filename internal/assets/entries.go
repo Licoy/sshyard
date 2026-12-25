@@ -17,9 +17,11 @@ const (
 	// CredKey is a private key, kept in OpenSSH form (a PuTTY key is
 	// converted when imported), maybe with a passphrase.
 	CredKey CredentialKind = "key"
+	// CredOTP is a TOTP secret for automatic one-time code login.
+	CredOTP CredentialKind = "otp"
 )
 
-// Credential is a password or private key that hosts refer to. Its JSON
+// Credential is a password, private key or OTP secret that hosts refer to. Its JSON
 // holds metadata only; the secret is in the keychain under
 // cred/<id>/<kind>.
 type Credential struct {
@@ -145,6 +147,9 @@ func validPort(p int) bool { return p >= 1 && p <= 65535 }
 // Normalize trims the credential's fields.
 func (c *Credential) Normalize() {
 	c.Name, c.User, c.Note = strings.TrimSpace(c.Name), strings.TrimSpace(c.User), strings.TrimSpace(c.Note)
+	if c.Kind == CredOTP {
+		c.User = ""
+	}
 	if c.Kind != CredKey {
 		c.Fingerprint, c.KeyType, c.Encrypted, c.AskPassphrase = "", "", false, false
 	}
@@ -158,7 +163,7 @@ func (c Credential) Validate() error {
 	switch {
 	case c.Name == "":
 		return &FieldError{"name", "required"}
-	case c.Kind != CredPassword && c.Kind != CredKey:
+	case c.Kind != CredPassword && c.Kind != CredKey && c.Kind != CredOTP:
 		return &FieldError{"kind", "unknown"}
 	}
 	return nil
@@ -291,10 +296,21 @@ func (s *Store) saveCredential(c Credential, add bool) (Credential, error) {
 	now := s.now()
 	i := s.credIndex(c.ID)
 	if i >= 0 && c.Kind != CredPassword {
-		// Only SSH supports key credentials.
 		for _, h := range s.hosts {
-			if !h.SSH() && h.Auth == AuthCredential && h.CredentialID == c.ID {
-				return Credential{}, &FieldError{"kind", "password only"}
+			if h.Auth == AuthCredential && h.CredentialID == c.ID {
+				if c.Kind == CredOTP {
+					return Credential{}, &FieldError{"kind", "login in use"}
+				}
+				if !h.SSH() {
+					return Credential{}, &FieldError{"kind", "password only"}
+				}
+			}
+		}
+	}
+	if i >= 0 && c.Kind != CredOTP {
+		for _, h := range s.hosts {
+			if h.OTPID == c.ID {
+				return Credential{}, &FieldError{"kind", "otp in use"}
 			}
 		}
 	}
@@ -328,7 +344,7 @@ func (s *Store) saveCredential(c Credential, add bool) (Credential, error) {
 func (s *Store) CredentialUsers(id string) []Host {
 	var out []Host
 	for _, h := range s.List() {
-		if h.Auth == AuthCredential && h.CredentialID == id {
+		if (h.Auth == AuthCredential && h.CredentialID == id) || h.OTPID == id {
 			out = append(out, h)
 		}
 	}

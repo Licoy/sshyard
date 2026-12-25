@@ -14,10 +14,11 @@ const (
 	Password   Kind = "password"
 	PrivateKey Kind = "key"
 	Passphrase Kind = "passphrase"
+	OTP        Kind = "otp"
 )
 
 // Kinds are every kind of secret a credential has.
-var Kinds = []Kind{Password, PrivateKey, Passphrase}
+var Kinds = []Kind{Password, PrivateKey, Passphrase, OTP}
 
 // The keys of the entries SSHYard keeps; there are no others:
 // host/<id>/<kind>, host/<id>/startup, host/<id>/preconnect, cred/<id>/<kind>, proxy/<id>/password, forward/<id>/password,

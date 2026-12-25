@@ -3529,5 +3529,18 @@
   "driveOptical": "Optical Drive",
   "driveRAM": "RAM Disk",
   "driveUnknown": "Drive",
-  "noDrives": "No drives available"
+  "noDrives": "No drives available",
+  "credKindOTP": "OTP",
+  "fieldOTPSecret": "OTP Secret",
+  "credOTPSecretPlaceholder": "Base32 secret or otpauth:// URI",
+  "credOTPSecretRequired": "Enter the OTP secret.",
+  "errOTPSecretInvalid": "The OTP secret must be valid Base32 or an otpauth://totp/ URI.",
+  "fieldOTP": "OTP",
+  "otpEnableAuto": "Auto-fill OTP verification code",
+  "newOTPChoice": "New OTP…",
+  "otpRequired": "Choose an OTP credential.",
+  "otpDisableChoice": "Disable OTP auto-verification",
+  "credentialNotLogin": "OTP credentials can only be used for OTP auto-verification, not as login credentials.",
+  "credentialKeepLogin": "Hosts log in with this credential, so it cannot be changed to an OTP credential.",
+  "credentialKeepOTP": "Hosts use this credential for OTP auto-verification, so it must stay an OTP credential."
 }

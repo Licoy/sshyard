@@ -92,6 +92,7 @@ var (
 	PathList     = load("folder-open-line")
 	Paste        = load("clipboard-line")
 	InstallKey   = load("shield-check-line")
+	OTP          = InstallKey
 	Proxy        = load("global-line")
 	JumpHost     = load("route-line")
 	Quick        = load("flashlight-line")

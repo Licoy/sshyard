@@ -2806,5 +2806,18 @@
   "driveOptical": "光学ドライブ",
   "driveRAM": "RAM ディスク",
   "driveUnknown": "ドライブ",
-  "noDrives": "利用可能なドライブがありません"
+  "noDrives": "利用可能なドライブがありません",
+  "credKindOTP": "OTP",
+  "fieldOTPSecret": "OTP シークレット",
+  "credOTPSecretPlaceholder": "Base32 シークレットまたは otpauth:// URI",
+  "credOTPSecretRequired": "OTP シークレットを入力してください。",
+  "errOTPSecretInvalid": "OTP シークレットは有効な Base32 または otpauth://totp/ URI である必要があります。",
+  "fieldOTP": "OTP",
+  "otpEnableAuto": "OTP 自動認証を有効にする",
+  "newOTPChoice": "新規 OTP…",
+  "otpRequired": "OTP 認証情報を選択してください。",
+  "otpDisableChoice": "OTP 自動認証を無効にする",
+  "credentialNotLogin": "OTP 資格情報は OTP 自動認証専用のため、ログイン資格情報としては使用できません。",
+  "credentialKeepLogin": "この資格情報でログインするホストがあるため、OTP 資格情報に変更できません。",
+  "credentialKeepOTP": "この資格情報を OTP 自動認証に使用しているホストがあるため、OTP のままにする必要があります。"
 }

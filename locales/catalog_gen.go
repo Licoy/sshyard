@@ -26456,3 +26456,133 @@ func NoDrives() string { return In(i18n.Locale()).NoDrives() }
 func (msgs Messages) NoDrives() string {
 	return Catalog.Format(msgs.locale, "noDrives", nil)
 }
+
+// CredKindOTP says "OTP"
+// in the language the app shows.
+func CredKindOTP() string { return In(i18n.Locale()).CredKindOTP() }
+
+// CredKindOTP says "OTP"
+// in the language of msgs.
+func (msgs Messages) CredKindOTP() string {
+	return Catalog.Format(msgs.locale, "credKindOTP", nil)
+}
+
+// FieldOTPSecret says "OTP Secret"
+// in the language the app shows.
+func FieldOTPSecret() string { return In(i18n.Locale()).FieldOTPSecret() }
+
+// FieldOTPSecret says "OTP Secret"
+// in the language of msgs.
+func (msgs Messages) FieldOTPSecret() string {
+	return Catalog.Format(msgs.locale, "fieldOTPSecret", nil)
+}
+
+// CredOTPSecretPlaceholder says "Base32 secret or otpauth:// URI"
+// in the language the app shows.
+func CredOTPSecretPlaceholder() string { return In(i18n.Locale()).CredOTPSecretPlaceholder() }
+
+// CredOTPSecretPlaceholder says "Base32 secret or otpauth:// URI"
+// in the language of msgs.
+func (msgs Messages) CredOTPSecretPlaceholder() string {
+	return Catalog.Format(msgs.locale, "credOTPSecretPlaceholder", nil)
+}
+
+// CredOTPSecretRequired says "Enter the OTP secret."
+// in the language the app shows.
+func CredOTPSecretRequired() string { return In(i18n.Locale()).CredOTPSecretRequired() }
+
+// CredOTPSecretRequired says "Enter the OTP secret."
+// in the language of msgs.
+func (msgs Messages) CredOTPSecretRequired() string {
+	return Catalog.Format(msgs.locale, "credOTPSecretRequired", nil)
+}
+
+// ErrOTPSecretInvalid says "The OTP secret must be valid Base32 or an otpauth://totp/ URI."
+// in the language the app shows.
+func ErrOTPSecretInvalid() string { return In(i18n.Locale()).ErrOTPSecretInvalid() }
+
+// ErrOTPSecretInvalid says "The OTP secret must be valid Base32 or an otpauth://totp/ URI."
+// in the language of msgs.
+func (msgs Messages) ErrOTPSecretInvalid() string {
+	return Catalog.Format(msgs.locale, "errOTPSecretInvalid", nil)
+}
+
+// FieldOTP says "OTP"
+// in the language the app shows.
+func FieldOTP() string { return In(i18n.Locale()).FieldOTP() }
+
+// FieldOTP says "OTP"
+// in the language of msgs.
+func (msgs Messages) FieldOTP() string {
+	return Catalog.Format(msgs.locale, "fieldOTP", nil)
+}
+
+// OtpEnableAuto says "Auto-fill OTP verification code"
+// in the language the app shows.
+func OtpEnableAuto() string { return In(i18n.Locale()).OtpEnableAuto() }
+
+// OtpEnableAuto says "Auto-fill OTP verification code"
+// in the language of msgs.
+func (msgs Messages) OtpEnableAuto() string {
+	return Catalog.Format(msgs.locale, "otpEnableAuto", nil)
+}
+
+// NewOTPChoice says "New OTP…"
+// in the language the app shows.
+func NewOTPChoice() string { return In(i18n.Locale()).NewOTPChoice() }
+
+// NewOTPChoice says "New OTP…"
+// in the language of msgs.
+func (msgs Messages) NewOTPChoice() string {
+	return Catalog.Format(msgs.locale, "newOTPChoice", nil)
+}
+
+// OtpRequired says "Choose an OTP credential."
+// in the language the app shows.
+func OtpRequired() string { return In(i18n.Locale()).OtpRequired() }
+
+// OtpRequired says "Choose an OTP credential."
+// in the language of msgs.
+func (msgs Messages) OtpRequired() string {
+	return Catalog.Format(msgs.locale, "otpRequired", nil)
+}
+
+// OtpDisableChoice says "Disable OTP auto-verification"
+// in the language the app shows.
+func OtpDisableChoice() string { return In(i18n.Locale()).OtpDisableChoice() }
+
+// OtpDisableChoice says "Disable OTP auto-verification"
+// in the language of msgs.
+func (msgs Messages) OtpDisableChoice() string {
+	return Catalog.Format(msgs.locale, "otpDisableChoice", nil)
+}
+
+// CredentialNotLogin says "OTP credentials can only be used for OTP auto-verification, not as login credentials."
+// in the language the app shows.
+func CredentialNotLogin() string { return In(i18n.Locale()).CredentialNotLogin() }
+
+// CredentialNotLogin says "OTP credentials can only be used for OTP auto-verification, not as login credentials."
+// in the language of msgs.
+func (msgs Messages) CredentialNotLogin() string {
+	return Catalog.Format(msgs.locale, "credentialNotLogin", nil)
+}
+
+// CredentialKeepLogin says "Hosts log in with this credential, so it cannot be changed to an OTP credential."
+// in the language the app shows.
+func CredentialKeepLogin() string { return In(i18n.Locale()).CredentialKeepLogin() }
+
+// CredentialKeepLogin says "Hosts log in with this credential, so it cannot be changed to an OTP credential."
+// in the language of msgs.
+func (msgs Messages) CredentialKeepLogin() string {
+	return Catalog.Format(msgs.locale, "credentialKeepLogin", nil)
+}
+
+// CredentialKeepOTP says "Hosts use this credential for OTP auto-verification, so it must stay an OTP credential."
+// in the language the app shows.
+func CredentialKeepOTP() string { return In(i18n.Locale()).CredentialKeepOTP() }
+
+// CredentialKeepOTP says "Hosts use this credential for OTP auto-verification, so it must stay an OTP credential."
+// in the language of msgs.
+func (msgs Messages) CredentialKeepOTP() string {
+	return Catalog.Format(msgs.locale, "credentialKeepOTP", nil)
+}

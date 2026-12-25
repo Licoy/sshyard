@@ -554,7 +554,7 @@ func (a *App) mcpLogin(h assets.Host) error {
 			}
 		case assets.AuthCredential:
 			cr, ok := a.store.Credential(hop.CredentialID)
-			if !ok || cr.AskPassphrase {
+			if !ok || cr.AskPassphrase || cr.Kind == assets.CredOTP {
 				return errMCPNeedsInput
 			}
 		case assets.AuthAsk:
@@ -564,6 +564,18 @@ func (a *App) mcpLogin(h assets.Host) error {
 		default:
 			return errMCPNeedsInput
 		}
+		if hop.SSH() && hop.OTPID != "" {
+			cr, ok := a.store.Credential(hop.OTPID)
+			if !ok || cr.Kind != assets.CredOTP {
+				return errMCPNeedsInput
+			}
+			if _, err := a.kc.Get(keychain.Cred(hop.OTPID, keychain.OTP)); err != nil {
+				if errors.Is(err, keychain.ErrNotFound) {
+					return errMCPNeedsInput
+				}
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -572,44 +584,59 @@ func (a *App) mcpLogin(h assets.Host) error {
 // they go to the SSH handshake and nowhere else.
 func (a *App) mcpCredentials(h assets.Host) (session.Credentials, error) {
 	var out session.Credentials
-	if h.Auth == assets.AuthPassword || h.Auth == assets.AuthKey {
-		return a.hostCredentials(h, nil)
-	}
-	if h.Auth == assets.AuthAgent {
+	switch h.Auth {
+	case assets.AuthPassword, assets.AuthKey:
+		var err error
+		out, err = a.hostCredentials(h, nil)
+		if err != nil {
+			return out, err
+		}
+	case assets.AuthAgent:
 		out.Agent = true
-		return out, nil
-	}
-	if h.Auth == assets.AuthNone {
+	case assets.AuthNone:
 		out.None = true
-		return out, nil
-	}
-	if h.Auth == assets.AuthAsk && a.lkMCP.Load() {
+	case assets.AuthAsk:
+		if !a.lkMCP.Load() {
+			return out, errMCPNeedsInput
+		}
 		// What is typed is never used here; only what signs unasked.
 		a.localKeyCredentials(&out, h, nil)
-		return out, nil
+	default:
+		cr, ok := a.store.Credential(h.CredentialID)
+		if h.Auth != assets.AuthCredential || !ok || cr.AskPassphrase {
+			return out, errMCPNeedsInput
+		}
+		out.User = cr.User
+		switch cr.Kind {
+		case assets.CredPassword:
+			b, err := a.kc.Get(keychain.Cred(cr.ID, keychain.Password))
+			if err != nil {
+				return out, errMCPNeedsInput
+			}
+			out.Password = string(b)
+		case assets.CredKey:
+			key, err := a.kc.Get(keychain.Cred(cr.ID, keychain.PrivateKey))
+			if err != nil {
+				return out, errMCPNeedsInput
+			}
+			out.PrivateKey, out.Certificate = key, []byte(cr.Certificate)
+			out.Passphrase, err = a.kc.Get(keychain.Cred(cr.ID, keychain.Passphrase))
+			if err != nil && cr.Encrypted {
+				return out, errMCPNeedsInput
+			}
+		default:
+			return out, errMCPNeedsInput
+		}
 	}
-	cr, ok := a.store.Credential(h.CredentialID)
-	if h.Auth != assets.AuthCredential || !ok || cr.AskPassphrase {
-		return out, errMCPNeedsInput
-	}
-	out.User = cr.User
-	switch cr.Kind {
-	case assets.CredPassword:
-		b, err := a.kc.Get(keychain.Cred(cr.ID, keychain.Password))
+	if h.SSH() && h.OTPID != "" {
+		b, err := a.kc.Get(keychain.Cred(h.OTPID, keychain.OTP))
 		if err != nil {
-			return out, errMCPNeedsInput
+			if errors.Is(err, keychain.ErrNotFound) {
+				return out, errMCPNeedsInput
+			}
+			return out, err
 		}
-		out.Password = string(b)
-	case assets.CredKey:
-		key, err := a.kc.Get(keychain.Cred(cr.ID, keychain.PrivateKey))
-		if err != nil {
-			return out, errMCPNeedsInput
-		}
-		out.PrivateKey, out.Certificate = key, []byte(cr.Certificate)
-		out.Passphrase, err = a.kc.Get(keychain.Cred(cr.ID, keychain.Passphrase))
-		if err != nil && cr.Encrypted {
-			return out, errMCPNeedsInput
-		}
+		out.OTPSecret = b
 	}
 	return out, nil
 }

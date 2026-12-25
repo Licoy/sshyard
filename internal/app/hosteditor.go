@@ -41,6 +41,9 @@ type hostForm struct {
 	// server that wants both; keyPasswordSaved is whether the host
 	// already keeps one (see hostSecretChanges)
 	keyPassword, keyPasswordSaved bool
+	// otpEnabled and otp configure automatic TOTP verification for SSH.
+	otpEnabled bool
+	otp        string
 	// metricsIdx is 0 follow, 1 on, 2 off.
 	metricsIdx int
 	// exitCloseIdx is the host's exit choice, in hostExitCloseModes.
@@ -141,6 +144,9 @@ func (a *App) askLabel(m locales.Messages) string {
 func (a *App) authChoices(m locales.Messages) []authChoice {
 	out := []authChoice{{a.askLabel(m), assets.AuthAsk, ""}, {m.AuthAgent(), assets.AuthAgent, ""}}
 	for _, cr := range a.store.Credentials() {
+		if cr.Kind == assets.CredOTP {
+			continue
+		}
 		kind := m.CredKindPassword()
 		if cr.Kind == assets.CredKey {
 			kind = m.CredKindKey()
@@ -148,6 +154,28 @@ func (a *App) authChoices(m locales.Messages) []authChoice {
 		out = append(out, authChoice{cr.Name + " · " + kind, assets.AuthCredential, cr.ID})
 	}
 	return out
+}
+
+// otpChoices lists saved OTP credentials available for SSH auto-verification.
+func (a *App) otpChoices() []assets.Credential {
+	var out []assets.Credential
+	for _, cr := range a.store.Credentials() {
+		if cr.Kind == assets.CredOTP {
+			out = append(out, cr)
+		}
+	}
+	return out
+}
+
+// otpLabel returns the display name of h's selected OTP credential, or "".
+func (a *App) otpLabel(h assets.Host) string {
+	if h.OTPID == "" {
+		return ""
+	}
+	if cr, ok := a.store.Credential(h.OTPID); ok && cr.Kind == assets.CredOTP {
+		return cr.Name
+	}
+	return ""
 }
 
 func (a *App) authLabel(m locales.Messages, h assets.Host) string {
@@ -232,6 +260,10 @@ func (a *App) openEditor(h *assets.Host) {
 		f.roots = strings.Join(h.AIPolicy.WritableRoots, "\n")
 		f.sens = strings.Join(h.AIPolicy.Sensitive, "\n")
 		f.aiOpen = h.AIPolicy.Mode != "" || f.roots != "" || f.sens != ""
+		if h.SSH() && h.OTPID != "" {
+			f.otpEnabled = true
+			f.otp = a.otpLabel(*h)
+		}
 	}
 	f.secret.isNew = true
 	if h != nil {
@@ -314,7 +346,7 @@ func fieldError(m locales.Messages, err error) string {
 		return m.ErrGeneric(secretStoreErrorText(m, err))
 	}
 	label := map[string]string{"name": m.FieldName(), "address": m.FieldHost(), "port": m.FieldPort(),
-		"user": m.FieldUser(), "auth": m.FieldAuth(), "credential": m.FieldAuth(), "device": m.FieldDevice(),
+		"user": m.FieldUser(), "auth": m.FieldAuth(), "credential": m.FieldAuth(), "otp": m.FieldOTP(), "device": m.FieldDevice(),
 		"adbDevice": m.FieldAdbDevice()}[fe.Field]
 	switch {
 	case fe.Field == "port":
@@ -343,6 +375,14 @@ func fieldError(m locales.Messages, err error) string {
 		return m.CredentialPasswordOnly()
 	case fe.Field == "kind" && fe.Reason == "password only":
 		return m.CredentialKeepPassword()
+	case fe.Field == "credential" && fe.Reason == "otp not login":
+		return m.CredentialNotLogin()
+	case fe.Field == "kind" && fe.Reason == "login in use":
+		return m.CredentialKeepLogin()
+	case fe.Field == "kind" && fe.Reason == "otp in use":
+		return m.CredentialKeepOTP()
+	case fe.Field == "otp":
+		return m.OtpRequired()
 	}
 	if fe.Reason == "taken" {
 		return m.NameTaken()
@@ -390,6 +430,19 @@ func (a *App) SaveForm(m locales.Messages) bool {
 	for _, ch := range a.protoAuthChoices(m, h.Protocol) {
 		if ch.label == f.auth {
 			h.Auth, h.CredentialID = ch.method, ch.cred
+		}
+	}
+	h.OTPID = ""
+	if h.SSH() && f.otpEnabled {
+		for _, cr := range a.otpChoices() {
+			if cr.Name == f.otp {
+				h.OTPID = cr.ID
+				break
+			}
+		}
+		if h.OTPID == "" {
+			f.err = m.OtpRequired()
+			return false
 		}
 	}
 	h.ProxyID = f.proxy
@@ -765,6 +818,30 @@ func (a *App) hostLoginFields(c *ui.Context, m locales.Messages, tok theme.Token
 		}
 	})
 	a.hostSecretFields(c, m, tok, f)
+	if proto == assets.ProtoSSH {
+		sideField(c, m.FieldOTP(), func() {
+			formCheckbox(c.Key("f:otpOn"), &f.otpEnabled, m.OtpEnableAuto())
+		})
+		if f.otpEnabled {
+			sideField(c, "", func() {
+				otps := a.otpChoices()
+				var labels []string
+				for _, cr := range otps {
+					labels = append(labels, cr.Name)
+				}
+				if f.otp == "" && len(otps) > 0 {
+					f.otp = otps[0].Name
+				}
+				labels = append(labels, m.NewOTPChoice())
+				prev := f.otp
+				if formSelect(c.Key("f:otp"), &f.otp, labels).Label(m.FieldOTP()).Changed() && f.otp == m.NewOTPChoice() {
+					f.otp = prev
+					a.openOTPForm(f)
+					a.editing = false
+				}
+			})
+		}
+	}
 	if proto == assets.ProtoRDP && f.auth == m.AuthManual() {
 		sideField(c, "", func() { ui.Text(c, m.RdpManualLoginHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
 	} else if proto != assets.ProtoSSH && proto != assets.ProtoRDP && f.auth != m.AuthManual() {

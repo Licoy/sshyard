@@ -54,6 +54,9 @@ type Credentials struct {
 	Skip []string
 	// OnKey hears the KeyID of the TryAgent or local key that logged in.
 	OnKey func(id string)
+	// OTPSecret, when set, is the decoded TOTP secret (RFC 6238) used to
+	// automatically answer matching OTP keyboard-interactive prompts.
+	OTPSecret []byte
 	// PasswordPrompt says the caller asks for a missing or refused
 	// password itself and connects again with it, as it does whenever
 	// Password is set: a keyboard-interactive round asking only for a
@@ -357,7 +360,15 @@ func (cfg *Config) dialHop(ctx context.Context, hop Hop, dial func(ctx context.C
 	if cr.User != "" {
 		user = cr.User
 	}
-	kbd := &responder{password: cr.Password, declinePassword: cr.Password != "" || cr.PasswordPrompt, ask: cfg.Ask, hop: hop.Name, user: user, trace: tr}
+	kbd := &responder{
+		password:        cr.Password,
+		otpSecret:       cr.OTPSecret,
+		declinePassword: cr.Password != "" || cr.PasswordPrompt,
+		ask:             cfg.Ask,
+		hop:             hop.Name,
+		user:            user,
+		trace:           tr,
+	}
 	methods, closer, offer, err := cfg.authMethods(ctx, cr, kbd.answer, tr)
 	if err != nil {
 		return nil, err
