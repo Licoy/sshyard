@@ -21,7 +21,7 @@ import (
 func isTool(k layout.Kind) bool {
 	switch k {
 	case layout.Broadcast, layout.Logs, layout.Snippets, layout.History,
-		layout.Monitor, layout.Usage, layout.HostInfo, layout.Docker, layout.Tmux:
+		layout.Monitor, layout.Usage, layout.HostInfo, layout.Docker, layout.Tmux, layout.Services:
 		return true
 	}
 	return false
@@ -69,6 +69,7 @@ func (a *App) nameTools(m locales.Messages) {
 	a.toolNames[layout.HostInfo] = m.HostDetails()
 	a.toolNames[layout.Docker] = m.DockerManager()
 	a.toolNames[layout.Tmux] = m.TmuxManager()
+	a.toolNames[layout.Services] = m.SystemServices()
 }
 
 // ShowTool opens the tool pane of kind k in the active tab, or brings it

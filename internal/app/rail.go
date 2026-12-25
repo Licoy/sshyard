@@ -42,6 +42,7 @@ const railBottom = 3
 var railItems = []railItem{
 	{"monitor", 0, icons.Monitor, locales.Messages.SystemMonitor},
 	{"usage", 0, icons.Usage, locales.Messages.ProcessUsage},
+	{"services", 0, icons.Services, locales.Messages.SystemServices},
 	{"host", 0, icons.Info, locales.Messages.HostDetails},
 	{"files", 1, icons.Folder, locales.Messages.Sftp},
 	{"docker", 1, icons.Docker, locales.Messages.DockerManager},
@@ -172,6 +173,8 @@ func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string,
 		tool(layout.Monitor, icons.Monitor, icons.MonitorOn, m.SystemMonitor())
 	case "usage":
 		tool(layout.Usage, icons.Usage, icons.UsageOn, m.ProcessUsage())
+	case "services":
+		tool(layout.Services, icons.Services, nil, m.SystemServices())
 	case "host":
 		tool(layout.HostInfo, icons.Info, icons.InfoOn, m.HostDetails())
 	case "files":
@@ -261,11 +264,13 @@ func (a *App) setRailShown(id string, on bool) {
 // Docker and tmux as tables (the tmux list) that scroll themselves.
 func (a *App) hostToolPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, k layout.Kind) {
 	switch k {
-	case layout.Usage, layout.Docker, layout.Tmux:
+	case layout.Usage, layout.Docker, layout.Tmux, layout.Services:
 		ui.Column(c.Key("panel")).Fill().MinHeight(0).Padding(theme.Space(3)).Gap(theme.Space(2.5)).Children(func() {
 			switch k {
 			case layout.Usage:
 				a.usagePanel(c, m, tok)
+			case layout.Services:
+				a.servicesPanel(c, m, tok)
 			case layout.Tmux:
 				a.tmuxPanel(c, m, tok)
 			default:
