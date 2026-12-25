@@ -1224,7 +1224,7 @@
         btn("close-line", T.close_pane, function () { closePane(s); }, "wbtn-xs"),
       ]);
       this.head.append(this.dot, tile(x, "tile-sm"), h("strong", null, x.local ? T.local_terminal : x.id),
-        x.temp ? h("span", "pane-badge", T.temporary) : null, this.syncMark, this.targetEl, iconsRow);
+        x.temp ? h("span", "pane-badge", T.temporary) : "", this.syncMark, this.targetEl, iconsRow);
     };
     Session.prototype.paintBanner = function () {
       var s = this, x = this.host;
@@ -3047,7 +3047,7 @@
       toolActions.append(
         backendChip,
         btn("chat-new-line", T.ai_ui.new_chat, function () { if (!x.aiBusy) { x.log.textContent = ""; renderAI(x); } }, "wbtn-xs"),
-        x === web ? btn("restart-line", T.replay, replay, "wbtn-xs") : null
+        x === web ? btn("restart-line", T.replay, replay, "wbtn-xs") : ""
       );
       if (!x.log.firstChild) x.log.append(h("div", "ai-empty", [icon("robot-2-fill"), h("p", null, T.placeholder)]));
       aiSugg.hidden = story.running && x === web;
