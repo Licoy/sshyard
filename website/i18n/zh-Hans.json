@@ -42,8 +42,6 @@
     "hint": "↑↓ 切换 · ↵ 选择 · esc 关闭"
   },
   "hero": {
-    "release": "版本 {version}",
-    "release_link": "更新内容",
     "title": [
       "SSH、SFTP 与 AI",
       "尽在一个原生应用"

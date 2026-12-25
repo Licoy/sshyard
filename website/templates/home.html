@@ -6,11 +6,6 @@
   <canvas class="hero-field" data-field aria-hidden="true"></canvas>
   <div class="hero-aura" aria-hidden="true"></div>
   <div class="wrap hero-in">
-    <a class="pill reveal" href="{{ release.url }}" rel="noopener">
-      <span class="pill-dot" aria-hidden="true"></span>
-      <span class="pill-tag">{{ t.hero.release | fill(**v) }}</span>
-      <span>{{ t.hero.release_link }}</span>{{ icon('arrow-right-s-line') }}
-    </a>
     <h1 class="hero-title reveal">{% for line in t.hero.title %}<span>{{ line }}</span>{{ ' ' if not loop.last }}{% endfor %}</h1>
     <p class="hero-lead reveal">{{ t.hero.lead }}</p>
     <div class="hero-cta reveal">

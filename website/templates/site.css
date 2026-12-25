@@ -393,36 +393,6 @@ button { font: inherit; color: inherit; }
   border-radius: var(--r-card);
   box-shadow: var(--shadow-card), inset 0 .5px 0 var(--glass-spec), inset 0 0 0 .5px var(--glass-edge);
 }
-.pill {
-  display: inline-flex; align-items: center; gap: var(--s2);
-  padding: var(--s1) var(--s3) var(--s1) var(--s2);
-  border-radius: var(--r-capsule);
-  background: var(--glass);
-  -webkit-backdrop-filter: saturate(160%) blur(16px);
-  backdrop-filter: saturate(160%) blur(16px);
-  box-shadow: inset 0 .5px 0 var(--glass-spec), inset 0 0 0 1px var(--glass-edge), var(--shadow-card);
-  color: var(--text); font-size: 14px;
-  text-decoration: none !important;
-  transition: background-color .2s, box-shadow .2s, transform .2s var(--spring);
-}
-.pill:hover { background: var(--inset); box-shadow: inset 0 0 0 1px var(--accent-edge), var(--shadow-card); transform: translateY(-1px); }
-.pill .i { color: var(--muted); transition: transform .2s var(--spring); }
-.pill:hover .i { transform: translateX(2px); color: var(--accent); }
-.pill-dot {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: var(--success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 24%, transparent);
-  animation: pulseDot 2.4s ease-in-out infinite;
-}
-@keyframes pulseDot {
-  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 25%, transparent); }
-  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--success) 8%, transparent); }
-}
-.pill-tag {
-  padding: 2px var(--s3); border-radius: var(--r-capsule);
-  background: var(--accent-soft); color: var(--accent-ink);
-  font-weight: 600; font-size: 13px;
-}
 .chip {
   display: inline-flex; align-items: center; gap: var(--s1);
   padding: 2px var(--s2); border-radius: var(--r-capsule);

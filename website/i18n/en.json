@@ -42,8 +42,6 @@
     "hint": "↑↓ Navigate · ↵ Select · esc Close"
   },
   "hero": {
-    "release": "Version {version}",
-    "release_link": "What's new",
     "title": [
       "SSH, SFTP and AI,",
       "in one native app"

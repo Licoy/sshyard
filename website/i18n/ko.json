@@ -42,8 +42,6 @@
     "hint": "↑↓ 이동 · ↵ 선택 · esc 닫기"
   },
   "hero": {
-    "release": "버전 {version}",
-    "release_link": "새로운 기능",
     "title": [
       "SSH, SFTP, AI를",
       "하나의 네이티브 앱에서"

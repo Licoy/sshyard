@@ -42,8 +42,6 @@
     "hint": "↑↓ 移動 · ↵ 選択 · esc 閉じる"
   },
   "hero": {
-    "release": "バージョン {version}",
-    "release_link": "新機能",
     "title": [
       "SSH、SFTP、そして AI。",
       "ひとつのネイティブアプリで。"
