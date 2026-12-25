@@ -614,7 +614,6 @@
       "deny": "Deny",
       "reviewed": "Approved by the review model",
       "ran": "Ran without asking",
-      "full_bar": "Full access — every action runs without asking",
       "denied": "Denied, nothing ran",
       "reviewing": "The review model is checking…",
       "replay": "Replay"

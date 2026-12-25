@@ -1264,15 +1264,6 @@ button { font: inherit; color: inherit; }
   display: flex; align-items: center; gap: 7px; flex: none;
   padding: 0 12px 6px; font-size: 11.5px; color: var(--muted);
 }
-.ai-full {
-  display: flex; align-items: center; gap: 6px; flex: none;
-  margin: 8px 12px 0; padding: 6px 10px;
-  border-radius: var(--r-control);
-  color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
-  font-size: 11.5px; font-weight: 600;
-}
-.ai-full .i { width: 14px; height: 14px; }
 .ai-sugg { display: flex; flex-wrap: wrap; gap: 5px; flex: none; padding: 0 12px 8px; }
 html:not(.js) .ai-sugg { display: none; }
 .ai-sugg .chip {
@@ -1295,6 +1286,35 @@ html:not(.js) .ai-sugg { display: none; }
   transition: border-color .15s;
 }
 .ai-input:focus-within { border-color: var(--accent-edge); }
+.ai-input.full { position: relative; border-color: transparent; }
+
+/* Full access: a red edge with two lights running around it (aiedge.go).
+   The element is a ring by its mask; the lights follow its outline at an
+   even speed. Without offset-path, or with less motion, it is plain red. */
+.full-edge {
+  display: none; position: absolute; inset: 0; padding: 2px;
+  border-radius: inherit; pointer-events: none;
+  background: var(--danger);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.ai-input .full-edge { inset: -1px; }
+.ai-input.full .full-edge, .approval[data-mode="full"] .full-edge { display: block; }
+@supports (offset-path: inset(0 round 12px)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .full-edge { background: color-mix(in srgb, var(--danger) 30%, transparent); }
+    .full-edge::before, .full-edge::after {
+      content: ""; position: absolute; width: 200px; height: 44px;
+      background: radial-gradient(farthest-side at 85% 50%, var(--danger) 25%, transparent);
+      offset-path: inset(0 round var(--edge-r, var(--r-card)));
+      offset-anchor: 85% 50%;
+      animation: full-edge 6s linear infinite;
+    }
+    .full-edge::after { animation-delay: -3s; }
+  }
+}
+@keyframes full-edge { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 .ai-input input {
   min-width: 0; padding: 2px 4px; border: 0; outline: 0;
   background: transparent; color: var(--text); font: inherit; font-size: 12.5px;
@@ -1803,6 +1823,8 @@ html:not(.js) .shot + .shot { margin-top: var(--s12); }
 html:not(.js) .mode-text[hidden] { display: block; }
 .ai-visual { display: grid; place-items: center; }
 .approval {
+  --edge-r: var(--r-sheet);
+  position: relative;
   width: 100%; max-width: 540px;
   padding: var(--s5);
   border-radius: var(--r-sheet);
@@ -1810,7 +1832,7 @@ html:not(.js) .mode-text[hidden] { display: block; }
   box-shadow: var(--shadow-card), inset 0 0 0 .5px var(--glass-edge);
   transition: box-shadow .3s;
 }
-.approval[data-mode="full"] { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--warning) 60%, transparent), var(--shadow-card); }
+.approval[data-mode="full"] { box-shadow: var(--shadow-card); }
 .ai-scenarios {
   display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--s3);
 }
@@ -1840,17 +1862,6 @@ html:not(.js) .ai-scenarios { display: none; }
   background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger);
 }
 
-.full-bar {
-  display: flex; align-items: center; gap: var(--s2);
-  max-height: 0; overflow: hidden; opacity: 0;
-  border-radius: var(--r-control);
-  color: var(--warning);
-  background: color-mix(in srgb, var(--warning) 12%, transparent);
-  font-size: 13px; font-weight: 600;
-  transition: max-height .35s var(--ease), opacity .3s, margin .35s var(--ease), padding .35s var(--ease);
-}
-.full-bar .i { width: 16px; height: 16px; }
-.approval[data-mode="full"] .full-bar { max-height: 64px; opacity: 1; margin-bottom: var(--s3); padding: var(--s2) var(--s3); }
 .approval-card {
   display: grid; gap: var(--s3);
   padding: var(--s4);

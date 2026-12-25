@@ -2973,7 +2973,6 @@
     var aiForm = aiBody.querySelector("[data-ai-form]");
     var aiInput = aiBody.querySelector("[data-ai-input]");
     var aiModeBtn = aiBody.querySelector("[data-ai-mode]");
-    var aiFull = aiBody.querySelector("[data-ai-full]");
     var aiWorkingEl = aiBody.querySelector("[data-ai-working]");
     var aiModelBtn = aiBody.querySelector("[data-ai-model]");
     var aiEffortBtn = aiBody.querySelector("[data-ai-effort]");
@@ -2998,7 +2997,7 @@
       aiModeBtn.textContent = "";
       aiModeBtn.append(icon(MODE_ICONS[mode]), h("span", null, T.modes[MODES.indexOf(mode)].label), icon("arrow-down-s-line"));
       aiModeBtn.className = "chip chip-mode mode-" + mode;
-      aiFull.hidden = mode !== "full";
+      aiForm.classList.toggle("full", mode === "full");
     }
     function paintModel() {
       var m = MODELS[modelIdx];
