@@ -59,9 +59,10 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
   - Optional anti-idle input: after a set time without typing, an SSH or Telnet terminal sends an Enter (or your own keys) at an empty prompt, so a shell's `TMOUT` or a bastion's idle timeout does not close it; set globally or per host
 
 - **Workspace**
-  - System monitor, process usage, host details, Docker, tmux, snippets, command history, broadcast commands and session logs are draggable panes that dock beside any pane or in another tab
+  - System monitor, process usage, host details, Docker, tmux, system services, snippets, command history, broadcast commands and session logs are draggable panes that dock beside any pane or in another tab
   - tmux session manager that returns to your session after a reconnect
   - Docker container and image details with resource usage, plus starting and stopping containers
+  - systemd services with their status and logs, plus starting, stopping, restarting and enabling them at boot
   - Broadcast commands with synchronised typing, and session logs recorded as text or raw output
   - Command palette and customisable shortcuts, with optional memory of window and split layouts
 
