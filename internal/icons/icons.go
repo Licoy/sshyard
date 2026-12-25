@@ -45,7 +45,8 @@ func load(name string) *Icon {
 var (
 	Host         = load("server-line")
 	Add          = load("add-line")
-	Services     = load("tools-line")
+	Services     = load("list-settings-line")
+	ServicesOn   = load("list-settings-fill")
 	Settings     = load("settings-3-line")
 	SettingsOn   = load("settings-3-fill")
 	Star         = load("star-line")

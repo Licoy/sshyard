@@ -174,7 +174,7 @@ func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string,
 	case "usage":
 		tool(layout.Usage, icons.Usage, icons.UsageOn, m.ProcessUsage())
 	case "services":
-		tool(layout.Services, icons.Services, nil, m.SystemServices())
+		tool(layout.Services, icons.Services, icons.ServicesOn, m.SystemServices())
 	case "host":
 		tool(layout.HostInfo, icons.Info, icons.InfoOn, m.HostDetails())
 	case "files":
