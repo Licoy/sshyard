@@ -1227,6 +1227,7 @@
   "serviceInsert": "Insert command in terminal",
   "serviceAuto": "Auto refresh",
   "serviceNoLogs": "No log entries",
+  "serviceLogsPartial": "Only what this user may read is shown. Follow the logs in the terminal to read all of them with sudo.",
   "serviceLines": "Recent lines",
   "serviceNoBus": "Cannot reach the systemd service manager.",
   "serviceColLoad": "Load state",

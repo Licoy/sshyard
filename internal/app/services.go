@@ -30,6 +30,9 @@ type servicesState struct {
 	target             session.Service
 	action             string
 	result             error
+	// sudoLogs is whether the user alone may not read the system's
+	// journal, noSudo whether sudo would not without a password.
+	sudoLogs, noSudo bool
 }
 
 type serviceDetail struct {
@@ -37,6 +40,7 @@ type serviceDetail struct {
 	open, running, auto bool
 	tab, lines, gen     int
 	text                string
+	partial             bool // text leaves out what the user may not read
 	err                 error
 	at                  time.Time
 }
@@ -119,13 +123,20 @@ func (a *App) serviceAction(tc *conn, s *servicesState, u session.Service, actio
 	s.busy, s.result = true, nil
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		_, err := session.RunService(ctx, client, u, action, 0)
+		_, err := session.RunService(ctx, client, u, action)
 		cancel()
 		a.post(func() {
-			if a.services != s || !s.matches(tc) {
+			if !s.matches(tc) {
 				return
 			}
-			s.busy, s.result, s.at, s.target, s.action = false, err, time.Time{}, u, action
+			if a.services == s {
+				s.busy, s.result, s.at, s.target, s.action = false, err, time.Time{}, u, action
+			} else if err != nil {
+				// The pane shows another session now: say it here.
+				a.toasts = append(a.toasts, func(m locales.Messages) ui.Toast {
+					return ui.Toast{Title: a.pv(u.Name + " · " + serviceError(m, err)), Type: "error"}
+				})
+			}
 			if err == nil {
 				a.toasts = append(a.toasts, func(m locales.Messages) ui.Toast {
 					return ui.Toast{Title: m.ServiceDone(a.pv(u.Name)), Type: "success"}
@@ -137,7 +148,7 @@ func (a *App) serviceAction(tc *conn, s *servicesState, u session.Service, actio
 
 var serviceLines = []int{50, 100, 200, 500}
 
-func (a *App) readServiceDetail(c *ui.Context, tc *conn, d *serviceDetail) {
+func (a *App) readServiceDetail(c *ui.Context, tc *conn, s *servicesState, d *serviceDetail) {
 	if d.running {
 		return
 	}
@@ -154,19 +165,25 @@ func (a *App) readServiceDetail(c *ui.Context, tc *conn, d *serviceDetail) {
 	if client == nil {
 		return
 	}
-	action := "show"
-	if d.tab == 1 {
-		action = "logs"
-	}
-	lines, gen, unit := serviceLines[d.lines], d.gen, d.unit
+	logs, lines, trySudo := d.tab == 1, serviceLines[d.lines], !s.noSudo
+	gen, unit := d.gen, d.unit
 	d.running, d.at = true, c.Now()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		text, err := session.RunService(ctx, client, unit, action, lines)
+		var log session.ServiceLog
+		var err error
+		if logs {
+			log, err = session.ReadServiceLog(ctx, client, unit, lines, trySudo)
+		} else {
+			log.Text, err = session.RunService(ctx, client, unit, "show")
+		}
 		cancel()
 		a.post(func() {
+			if log.Sudo {
+				s.sudoLogs, s.noSudo = true, log.Partial
+			}
 			if d.gen == gen {
-				d.running, d.text, d.err = false, text, err
+				d.running, d.text, d.partial, d.err = false, log.Text, log.Partial, err
 			}
 		})
 	}()
@@ -329,7 +346,7 @@ func (a *App) servicesPanel(c *ui.Context, m locales.Messages, tok theme.Tokens)
 		}
 	}
 	if d := s.detail; d != nil && d.open {
-		a.serviceSheet(c, m, tok, tc, d)
+		a.serviceSheet(c, m, tok, tc, s, d)
 	} else {
 		s.detail = nil
 	}
@@ -389,13 +406,16 @@ func serviceActionAvailable(u session.Service, action string) bool {
 	case "reload":
 		return u.Active == "active"
 	case "enable", "disable":
-		if u.Boot == "static" || strings.HasPrefix(u.Boot, "masked") {
-			return false
+		// The rest (static, masked, generated, transient, …) have no
+		// links to make or remove.
+		switch u.Boot {
+		case "enabled":
+			return action == "disable"
+		case "disabled":
+			return action == "enable"
+		case "enabled-runtime", "linked", "linked-runtime", "indirect":
+			return true
 		}
-		if action == "enable" {
-			return u.Boot != "enabled"
-		}
-		return u.Boot != "disabled"
 	}
 	return false
 }
@@ -454,7 +474,7 @@ func (a *App) insertServiceCommand(s *servicesState, tc *conn, u session.Service
 	if err != nil {
 		return
 	}
-	if !u.User && action != "follow" {
+	if !u.User && (action != "follow" || s.sudoLogs) {
 		cmd = "sudo " + cmd
 	}
 	if err := a.sendInputTo(tc, func() (string, error) { return cmd, nil }, false); err != nil {

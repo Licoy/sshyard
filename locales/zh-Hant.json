@@ -1227,6 +1227,7 @@
   "serviceInsert": "將指令插入終端機",
   "serviceAuto": "自動重新整理",
   "serviceNoLogs": "沒有日誌",
+  "serviceLogsPartial": "僅顯示目前使用者有權讀取的日誌。可在終端機中追蹤日誌，使用 sudo 檢視全部內容。",
   "serviceLines": "最近行數",
   "serviceNoBus": "無法連線到 systemd 服務管理器。",
   "serviceColLoad": "載入狀態",

@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) serviceSheet(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn, d *serviceDetail) {
+func (a *App) serviceSheet(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn, s *servicesState, d *serviceDetail) {
 	sheet(ui.Modal(c, &d.open, func() {
 		ui.Column(c).Gap(theme.Space(3)).Width(660).Children(func() {
 			ui.Row(c).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
@@ -38,10 +38,10 @@ func (a *App) serviceSheet(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 				}
 				if changed {
 					d.gen++
-					d.text, d.err, d.at, d.running = "", nil, time.Time{}, false
+					d.text, d.partial, d.err, d.at, d.running = "", false, nil, time.Time{}, false
 				}
 			})
-			a.readServiceDetail(c, tc, d)
+			a.readServiceDetail(c, tc, s, d)
 			ui.Scroll(c.Key("body" + strconv.Itoa(d.tab))).Height(360).FillWidth().Radius(theme.RadiusControl).Background(tok.Fill).Children(func() {
 				ui.Column(c).FillWidth().Padding(theme.Space(3)).Gap(theme.Space(2)).Children(func() {
 					switch {
@@ -54,9 +54,12 @@ func (a *App) serviceSheet(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 							panelNote(c, tok, m.ServiceTemplate())
 						}
 						a.serviceProperties(c, m, tok, d.text)
-					case strings.TrimSpace(d.text) == "":
+					case strings.TrimSpace(d.text) == "" && !d.partial:
 						panelNote(c, tok, m.ServiceNoLogs())
 					default:
+						if d.partial {
+							panelNote(c, tok, m.ServiceLogsPartial())
+						}
 						ui.Text(c, a.pv(d.text)).Font(a.termFamily()).FontSize(theme.Caption).Selectable()
 					}
 				})
@@ -68,7 +71,7 @@ func (a *App) serviceSheet(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 				if d.tab == 1 {
 					if (IconButton{Icon: icons.Terminal, Label: m.ServiceFollow(), Disabled: a.snippetTarget() != tc}).Clicked(c, "follow") {
 						d.open = false
-						a.insertServiceCommand(a.services, tc, d.unit, "follow")
+						a.insertServiceCommand(s, tc, d.unit, "follow")
 					}
 				}
 				if (IconButton{Icon: icons.Copy, Label: m.Copy(), Disabled: d.text == "" || a.settings.Privacy}).Clicked(c, "copy") {

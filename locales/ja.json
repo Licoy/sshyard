@@ -1227,6 +1227,7 @@
   "serviceInsert": "端末にコマンドを挿入",
   "serviceAuto": "自動更新",
   "serviceNoLogs": "ログはありません",
+  "serviceLogsPartial": "このユーザーが読み取れるログのみを表示しています。すべて見るには、端末で sudo を使ってログを追跡してください。",
   "serviceLines": "表示行数",
   "serviceNoBus": "systemd サービスマネージャーに接続できません。",
   "serviceColLoad": "読み込み状態",

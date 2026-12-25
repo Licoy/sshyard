@@ -1,6 +1,7 @@
 package app
 
 import (
+	"io"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -36,6 +37,10 @@ func TestFilterServices(t *testing.T) {
 func TestServicePaneBinding(t *testing.T) {
 	var restarts atomic.Int32
 	srv := startMetricSrv(t, func(ch ssh.Channel, cmd string) int {
+		if cmd == "sh -s" { // the pane's scripts come on stdin
+			b, _ := io.ReadAll(ch)
+			cmd = string(b)
+		}
 		switch {
 		case strings.Contains(cmd, "list-unit-files"):
 			ch.Write([]byte("@system\n@units\napi.service loaded active running Web API\n"))
@@ -98,10 +103,48 @@ func TestServiceActionAvailable(t *testing.T) {
 		{"inactive", "disabled", "reload", false},
 		{"failed", "disabled", "start", true},
 		{"failed", "disabled", "disable", false},
+		{"active", "enabled-runtime", "enable", true},
+		{"active", "linked", "disable", true},
+		{"active", "generated", "disable", false},
+		{"active", "transient", "disable", false},
+		{"active", "", "disable", false},
 	} {
 		u := session.Service{Active: tc.active, Boot: tc.boot}
 		if serviceActionAvailable(u, tc.action) != tc.want {
 			t.Error(tc)
 		}
 	}
+}
+
+// TestServiceActionOutlivesPane: an action failing after the pane moved on
+// to another session is still told; one of a closed connection is not.
+func TestServiceActionOutlivesPane(t *testing.T) {
+	release := make(chan struct{})
+	srv := startMetricSrv(t, func(ch ssh.Channel, cmd string) int {
+		if cmd == "sh -s" { // the pane's scripts come on stdin
+			b, _ := io.ReadAll(ch)
+			cmd = string(b)
+		}
+		switch {
+		case strings.Contains(cmd, "list-unit-files"):
+			ch.Write([]byte("@system\n@units\napi.service loaded active running Web API\n"))
+		case strings.Contains(cmd, "restart -- "):
+			<-release
+			ch.Stderr().Write([]byte("Job for api.service failed."))
+			return 1
+		}
+		return 0
+	})
+	a, tt := newTestApp(t)
+	tc := connected(t, a, tt, srv)
+	a.ShowTool(layout.Services)
+	waitFor(t, tt, "service list", func() bool { return a.services != nil && a.services.read })
+	s := a.services
+	a.serviceAction(tc, s, s.info.Units[0], "restart")
+	if !s.busy {
+		t.Fatal("not started")
+	}
+	a.services = &servicesState{conn: tc.id + 1000}
+	close(release)
+	waitFor(t, tt, "the failure told", func() bool { return strings.Contains(strings.Join(tt.Texts(), "\n"), "Job for api.service failed.") })
 }

@@ -1227,6 +1227,7 @@
   "serviceInsert": "터미널에 명령 삽입",
   "serviceAuto": "자동 새로고침",
   "serviceNoLogs": "로그가 없습니다",
+  "serviceLogsPartial": "현재 사용자가 읽을 수 있는 로그만 표시합니다. 전체를 보려면 터미널에서 sudo로 로그를 추적하세요.",
   "serviceLines": "최근 줄 수",
   "serviceNoBus": "systemd 서비스 관리자에 연결할 수 없습니다.",
   "serviceColLoad": "로드 상태",

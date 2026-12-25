@@ -12407,6 +12407,16 @@ func (msgs Messages) ServiceNoLogs() string {
 	return Catalog.Format(msgs.locale, "serviceNoLogs", nil)
 }
 
+// ServiceLogsPartial says "Only what this user may read is shown. Follow the logs in the terminal to read all of them with sudo."
+// in the language the app shows.
+func ServiceLogsPartial() string { return In(i18n.Locale()).ServiceLogsPartial() }
+
+// ServiceLogsPartial says "Only what this user may read is shown. Follow the logs in the terminal to read all of them with sudo."
+// in the language of msgs.
+func (msgs Messages) ServiceLogsPartial() string {
+	return Catalog.Format(msgs.locale, "serviceLogsPartial", nil)
+}
+
 // ServiceLines says "Recent lines"
 // in the language the app shows.
 func ServiceLines() string { return In(i18n.Locale()).ServiceLines() }

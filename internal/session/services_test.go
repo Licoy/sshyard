@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ degraded
 @system
 @units
 api.service loaded active running My Web API
-broken.service loaded failed failed Broken
+● broken.service loaded failed failed Broken
 @files
 api.service enabled enabled
 offline.service disabled enabled
@@ -62,11 +63,25 @@ func TestServiceCommandScope(t *testing.T) {
 	}
 }
 
+// shScript is the script the login shell is only asked to hand to sh.
+func shScript(t *testing.T, ch ssh.Channel, cmd string) string {
+	t.Helper()
+	if cmd != "sh -s" {
+		t.Errorf("the login shell runs %q", cmd)
+	}
+	b, err := io.ReadAll(ch)
+	if err != nil {
+		t.Error(err)
+	}
+	return string(b)
+}
+
 func TestServiceExec(t *testing.T) {
 	srv := server(t)
 	srv.Exec = func(ch ssh.Channel, cmd string) int {
+		cmd = shScript(t, ch, cmd)
 		switch {
-		case strings.HasPrefix(cmd, "sh -c "):
+		case strings.Contains(cmd, "list-unit-files"):
 			ch.Write([]byte("@system\n@units\napi.service loaded active running API\n"))
 		case strings.Contains(cmd, "--user --no-pager -n 50 --user-unit="):
 			ch.Write([]byte("journal"))
@@ -87,19 +102,19 @@ func TestServiceExec(t *testing.T) {
 		t.Fatal(info, err)
 	}
 	u := info.Units[0]
-	if _, err := RunService(ctx, client, u, "restart", 0); err != nil {
+	if _, err := RunService(ctx, client, u, "restart"); err != nil {
 		t.Fatal(err)
 	}
 	u.User = true
-	if _, err := RunService(ctx, client, u, "restart", 0); !errors.Is(err, ErrServicePermission) {
+	if _, err := RunService(ctx, client, u, "restart"); !errors.Is(err, ErrServicePermission) {
 		t.Fatal(err)
 	}
-	if log, err := RunService(ctx, client, u, "logs", 50); err != nil || log != "journal" {
+	if log, err := ReadServiceLog(ctx, client, u, 50, true); err != nil || log != (ServiceLog{Text: "journal"}) {
 		t.Fatal(log, err)
 	}
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := RunService(cancelCtx, client, u, "stop", 0); !errors.Is(err, context.Canceled) {
+	if _, err := RunService(cancelCtx, client, u, "stop"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -119,6 +134,7 @@ func TestServiceOutputLimit(t *testing.T) {
 func TestServicePermissionFallback(t *testing.T) {
 	srv := server(t)
 	srv.Exec = func(ch ssh.Channel, cmd string) int {
+		cmd = shScript(t, ch, cmd)
 		switch {
 		case strings.Contains(cmd, "sudo -n"):
 			ch.Stderr().Write([]byte("sudo: a password is required"))
@@ -131,11 +147,87 @@ func TestServicePermissionFallback(t *testing.T) {
 	}
 	client := dialClient(t, srv)
 	u := Service{Name: "worker.service"}
-	if _, err := RunService(t.Context(), client, u, "stop", 0); !errors.Is(err, ErrServicePermission) {
+	if _, err := RunService(t.Context(), client, u, "stop"); !errors.Is(err, ErrServicePermission) {
 		t.Fatal(err)
 	}
 	u.User = true
-	if _, err := RunService(t.Context(), client, u, "show", 0); !errors.Is(err, ErrServiceBus) {
+	if _, err := RunService(t.Context(), client, u, "show"); !errors.Is(err, ErrServiceBus) {
 		t.Fatal(err)
+	}
+}
+
+// TestReadServiceLog: a system journal the user may read only in part is
+// read through sudo where that asks nothing, else shown as partial.
+func TestReadServiceLog(t *testing.T) {
+	const hint = "Hint: You are currently not seeing messages from other users and the system.\n      Pass -q to turn off this notice."
+	var said, sudoSaid string
+	var plain, sudo, sudos int // the exit codes, and how often sudo ran
+	srv := server(t)
+	srv.Exec = func(ch ssh.Channel, cmd string) int {
+		cmd = shScript(t, ch, cmd)
+		if strings.Contains(cmd, "sudo -n journalctl") {
+			sudos++
+			ch.Stderr().Write([]byte(sudoSaid))
+			if sudo == 0 {
+				ch.Write([]byte("everything"))
+			}
+			return sudo
+		}
+		ch.Stderr().Write([]byte(said))
+		if plain == 0 {
+			ch.Write([]byte("-- No entries --\n"))
+		}
+		return plain
+	}
+	client := dialClient(t, srv)
+	const denied = "sudo: a password is required"
+	for _, tc := range []struct {
+		name                 string
+		user, try            bool
+		said, sudoSaid       string
+		plain, sudo, sudoRan int
+		want                 ServiceLog
+		err                  error
+	}{
+		{name: "all readable", try: true},
+		{name: "through sudo", try: true, said: hint, sudoRan: 1, want: ServiceLog{Text: "everything", Sudo: true}},
+		{name: "sudo refused", try: true, said: hint, sudoSaid: denied, sudo: 1, sudoRan: 1, want: ServiceLog{Sudo: true, Partial: true}},
+		{name: "sudo not tried", said: hint, want: ServiceLog{Sudo: true, Partial: true}},
+		{name: "no journal", try: true, said: "No journal files were opened due to insufficient permissions.", plain: 1, sudoSaid: denied, sudo: 1, sudoRan: 1,
+			want: ServiceLog{Sudo: true, Partial: true}, err: ErrServicePermission},
+		{name: "user unit", user: true, try: true, said: hint},
+	} {
+		said, sudoSaid, plain, sudo, sudos = tc.said, tc.sudoSaid, tc.plain, tc.sudo, 0
+		got, err := ReadServiceLog(t.Context(), client, Service{Name: "api.service", User: tc.user}, 50, tc.try)
+		if got != tc.want || !errors.Is(err, tc.err) || sudos != tc.sudoRan {
+			t.Errorf("%s: %+v, %v, sudo ran %d times", tc.name, got, err, sudos)
+		}
+	}
+}
+
+// TestServiceSudoRefused: sudo missing, or refusing in its own words, is a
+// missing right, not a host without systemd or a failed service.
+func TestServiceSudoRefused(t *testing.T) {
+	for _, tc := range []struct {
+		said string
+		code int
+	}{
+		{"sh: 2: sudo: not found", 127},
+		{"demo is not in the sudoers file.\nThis incident has been reported to the administrator.", 1},
+		{"Sorry, user demo is not allowed to execute '/usr/bin/systemctl' as root on web.", 1},
+	} {
+		srv := server(t)
+		srv.Exec = func(ch ssh.Channel, cmd string) int {
+			cmd = shScript(t, ch, cmd)
+			if strings.Contains(cmd, "sudo -n") {
+				ch.Stderr().Write([]byte(tc.said))
+				return tc.code
+			}
+			ch.Stderr().Write([]byte("Interactive authentication required."))
+			return 1
+		}
+		if _, err := RunService(t.Context(), dialClient(t, srv), Service{Name: "api.service"}, "restart"); !errors.Is(err, ErrServicePermission) {
+			t.Errorf("%q: %v", tc.said, err)
+		}
 	}
 }

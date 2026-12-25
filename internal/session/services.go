@@ -34,14 +34,17 @@ var (
 	serviceName          = regexp.MustCompile(`^([a-zA-Z0-9_.:@-]|\\x[0-9a-fA-F]{2})+\.service$`)
 )
 
+// serviceMarks lead the units in trouble in list-units of some versions,
+// even with --plain.
+var serviceMarks = []string{"●", "○", "×", "↻", "*", "x"}
+
 func validService(name string) bool {
 	return len(name) <= 255 && name != ".service" && serviceName.MatchString(name)
 }
 
 // list-units includes transient services. list-unit-files includes installed
 // services the manager hasn't loaded, including disabled ones.
-const serviceListScript = `export LC_ALL=C SYSTEMD_COLORS=0 SYSTEMD_PAGER=cat
-command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ] || exit 127
+const serviceListScript = `command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ] || exit 127
 systemctl --version | head -1
 systemctl is-system-running 2>/dev/null || :
 list() {
@@ -90,6 +93,9 @@ func parseServices(out string) (Services, error) {
 				continue
 			}
 			f := strings.Fields(line)
+			if len(f) > 1 && slices.Contains(serviceMarks, f[0]) {
+				f = f[1:]
+			}
 			if len(f) == 0 || !validService(f[0]) {
 				continue
 			}
@@ -204,38 +210,52 @@ func (b *serviceOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func serviceExec(ctx context.Context, client *ssh.Client, cmd string) (string, error) {
+// serviceExec runs script under sh, whatever the login shell, and returns
+// what it prints and what it says on stderr.
+func serviceExec(ctx context.Context, client *ssh.Client, script string) (text, said string, err error) {
 	if client == nil {
-		return "", ErrServiceUnit
+		return "", "", ErrServiceUnit
 	}
 	if WindowsServer(client) {
-		return "", ErrNoSystemd
+		return "", "", ErrNoSystemd
 	}
 	out, diag := serviceOutput{limit: 4 << 20}, serviceOutput{limit: 4096}
-	err := Exec(ctx, client, cmd, &out, &diag)
+	err = ExecScriptStarted(ctx, client, "export LC_ALL=C SYSTEMD_COLORS=0\n"+script+"\n", &out, &diag, nil)
+	msg := strings.TrimSpace(diag.data.String())
 	var exit *ssh.ExitError
 	if errors.As(err, &exit) {
-		if exit.ExitStatus() == 127 && strings.HasPrefix(cmd, "sh -c ") {
-			return "", ErrNoSystemd
+		if exit.ExitStatus() == 127 {
+			return "", msg, ErrNoSystemd
 		}
-		if msg := strings.TrimSpace(diag.data.String()); msg != "" {
+		if msg != "" {
 			if strings.Contains(msg, "Failed to connect to user bus") || strings.Contains(msg, "Failed to connect to bus") || strings.Contains(msg, "Failed to get D-Bus") {
-				return "", ErrServiceBus
+				return "", msg, ErrServiceBus
 			}
-			if strings.Contains(msg, "Access denied") || strings.Contains(msg, "Permission denied") || strings.Contains(msg, "authentication required") {
-				return "", ErrServicePermission
+			if strings.Contains(msg, "Access denied") || strings.Contains(msg, "Permission denied") || strings.Contains(msg, "authentication required") || strings.Contains(msg, "insufficient permissions") {
+				return "", msg, ErrServicePermission
 			}
-			return "", errors.New(cleanText(lastLine(msg), 512))
+			return "", msg, errors.New(cleanText(lastLine(msg), 512))
 		}
 	}
 	if out.truncated && err == nil {
-		return "", ErrServiceOutput
+		return "", msg, ErrServiceOutput
 	}
-	return out.data.String(), err
+	return out.data.String(), msg, err
+}
+
+// serviceSudo is serviceExec of cmd through sudo, where that asks no
+// password; ErrServicePermission where sudo is missing or refuses.
+func serviceSudo(ctx context.Context, client *ssh.Client, cmd string) (string, error) {
+	out, said, err := serviceExec(ctx, client, "sudo -n "+cmd)
+	if err != nil && (errors.Is(err, ErrNoSystemd) || strings.Contains(lastLine(said), "sudo:") ||
+		strings.Contains(said, "sudoers") || strings.Contains(said, "not allowed to execute")) {
+		return "", ErrServicePermission
+	}
+	return out, err
 }
 
 func ListServices(ctx context.Context, client *ssh.Client) (Services, error) {
-	out, err := serviceExec(ctx, client, "sh -c "+ShellQuote(serviceListScript))
+	out, _, err := serviceExec(ctx, client, serviceListScript)
 	if err != nil {
 		return Services{}, err
 	}
@@ -244,21 +264,57 @@ func ListServices(ctx context.Context, client *ssh.Client) (Services, error) {
 
 // RunService never asks for a password on an exec channel. Only retry a
 // denied system operation via non-interactive sudo, never a user unit.
-func RunService(ctx context.Context, client *ssh.Client, u Service, action string, lines int) (string, error) {
-	cmd, err := serviceCommand(u, action, lines, false)
-	if err != nil || action == "follow" {
+func RunService(ctx context.Context, client *ssh.Client, u Service, action string) (string, error) {
+	if action == "logs" || action == "follow" {
 		return "", ErrServiceUnit
 	}
-	cmd = "LC_ALL=C SYSTEMD_COLORS=0 " + cmd
-	if action == "show" || action == "logs" {
-		return serviceExec(ctx, client, cmd)
+	cmd, err := serviceCommand(u, action, 0, false)
+	if err != nil {
+		return "", err
 	}
-	out, err := serviceExec(ctx, client, cmd)
-	if !u.User && errors.Is(err, ErrServicePermission) {
-		_, err = serviceExec(ctx, client, strings.Replace(cmd, "systemctl ", "sudo -n systemctl ", 1))
-		if err != nil && strings.Contains(err.Error(), "sudo:") {
-			return "", ErrServicePermission
-		}
+	out, _, err := serviceExec(ctx, client, cmd)
+	if action != "show" && !u.User && errors.Is(err, ErrServicePermission) {
+		return serviceSudo(ctx, client, cmd)
 	}
 	return out, err
+}
+
+// ServiceLog is the end of a unit's journal. Sudo is whether the login
+// user alone may not read all of it, Partial whether Text is only what
+// that user may.
+type ServiceLog struct {
+	Text          string
+	Sudo, Partial bool
+}
+
+// ReadServiceLog reads the last lines of u's journal: a system unit's
+// through sudo when the login user may not read it, where sudo asks no
+// password and trySudo is set (a refusal is logged on the server, so one
+// refused is not worth repeating).
+func ReadServiceLog(ctx context.Context, client *ssh.Client, u Service, lines int, trySudo bool) (ServiceLog, error) {
+	cmd, err := serviceCommand(u, "logs", lines, false)
+	if err != nil {
+		return ServiceLog{}, err
+	}
+	out, said, err := serviceExec(ctx, client, cmd)
+	// journalctl succeeds, and only says so on stderr, when it leaves out
+	// the entries of the system.
+	hidden := errors.Is(err, ErrServicePermission) || err == nil && strings.Contains(said, "not seeing messages from other users")
+	if u.User || !hidden {
+		return ServiceLog{Text: journalText(out)}, err
+	}
+	if trySudo {
+		if full, serr := serviceSudo(ctx, client, cmd); serr == nil {
+			return ServiceLog{Text: journalText(full), Sudo: true}, nil
+		}
+	}
+	return ServiceLog{Text: journalText(out), Sudo: true, Partial: true}, err
+}
+
+// journalText is what journalctl printed, "" for its note of no entries.
+func journalText(s string) string {
+	if strings.TrimSpace(s) == "-- No entries --" {
+		return ""
+	}
+	return s
 }
