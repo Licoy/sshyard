@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/Licoy/sshyard/internal/assets"
@@ -95,6 +96,41 @@ func TestOTPCredentialAndHostWiring(t *testing.T) {
 	}
 	if ok, _ := a.kc.Exists(keychain.Cred(otpCred.ID, keychain.OTP)); ok {
 		t.Fatal("OTP secret still exists in keychain after delete")
+	}
+}
+
+// TestBackupKeepsOTP: a host's OTP credential and its secret come back on
+// another device.
+func TestBackupKeepsOTP(t *testing.T) {
+	src, stt, dir := backupApp(t)
+	secret := []byte("12345678901234567890")
+	cr, err := src.store.AddCredential(assets.Credential{ID: assets.NewID(), Name: "bastion otp", Kind: assets.CredOTP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.kc.Set(keychain.Cred(cr.ID, keychain.OTP), secret)
+	h, err := src.store.Add(assets.Host{Name: "bastion", Address: "10.0.0.9", User: "ops", Auth: assets.AuthAsk, OTPID: cr.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := export(t, src, stt, dir, "correct horse", true)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dst, tt, _ := backupApp(t)
+	dst.openRestore(en, path, b, nil)
+	dst.backup.password = "correct horse"
+	if !dst.RestoreBackup(en) {
+		t.Fatalf("restore refused: %q", dst.backup.err)
+	}
+	waitForIn(t, tt, slowWait, "restore", func() bool { return dst.backup == nil })
+	if got, ok := dst.store.Get(h.ID); !ok || got.OTPID != cr.ID {
+		t.Fatalf("restored host %+v", got)
+	}
+	if got, err := dst.kc.Get(keychain.Cred(cr.ID, keychain.OTP)); err != nil || !bytes.Equal(got, secret) {
+		t.Fatalf("restored secret %x, %v", got, err)
 	}
 }
 
