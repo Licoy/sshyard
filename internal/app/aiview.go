@@ -544,16 +544,11 @@ func aiWorking(s *aiState, now time.Time) (working bool, wait time.Duration) {
 // own that grow with it, then scroll. Under it, in the same box: the
 // permission and the attachment button, and on the right, for the built-in
 // agent, the model and thinking level, then the stop and send controls.
-// Enter sends; Shift+Enter breaks the line. Full
-// access shows a banner above it. The choices show as fit allows.
+// Enter sends; Shift+Enter breaks the line. Under
+// full access the box's edge is a red light running around it
+// (drawFullEdge). The choices show as fit allows.
 func (a *App) aiComposer(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages, fit aiFit) {
 	ui.Column(c.Key("aifoot")).Shrink(0).FillWidth().Padding(0, theme.Space(3), theme.Space(3), theme.Space(3)).Gap(theme.Space(2)).Children(func() {
-		switch {
-		case a.modeOf(cn) != policy.ModeFull:
-			cn.ai.fullSeen = false
-		case !cn.ai.fullSeen:
-			aiBanner(c.Key("fullbar"), tok.Danger, icons.Warning, m.AiFullBar(), func() { cn.ai.fullSeen = true })
-		}
 		a.termUserBanner(c, cn, tok, m)
 		a.aiBastionBanner(c, cn, tok, m)
 		unlisted := a.unlistedModel(cn)
@@ -571,6 +566,10 @@ func (a *App) aiComposer(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 		drag := box.FileDragOver() && !steering
 		if drag {
 			edge = tok.Accent
+		} else if a.modeOf(cn) == policy.ModeFull {
+			edge = ui.Transparent
+			still := c.Preferences().ReduceMotion
+			box.Draw(func(p *ui.Painter, r ui.Rect) { drawFullEdge(p, r, theme.RadiusCard, tok.Danger, still) })
 		}
 		if paths := box.DroppedFiles(); len(paths) > 0 && !steering {
 			a.attachPaths(cn, paths)

@@ -760,7 +760,6 @@
   "aiFullBody": "Full access runs every action on this host without asking, including writes and commands. You can turn it off later.",
   "aiFullCheck": "I understand all actions will run without confirmation",
   "aiFullConfirm": "Turn On Full Access",
-  "aiFullBar": "Full access — every action runs without asking",
   "aiAutoFull": "Auto (Full access)",
   "aiWhereRemote": "Remote · {host}",
   "aiWhereLocal": "This computer",

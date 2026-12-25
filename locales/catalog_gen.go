@@ -7723,16 +7723,6 @@ func (msgs Messages) AiFullConfirm() string {
 	return Catalog.Format(msgs.locale, "aiFullConfirm", nil)
 }
 
-// AiFullBar says "Full access — every action runs without asking"
-// in the language the app shows.
-func AiFullBar() string { return In(i18n.Locale()).AiFullBar() }
-
-// AiFullBar says "Full access — every action runs without asking"
-// in the language of msgs.
-func (msgs Messages) AiFullBar() string {
-	return Catalog.Format(msgs.locale, "aiFullBar", nil)
-}
-
 // AiAutoFull says "Auto (Full access)"
 // in the language the app shows.
 func AiAutoFull() string { return In(i18n.Locale()).AiAutoFull() }

@@ -104,9 +104,6 @@ type aiState struct {
 	scroll     ui.ScrollState
 	copied     string
 	copiedTill time.Time
-	// fullSeen is set once the full access banner is dismissed, until
-	// the pane leaves full access.
-	fullSeen bool
 	// inTerm has an SSH host's assistant type into the linked terminal
 	// (agent.TargetSSHTerminal), not run on channels of its own.
 	inTerm bool

@@ -760,7 +760,6 @@
   "aiFullBody": "完全允許會在不再詢問的情況下執行此主機上的所有操作，包括寫入和命令。之後可以關閉。",
   "aiFullCheck": "我瞭解所有操作將不再詢問而直接執行",
   "aiFullConfirm": "開啟完全允許",
-  "aiFullBar": "完全允許 — 所有操作不再詢問",
   "aiAutoFull": "自動（完全允許）",
   "aiWhereRemote": "遠端 · {host}",
   "aiWhereLocal": "本機",
