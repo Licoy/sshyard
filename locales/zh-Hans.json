@@ -2814,6 +2814,7 @@
   "errOTPSecretInvalid": "OTP 密钥必须是有效的 Base32 字符串或 otpauth://totp/ 链接。",
   "fieldOTP": "OTP",
   "otpEnableAuto": "启用 OTP 自动验证",
+  "otpAutoHint": "登录时自动填写验证码。OTP 密钥与密码存放在一起，能解锁本应用的人就同时拥有两个验证因素。",
   "newOTPChoice": "新建 OTP…",
   "otpRequired": "请选择一个 OTP 凭据。",
   "otpDisableChoice": "停用 OTP 自动验证",

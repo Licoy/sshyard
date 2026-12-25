@@ -2814,6 +2814,7 @@
   "errOTPSecretInvalid": "OTP シークレットは有効な Base32 または otpauth://totp/ URI である必要があります。",
   "fieldOTP": "OTP",
   "otpEnableAuto": "OTP 自動認証を有効にする",
+  "otpAutoHint": "ログイン時にコードを自動入力します。OTP シークレットをパスワードと一緒に保存するため、このアプリのロックを解除できる人は両方の認証要素を持つことになります。",
   "newOTPChoice": "新規 OTP…",
   "otpRequired": "OTP 認証情報を選択してください。",
   "otpDisableChoice": "OTP 自動認証を無効にする",

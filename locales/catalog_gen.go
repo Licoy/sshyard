@@ -26527,6 +26527,16 @@ func (msgs Messages) OtpEnableAuto() string {
 	return Catalog.Format(msgs.locale, "otpEnableAuto", nil)
 }
 
+// OtpAutoHint says "Codes fill in at login. Keeping the OTP secret beside the password means whoever unlocks this app has both factors."
+// in the language the app shows.
+func OtpAutoHint() string { return In(i18n.Locale()).OtpAutoHint() }
+
+// OtpAutoHint says "Codes fill in at login. Keeping the OTP secret beside the password means whoever unlocks this app has both factors."
+// in the language of msgs.
+func (msgs Messages) OtpAutoHint() string {
+	return Catalog.Format(msgs.locale, "otpAutoHint", nil)
+}
+
 // NewOTPChoice says "New OTP…"
 // in the language the app shows.
 func NewOTPChoice() string { return In(i18n.Locale()).NewOTPChoice() }

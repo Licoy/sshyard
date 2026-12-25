@@ -98,6 +98,7 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
 
 - **Networking**
   - Multi-hop jump hosts and HTTP / SOCKS5 proxies, which AI providers and update checks can use too
+  - Saved OTP secrets that fill in one-time codes at SSH login, for jump hosts, automatic forwards and MCP too
   - Local, remote and dynamic port forwarding
 
 - **Everyday use**

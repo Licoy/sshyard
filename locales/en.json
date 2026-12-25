@@ -3537,6 +3537,7 @@
   "errOTPSecretInvalid": "The OTP secret must be valid Base32 or an otpauth://totp/ URI.",
   "fieldOTP": "OTP",
   "otpEnableAuto": "Auto-fill OTP verification code",
+  "otpAutoHint": "Codes fill in at login. Keeping the OTP secret beside the password means whoever unlocks this app has both factors.",
   "newOTPChoice": "New OTP…",
   "otpRequired": "Choose an OTP credential.",
   "otpDisableChoice": "Disable OTP auto-verification",

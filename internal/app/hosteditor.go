@@ -840,6 +840,7 @@ func (a *App) hostLoginFields(c *ui.Context, m locales.Messages, tok theme.Token
 					a.editing = false
 				}
 			})
+			sideField(c, "", func() { ui.Text(c, m.OtpAutoHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
 		}
 	}
 	if proto == assets.ProtoRDP && f.auth == m.AuthManual() {

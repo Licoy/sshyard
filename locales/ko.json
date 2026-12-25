@@ -3537,6 +3537,7 @@
   "errOTPSecretInvalid": "OTP 시크릿은 유효한 Base32 또는 otpauth://totp/ URI여야 합니다.",
   "fieldOTP": "OTP",
   "otpEnableAuto": "OTP 자동 인증 사용",
+  "otpAutoHint": "로그인할 때 코드를 자동으로 입력합니다. OTP 시크릿을 비밀번호와 함께 저장하므로 이 앱의 잠금을 해제할 수 있는 사람은 두 인증 요소를 모두 갖게 됩니다.",
   "newOTPChoice": "새 OTP…",
   "otpRequired": "OTP 자격 증명을 선택하세요.",
   "otpDisableChoice": "OTP 자동 인증 사용 안 함",
