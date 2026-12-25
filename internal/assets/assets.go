@@ -113,7 +113,9 @@ type Host struct {
 	// Empty picks one from the address.
 	Color string `json:"color,omitempty"`
 	// CredentialID is the credential of AuthCredential.
-	CredentialID  string `json:"credentialId,omitempty"`
+	CredentialID string `json:"credentialId,omitempty"`
+	// OTPID is the CredOTP credential used to auto-answer OTP prompts.
+	OTPID         string `json:"otpId,omitempty"`
 	AskPassphrase bool   `json:"askPassphrase,omitempty"`
 	// Certificate is the OpenSSH user certificate of an AuthKey host's
 	// key, one key-cert.pub line; public, so it is kept here.
@@ -323,6 +325,10 @@ func (h *Host) Normalize() {
 	}
 	if h.Auth != AuthCredential {
 		h.CredentialID = ""
+	}
+	h.OTPID = strings.TrimSpace(h.OTPID)
+	if !h.SSH() {
+		h.OTPID = ""
 	}
 	h.JumpChain = slices.DeleteFunc(slices.Clone(h.JumpChain), func(id string) bool { return id == "" })
 	if len(h.JumpChain) == 0 {
@@ -682,9 +688,21 @@ func (s *Store) checkRefs(h Host) error {
 		if i < 0 {
 			return &FieldError{"credential", "unknown"}
 		}
+		if s.creds[i].Kind == CredOTP {
+			return &FieldError{"credential", "otp not login"}
+		}
 		// Only SSH supports key credentials.
 		if !h.SSH() && s.creds[i].Kind != CredPassword {
 			return &FieldError{"credential", "password only"}
+		}
+	}
+	if h.OTPID != "" {
+		i := s.credIndex(h.OTPID)
+		if i < 0 {
+			return &FieldError{"otp", "unknown"}
+		}
+		if s.creds[i].Kind != CredOTP {
+			return &FieldError{"otp", "not otp"}
 		}
 	}
 	if h.ProxyID != "" && s.proxyIndex(h.ProxyID) < 0 {

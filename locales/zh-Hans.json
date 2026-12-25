@@ -2806,5 +2806,18 @@
   "driveOptical": "光驱",
   "driveRAM": "内存盘",
   "driveUnknown": "驱动器",
-  "noDrives": "没有可用驱动器"
+  "noDrives": "没有可用驱动器",
+  "credKindOTP": "OTP",
+  "fieldOTPSecret": "OTP 密钥",
+  "credOTPSecretPlaceholder": "Base32 密钥或 otpauth:// 链接",
+  "credOTPSecretRequired": "请输入 OTP 密钥。",
+  "errOTPSecretInvalid": "OTP 密钥必须是有效的 Base32 字符串或 otpauth://totp/ 链接。",
+  "fieldOTP": "OTP",
+  "otpEnableAuto": "启用 OTP 自动验证",
+  "newOTPChoice": "新建 OTP…",
+  "otpRequired": "请选择一个 OTP 凭据。",
+  "otpDisableChoice": "停用 OTP 自动验证",
+  "credentialNotLogin": "OTP 凭据只能用于 OTP 自动验证，不能作为登录凭据。",
+  "credentialKeepLogin": "有主机使用此凭据登录，因此不能改为 OTP 凭据。",
+  "credentialKeepOTP": "有主机使用此凭据进行 OTP 自动验证，因此它必须保持为 OTP 凭据。"
 }

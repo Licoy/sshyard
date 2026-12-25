@@ -15,6 +15,7 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/keys"
 	"github.com/Licoy/sshyard/internal/theme"
+	"github.com/Licoy/sshyard/internal/totp"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -25,10 +26,11 @@ type credForm struct {
 	isNew bool
 	orig  assets.Credential
 	name  string
-	// kind is the segmented control's index: 0 a password, 1 a key
+	// kind is the segmented control's index: 0 a password, 1 a key, 2 an OTP secret
 	kind       int
 	user, note string
 	password   string
+	otpSecret  string
 	// keyData is a key read from a file, pasted or dropped, not yet
 	// decrypted; keyFrom names its file ("" pasted)
 	keyData []byte
@@ -54,6 +56,7 @@ type credForm struct {
 }
 
 func (f *credForm) isKey() bool { return f.kind == 1 }
+func (f *credForm) isOTP() bool { return f.kind == 2 }
 
 // loaded is whether the sheet has a new key to save.
 func (f *credForm) loaded() bool { return f.genKey != nil || f.keyData != nil }
@@ -138,12 +141,21 @@ func (a *App) openCredForm(cr *assets.Credential, back *hostForm) {
 	if cr != nil {
 		f.orig = *cr
 		f.name, f.user, f.note, f.askPass = cr.Name, cr.User, cr.Note, cr.AskPassphrase
-		if cr.Kind == assets.CredKey {
+		switch cr.Kind {
+		case assets.CredKey:
 			f.kind = 1
 			f.loadCert(cr.Certificate)
+		case assets.CredOTP:
+			f.kind = 2
 		}
 	}
 	a.credForm, a.credEditing = f, true
+}
+
+// openOTPForm opens the credential sheet preselected for a new OTP secret.
+func (a *App) openOTPForm(back *hostForm) {
+	a.openCredForm(nil, back)
+	a.credForm.kind = 2
 }
 
 // closeCredForm closes the sheet, back to the host editor that opened it.
@@ -203,14 +215,34 @@ func (a *App) SaveCredForm(m locales.Messages) bool {
 		f.err = m.RequiredField(m.FieldName())
 		return false
 	}
-	fresh := f.isNew || (f.isKey() != (f.orig.Kind == assets.CredKey))
-	if fresh && !f.isKey() && f.password == "" {
+	kind := assets.CredPassword
+	switch f.kind {
+	case 1:
+		kind = assets.CredKey
+	case 2:
+		kind = assets.CredOTP
+	}
+	fresh := f.isNew || f.orig.Kind != kind // nothing of this kind saved yet
+	if fresh && kind == assets.CredPassword && f.password == "" {
 		f.err = m.CredPasswordRequired()
 		return false
 	}
-	if fresh && f.isKey() && !f.loaded() {
+	if fresh && kind == assets.CredKey && !f.loaded() {
 		f.err = m.CredKeyRequired()
 		return false
+	}
+	if fresh && kind == assets.CredOTP && strings.TrimSpace(f.otpSecret) == "" {
+		f.err = m.CredOTPSecretRequired()
+		return false
+	}
+	var otpSecret []byte
+	if kind == assets.CredOTP && strings.TrimSpace(f.otpSecret) != "" {
+		var err error
+		otpSecret, err = totp.ParseSecret(f.otpSecret)
+		if err != nil {
+			f.err = m.ErrOTPSecretInvalid()
+			return false
+		}
 	}
 	if !a.unlocked() {
 		a.withSecrets(func() {
@@ -223,15 +255,11 @@ func (a *App) SaveCredForm(m locales.Messages) bool {
 	f.err = ""
 	cr := f.orig
 	cr.Name, cr.User, cr.Note = f.name, f.user, f.note
-	kind := assets.CredPassword
-	if f.isKey() {
-		kind = assets.CredKey
-	}
-	fresh = f.isNew || cr.Kind != kind // nothing of this kind saved yet
 	cr.Kind = kind
 	set := map[keychain.Kind][]byte{}
 	var drop []keychain.Kind
-	if kind == assets.CredPassword {
+	switch kind {
+	case assets.CredPassword:
 		if f.password == "" && fresh {
 			f.err = m.CredPasswordRequired()
 			return false
@@ -239,10 +267,20 @@ func (a *App) SaveCredForm(m locales.Messages) bool {
 		if f.password != "" {
 			set[keychain.Password] = []byte(f.password)
 		}
-		drop = []keychain.Kind{keychain.PrivateKey, keychain.Passphrase}
+		drop = []keychain.Kind{keychain.PrivateKey, keychain.Passphrase, keychain.OTP}
 		cr.KeyType, cr.Fingerprint, cr.Encrypted, cr.AskPassphrase, cr.Certificate = "", "", false, false, ""
-	} else {
-		drop = []keychain.Kind{keychain.Password}
+	case assets.CredOTP:
+		if len(otpSecret) == 0 && fresh {
+			f.err = m.CredOTPSecretRequired()
+			return false
+		}
+		if len(otpSecret) > 0 {
+			set[keychain.OTP] = otpSecret
+		}
+		drop = []keychain.Kind{keychain.Password, keychain.PrivateKey, keychain.Passphrase}
+		cr.User, cr.KeyType, cr.Fingerprint, cr.Encrypted, cr.AskPassphrase, cr.Certificate = "", "", "", false, false, ""
+	default:
+		drop = []keychain.Kind{keychain.Password, keychain.OTP}
 		pass := []byte(f.passphrase)
 		var k keys.Key
 		var err error
@@ -357,16 +395,27 @@ func (a *App) SaveCredForm(m locales.Messages) bool {
 	}
 	a.mu.Unlock()
 	if f.back != nil {
-		f.back.auth = credLabel(m, saved)
+		if saved.Kind == assets.CredOTP {
+			if f.back.protocol() == assets.ProtoSSH {
+				f.back.otpEnabled = true
+				f.back.otp = saved.Name
+			}
+		} else {
+			f.back.auth = credLabel(m, saved)
+		}
 	}
 	a.closeCredForm()
 	return true
 }
 
+// credLabel formats a credential's name and kind for display in selectors.
 func credLabel(m locales.Messages, cr assets.Credential) string {
 	kind := m.CredKindPassword()
-	if cr.Kind == assets.CredKey {
+	switch cr.Kind {
+	case assets.CredKey:
 		kind = m.CredKindKey()
+	case assets.CredOTP:
+		kind = m.CredKindOTP()
 	}
 	return cr.Name + " · " + kind
 }
@@ -396,7 +445,8 @@ func (a *App) DeleteCredential(id string, rebind *authChoice) error {
 	if rebind != nil && rebind.cred == id {
 		return errors.New("app: a credential cannot replace itself")
 	}
-	if _, ok := a.store.Credential(id); !ok {
+	cr, ok := a.store.Credential(id)
+	if !ok {
 		return assets.ErrNotFound
 	}
 	users := a.store.CredentialUsers(id)
@@ -404,15 +454,26 @@ func (a *App) DeleteCredential(id string, rebind *authChoice) error {
 		return a.store.DeleteCredential(id) // the in-use error
 	}
 	if rebind != nil && rebind.cred != "" {
-		if _, ok := a.store.Credential(rebind.cred); !ok {
+		rebindCr, ok := a.store.Credential(rebind.cred)
+		if !ok {
 			return assets.ErrNotFound
+		}
+		if cr.Kind == assets.CredOTP && rebindCr.Kind != assets.CredOTP {
+			return &assets.FieldError{Field: "otp", Reason: "not otp"}
+		}
+		if cr.Kind != assets.CredOTP && rebindCr.Kind == assets.CredOTP {
+			return &assets.FieldError{Field: "credential", Reason: "otp not login"}
 		}
 	}
 	if err := a.kc.DeleteCred(id); err != nil {
 		return &keychainDeleteError{err}
 	}
 	for _, h := range users {
-		h.Auth, h.CredentialID = rebind.method, rebind.cred
+		if cr.Kind == assets.CredOTP {
+			h.OTPID = rebind.cred
+		} else {
+			h.Auth, h.CredentialID = rebind.method, rebind.cred
+		}
 		if _, err := a.store.Update(h); err != nil {
 			return err
 		}
@@ -552,8 +613,11 @@ func (a *App) credView(c *ui.Context, m locales.Messages) {
 				}
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ic, tint := icons.Password, theme.Brand
-					if f.isKey() {
+					switch {
+					case f.isKey():
 						ic = icons.Key
+					case f.isOTP():
+						ic = icons.OTP
 					}
 					if !f.isNew {
 						tint = tok.Tint(f.orig.ID)
@@ -572,14 +636,17 @@ func (a *App) credView(c *ui.Context, m locales.Messages) {
 						a.credHold.apply(c, f, in)
 					})
 					ui.Field(c, m.FieldType(), func() {
-						if formSegmented(c.Key("cf:kind"), &f.kind, false, m.CredKindPassword(), m.CredKindPrivateKey()).Label(m.FieldType()).Changed() {
+						if formSegmented(c.Key("cf:kind"), &f.kind, false, m.CredKindPassword(), m.CredKindPrivateKey(), m.CredKindOTP()).Label(m.FieldType()).Changed() {
 							f.err = ""
 						}
 					})
-					ui.Field(c, m.FieldUser(), func() {
-						formTextInput(c.Key("cf:user"), &f.user).Placeholder(m.CredUserPlaceholder())
-					})
-					if f.isKey() {
+					if !f.isOTP() {
+						ui.Field(c, m.FieldUser(), func() {
+							formTextInput(c.Key("cf:user"), &f.user).Placeholder(m.CredUserPlaceholder())
+						})
+					}
+					switch {
+					case f.isKey():
 						ui.Field(c, m.FieldPrivateKey(), func() { a.keyPicker(c, m, tok, f) })
 						ui.Field(c, m.FieldCertificate(), func() { a.certPicker(c, m, tok, f) })
 						if f.encrypted() || f.genKey != nil {
@@ -594,7 +661,15 @@ func (a *App) credView(c *ui.Context, m locales.Messages) {
 								formCheckbox(c.Key("cf:ask"), &f.askPass, m.AskPassphraseEachTime())
 							})
 						}
-					} else {
+					case f.isOTP():
+						ui.Field(c, m.FieldOTPSecret(), func() {
+							ph := m.CredOTPSecretPlaceholder()
+							if !f.isNew && f.orig.Kind == assets.CredOTP {
+								ph = m.PasswordUnchanged()
+							}
+							formTextInput(c.Key("cf:otp"), &f.otpSecret).Password().Placeholder(ph)
+						})
+					default:
 						ui.Field(c, m.FieldPassword(), func() {
 							ph := ""
 							if !f.isNew && f.orig.Kind == assets.CredPassword {
@@ -766,7 +841,11 @@ func (a *App) keyNotes(c *ui.Context, m locales.Messages, tok theme.Tokens, f *c
 // askDeleteCred opens the delete dialog of a credential.
 func (a *App) askDeleteCred(m locales.Messages, id string) {
 	a.credDelete, a.credDeleting = id, true
-	a.rebindChoice = a.askLabel(m)
+	if cr, ok := a.store.Credential(id); ok && cr.Kind == assets.CredOTP {
+		a.rebindChoice = m.OtpDisableChoice()
+	} else {
+		a.rebindChoice = a.askLabel(m)
+	}
 	a.credEditing = false
 	if f := a.credForm; f != nil {
 		f.back = nil // the host editor behind it may name it
@@ -775,6 +854,15 @@ func (a *App) askDeleteCred(m locales.Messages, id string) {
 
 // rebindChoices are what the hosts of a deleted credential may switch to.
 func (a *App) rebindChoices(m locales.Messages, id string) []authChoice {
+	if cr, ok := a.store.Credential(id); ok && cr.Kind == assets.CredOTP {
+		out := []authChoice{{label: m.OtpDisableChoice()}}
+		for _, c := range a.store.Credentials() {
+			if c.Kind == assets.CredOTP && c.ID != id {
+				out = append(out, authChoice{label: c.Name, cred: c.ID})
+			}
+		}
+		return out
+	}
 	var out []authChoice
 	for _, ch := range a.authChoices(m) {
 		if ch.cred != id {
@@ -845,8 +933,11 @@ func (a *App) credentialsSection(c *ui.Context, m locales.Messages, tok theme.To
 		for _, cr := range crs {
 			cr := cr
 			note := m.CredKindPassword()
-			if cr.Kind == assets.CredKey {
+			switch cr.Kind {
+			case assets.CredKey:
 				note = m.KeyInfo(cr.KeyType, cr.Fingerprint)
+			case assets.CredOTP:
+				note = m.CredKindOTP()
 			}
 			if hs := a.store.CredentialUsers(cr.ID); len(hs) > 0 {
 				note += " — " + m.CredUsedBy(hostNames(hs))

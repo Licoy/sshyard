@@ -1499,6 +1499,9 @@ func (a *App) connectionNeedsSecrets(h assets.Host) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, hop := range path {
+		if hop.SSH() && hop.OTPID != "" {
+			return true
+		}
 		switch hop.Auth {
 		case assets.AuthKey:
 			if !isTemp(hop.ID) {
@@ -1612,7 +1615,7 @@ func (a *App) setPoolKey(cfg *session.Config, h assets.Host, path []assets.Host)
 
 // hopKey is one hop of poolKey.
 func (a *App) hopKey(h assets.Host) string {
-	key := h.ID + "|" + h.User + "@" + h.Addr() + "|" + string(h.Auth) + "|" + h.CredentialID
+	key := h.ID + "|" + h.User + "@" + h.Addr() + "|" + string(h.Auth) + "|" + h.CredentialID + "|" + h.OTPID
 	if cr, ok := a.store.Credential(h.CredentialID); ok && h.Auth == assets.AuthCredential {
 		key += ":" + cr.User + ":" + string(cr.Kind)
 	}
@@ -1673,12 +1676,17 @@ func (a *App) credentials(c *conn, h assets.Host) (session.Credentials, error) {
 		return a.typed[key]
 	}
 	var out session.Credentials
+	var err error
 	switch h.Auth {
 	case assets.AuthPassword, assets.AuthKey:
 		if h.Auth == assets.AuthKey && isTemp(h.ID) {
-			return a.quickIdentityCredentials(h.ID, typed)
+			out, err = a.quickIdentityCredentials(h.ID, typed)
+		} else {
+			out, err = a.hostCredentials(h, typed)
 		}
-		return a.hostCredentials(h, typed)
+		if err != nil {
+			return out, err
+		}
 	case assets.AuthAgent:
 		out.Agent = true
 	case assets.AuthNone:
@@ -1740,7 +1748,27 @@ func (a *App) credentials(c *conn, h assets.Host) (session.Credentials, error) {
 			a.localKeyCredentials(&out, h, typed)
 		}
 	}
+	if err := a.attachOTP(&out, h); err != nil {
+		return out, err
+	}
 	return out, nil
+}
+
+// attachOTP loads h's configured TOTP secret into out when h is an SSH host
+// with OTP enabled.
+func (a *App) attachOTP(out *session.Credentials, h assets.Host) error {
+	if !h.SSH() || h.OTPID == "" {
+		return nil
+	}
+	b, err := a.kc.Get(keychain.Cred(h.OTPID, keychain.OTP))
+	if err != nil {
+		if errors.Is(err, keychain.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	out.OTPSecret = b
+	return nil
 }
 
 // localKeyPrompt is where the passphrase typed for the key of this

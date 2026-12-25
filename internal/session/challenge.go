@@ -7,6 +7,8 @@ import (
 	"net"
 	"strings"
 	"time"
+
+	"github.com/Licoy/sshyard/internal/totp"
 )
 
 // Challenge is one round of the questions a server asks in a
@@ -49,11 +51,14 @@ var errPasswordWanted = errors.New("session: unable to authenticate: the server 
 const askTimeout = 3 * time.Minute
 
 // responder answers the keyboard-interactive rounds of one login: the
-// first question asking for a password with the saved one, the rest
+// first question asking for a password with the saved one, the first
+// matching TOTP prompt with otpSecret when configured, and the rest
 // through ask.
 type responder struct {
-	ctx      context.Context
-	password string
+	ctx       context.Context
+	password  string
+	otpSecret []byte
+	now       func() time.Time
 	// declinePassword fails a round that asks only for passwords the
 	// login cannot answer instead of asking them through ask: the caller
 	// asks for passwords itself.
@@ -68,8 +73,9 @@ type responder struct {
 	pause  func() bool
 	resume func()
 
-	used bool  // the password answered a question
-	err  error // why a round was not answered
+	used    bool  // the password answered a question
+	otpUsed bool  // the OTP secret answered a question
+	err     error // why a round was not answered
 
 	// trace records each round's questions, never their answers.
 	trace  *authTrace
@@ -98,6 +104,15 @@ func (r *responder) answer(name, instruction string, questions []string, echos [
 		if r.password != "" && !r.used && passwordPrompt(q) {
 			answers[i], r.used = r.password, true
 			r.trace.add("  question %d: %s (echo %v): the saved password answers", i+1, clip(q), echo)
+			continue
+		}
+		if len(r.otpSecret) > 0 && !r.otpUsed && otpPrompt(q, name, instruction) {
+			now := time.Now
+			if r.now != nil {
+				now = r.now
+			}
+			answers[i], r.otpUsed = totp.CodeAt(r.otpSecret, now()), true
+			r.trace.add("  question %d: %s (echo %v): the configured OTP answers", i+1, clip(q), echo)
 			continue
 		}
 		r.trace.add("  question %d: %s (echo %v)", i+1, clip(q), echo)
@@ -184,6 +199,93 @@ func passwordPrompt(q string) bool {
 		}
 	}
 	return true
+}
+
+var (
+	otpWords = []string{
+		"one-time", "one time", "two-factor", "two factor",
+		"verification code", "authentication code", "auth code",
+		"security code", "login code", "one-time code", "onetime code",
+		"authenticator", "passcode",
+		"验证码", "驗證碼", "动态码", "動態碼", "动态口令", "動態口令",
+		"一次性密码", "一次性密碼", "一次性", "令牌", "權杖",
+		"两步验证", "兩步驗證", "二次验证", "二次驗證",
+		"ワンタイム", "認証コード", "確認コード",
+		"일회용", "인증 코드", "인증코드", "보안 코드",
+	}
+	otpBoundaryWords = []string{"otp", "totp", "2fa", "mfa", "oath", "token"}
+	notOTPWords      = []string{
+		"sms", "text message", "email", "e-mail",
+		"短信", "簡訊", "邮件", "郵件", "メール", "문자",
+	}
+	totpOnlyWords = []string{"totp", "authenticator", "动态口令", "動態口令", "ワンタイム"}
+)
+
+func isASCIIAlnum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+// containsWord reports whether lowercase s contains lowercase ASCII token w
+// as a standalone word (not bounded by another ASCII letter or digit).
+func containsWord(s, w string) bool {
+	for i := 0; i <= len(s)-len(w); {
+		j := strings.Index(s[i:], w)
+		if j < 0 {
+			return false
+		}
+		start := i + j
+		end := start + len(w)
+		leftOK := start == 0 || !isASCIIAlnum(s[start-1])
+		rightOK := end == len(s) || !isASCIIAlnum(s[end])
+		if leftOK && rightOK {
+			return true
+		}
+		i = start + 1
+	}
+	return false
+}
+
+func containsAny(s string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsAnyWord(s string, words []string) bool {
+	for _, w := range words {
+		if containsWord(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// otpPrompt reports whether question q (or the round's name/instruction)
+// asks for a one-time verification code that a configured TOTP secret answers.
+func otpPrompt(q, name, instruction string) bool {
+	if passwordPrompt(q) {
+		return false
+	}
+	lowerQ := strings.ToLower(q)
+	if containsAny(lowerQ, notOTPWords) && !containsAny(lowerQ, totpOnlyWords) {
+		return false
+	}
+	if containsWord(lowerQ, "code") {
+		return true
+	}
+	for _, s := range []string{q, name, instruction} {
+		if s == "" {
+			continue
+		}
+		lower := strings.ToLower(s)
+		if containsAny(lower, otpWords) || containsAnyWord(lower, otpBoundaryWords) {
+			return true
+		}
+	}
+	return false
 }
 
 // handshakeClock bounds an SSH handshake by a deadline that stops while

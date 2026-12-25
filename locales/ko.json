@@ -3529,5 +3529,18 @@
   "driveOptical": "광학 드라이브",
   "driveRAM": "RAM 디스크",
   "driveUnknown": "드라이브",
-  "noDrives": "사용 가능한 드라이브가 없습니다"
+  "noDrives": "사용 가능한 드라이브가 없습니다",
+  "credKindOTP": "OTP",
+  "fieldOTPSecret": "OTP 시크릿",
+  "credOTPSecretPlaceholder": "Base32 시크릿 또는 otpauth:// URI",
+  "credOTPSecretRequired": "OTP 시크릿을 입력하세요.",
+  "errOTPSecretInvalid": "OTP 시크릿은 유효한 Base32 또는 otpauth://totp/ URI여야 합니다.",
+  "fieldOTP": "OTP",
+  "otpEnableAuto": "OTP 자동 인증 사용",
+  "newOTPChoice": "새 OTP…",
+  "otpRequired": "OTP 자격 증명을 선택하세요.",
+  "otpDisableChoice": "OTP 자동 인증 사용 안 함",
+  "credentialNotLogin": "OTP 자격 증명은 OTP 자동 인증 전용이며 로그인 자격 증명으로 사용할 수 없습니다.",
+  "credentialKeepLogin": "이 자격 증명으로 로그인하는 호스트가 있으므로 OTP 자격 증명으로 변경할 수 없습니다.",
+  "credentialKeepOTP": "이 자격 증명을 OTP 자동 인증에 사용하는 호스트가 있으므로 OTP로 유지해야 합니다."
 }
