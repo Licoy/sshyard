@@ -231,6 +231,7 @@ func noRequiredTools(tools []Tool) map[string]bool {
 }
 
 type streamOpts struct {
+	usage      *wireUsage
 	hasTools   bool
 	noReqTools map[string]bool
 	model      string

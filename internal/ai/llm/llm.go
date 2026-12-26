@@ -144,6 +144,8 @@ type Request struct {
 	Effort   string
 	// MaxTokens overrides the client's when not zero.
 	MaxTokens int
+	// Only streams with an event consumer need Chat's optional usage chunk.
+	includeUsage bool
 }
 
 // Usage is the token accounting a provider reported for one completion.
@@ -152,38 +154,6 @@ type Usage struct {
 	Input  int
 	Output int
 	Total  int
-}
-
-// wireUsage reads the common token fields of the OpenAI-compatible and
-// Anthropic responses without tying any one format to the others.
-type wireUsage struct {
-	PromptTokens     int `json:"prompt_tokens"`
-	CompletionTokens int `json:"completion_tokens"`
-	TotalTokens      int `json:"total_tokens"`
-	InputTokens      int `json:"input_tokens"`
-	OutputTokens     int `json:"output_tokens"`
-}
-
-func (u *wireUsage) usage() *Usage {
-	if u == nil {
-		return nil
-	}
-	in := u.PromptTokens
-	if in == 0 {
-		in = u.InputTokens
-	}
-	out := u.CompletionTokens
-	if out == 0 {
-		out = u.OutputTokens
-	}
-	total := u.TotalTokens
-	if total == 0 {
-		total = in + out
-	}
-	if in == 0 && out == 0 && total == 0 {
-		return nil
-	}
-	return &Usage{Input: in, Output: out, Total: total}
 }
 
 // Event is one piece of streamed text. Thinking is set when the model
@@ -291,6 +261,7 @@ func (c *Client) Stream(ctx context.Context, req Request, emit func(Event)) (Mes
 		return Message{}, ErrNoChat
 	default:
 		path, read = "/chat/completions", c.readChatWith
+		req.includeUsage = emit != nil
 		payload, err = c.chatPayload(req)
 	}
 	if err != nil {
@@ -308,6 +279,7 @@ func (c *Client) Stream(ctx context.Context, req Request, emit func(Event)) (Mes
 		return Message{}, w.err(c.readErr(ctx, err))
 	}
 	opts := streamOpts{
+		usage:      &wireUsage{},
 		hasTools:   len(req.Tools) > 0,
 		noReqTools: noRequiredTools(req.Tools),
 		model:      model,
@@ -324,6 +296,12 @@ func (c *Client) Stream(ctx context.Context, req Request, emit func(Event)) (Mes
 	}
 	if msg.Opaque != nil {
 		msg.OpaqueFormat, msg.OpaqueModel = c.format(), model
+	}
+	// Usage belongs to the whole completion, including the final size check.
+	if emit != nil {
+		if u := opts.usage.result(c.format()); u != nil {
+			emit(Event{Usage: u})
+		}
 	}
 	return msg, nil
 }

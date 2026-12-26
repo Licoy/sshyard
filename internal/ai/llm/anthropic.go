@@ -191,23 +191,17 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event), opts streamOpt
 			return Message{}, c.streamError(parsed.Error.Message)
 		}
 		msg, err := c.antMessage(parsed.Content, parsed.StopReason, ProtocolDiag{JSONBody: true}, opts)
-		if err == nil && emit != nil {
-			if msg.Content != "" {
-				emit(Event{Content: msg.Content})
-			}
-			if u := parsed.Usage.usage(); u != nil {
-				emit(Event{Usage: u})
-			}
+		opts.usage.merge(parsed.Usage)
+		if err == nil && emit != nil && msg.Content != "" {
+			emit(Event{Content: msg.Content})
 		}
 		return msg, err
 	}
 	var (
-		blocks   = map[int]*antAcc{}
-		stop     string
-		stopped  bool
-		chunks   int
-		usage    Usage
-		sawUsage bool
+		blocks  = map[int]*antAcc{}
+		stop    string
+		stopped bool
+		chunks  int
 	)
 	err := consumeSSE(br.Reader, func(data string) error {
 		chunks++
@@ -267,24 +261,13 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event), opts streamOpt
 			}
 		case "message_start":
 			if ev.Message != nil {
-				if u := ev.Message.Usage.usage(); u != nil {
-					usage, sawUsage = *u, true
-				}
+				opts.usage.merge(ev.Message.Usage)
 			}
 		case "message_delta":
 			if ev.Delta != nil && ev.Delta.StopReason != "" {
 				stop = ev.Delta.StopReason
 			}
-			if u := ev.Usage.usage(); u != nil {
-				if u.Output > 0 {
-					usage.Output = u.Output
-				}
-				if u.Input > 0 {
-					usage.Input = u.Input
-				}
-				usage.Total = usage.Input + usage.Output
-				sawUsage = true
-			}
+			opts.usage.merge(ev.Usage)
 		case "message_stop":
 			stopped = true
 		}
@@ -295,9 +278,6 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event), opts streamOpt
 	}
 	if !stopped {
 		return Message{}, fmt.Errorf("%w: missing or unsuccessful completion", ErrIncompleteResponse)
-	}
-	if sawUsage && emit != nil {
-		emit(Event{Usage: &usage})
 	}
 	idx := make([]int, 0, len(blocks))
 	for i := range blocks {
