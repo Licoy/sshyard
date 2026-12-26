@@ -221,7 +221,7 @@ func TestAIPaneMarkdownAndSend(t *testing.T) {
 	}
 }
 
-func TestAIComposerEnterRedirectsAndKeepsTyping(t *testing.T) {
+func TestAIComposerEnterQueuesAndKeepsTyping(t *testing.T) {
 	a, tt := newTestApp(t)
 	h := savedHost(t, a, "web", "10.0.0.8")
 	consentHost(t, a, h.ID)
@@ -235,17 +235,28 @@ func TestAIComposerEnterRedirectsAndKeepsTyping(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	waitFor(t, tt, "first turn", func() bool { return cn.ai.turn == 1 && cn.ai.running })
 
-	tt.Type("replacement instruction")
+	tt.Type("queued instruction")
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, "replacement turn", func() bool { return cn.ai.turn == 2 && cn.ai.running })
-	last := cn.ai.items[len(cn.ai.items)-1]
-	if last.kind != "user" || last.text != "replacement instruction" {
-		t.Fatalf("Enter submitted the wrong draft: %+v", last)
+	waitFor(t, tt, "queued instruction", func() bool { return len(cn.ai.queue) == 1 })
+	if cn.ai.turn != 1 || cn.ai.input != "" {
+		t.Fatalf("Enter did not queue the draft: turn=%d input=%q queue=%d", cn.ai.turn, cn.ai.input, len(cn.ai.queue))
 	}
 	tt.Type("following draft")
 	frame(tt)
-	if cn.ai.input != "following draft" || cn.ai.turn != 2 {
-		t.Fatalf("typing after handoff: draft=%q turn=%d", cn.ai.input, cn.ai.turn)
+	if cn.ai.input != "following draft" || cn.ai.turn != 1 || len(cn.ai.queue) != 1 {
+		t.Fatalf("typing while queued: draft=%q turn=%d queue=%d", cn.ai.input, cn.ai.turn, len(cn.ai.queue))
+	}
+
+	close(model.done)
+	waitFor(t, tt, "queued turn", func() bool { return cn.ai.turn == 2 && !cn.ai.running })
+	var last aiItem
+	for _, it := range cn.ai.items {
+		if it.kind == "user" && it.text == "queued instruction" {
+			last = it
+		}
+	}
+	if last.kind != "user" {
+		t.Fatalf("queue did not send the draft: %+v", cn.ai.items)
 	}
 }
 

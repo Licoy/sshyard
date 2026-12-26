@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/Licoy/sshyard/internal/ai/policy"
+	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 var errAIStopUnconfirmed = errors.New("ai: could not confirm the previous turn stopped")
@@ -39,6 +41,62 @@ func (a *App) revokeAISteer(c *conn) {
 		c.ai.steer = nil
 		c.ai.gen++
 	}
+	c.ai.queue = nil
+}
+
+// aiQueued is a draft held while the pane's current turn runs. Once that
+// turn ends it is sent in the order it was queued, unless the pane's
+// choices or linked terminal changed meanwhile.
+type aiQueued struct {
+	input                  string
+	files                  []*aiAttach
+	link                   int
+	agent, provider, model string
+	effort                 string
+}
+
+// queueAI holds the composer's draft for the next turn. Attachments are
+// checked now so an unsupported file stays in the draft with its error.
+func (a *App) queueAI(c *conn) {
+	s := c.ai
+	if a.conns[c.id] != c || !s.running || s.cancel == nil || s.interrupting ||
+		(strings.TrimSpace(s.input) == "" && len(s.attach) == 0) {
+		return
+	}
+	if err := s.acp.checkAttachments(s.attach); err != nil {
+		a.toast(func(m locales.Messages) ui.Toast {
+			return ui.Toast{Title: aiErrLine(m, aiErrText(err)), Type: "error"}
+		})
+		return
+	}
+	s.queue = append(s.queue, aiQueued{input: s.input, files: cloneAIAttach(s.attach), link: s.link,
+		agent: s.agent, provider: s.provider, model: s.model, effort: s.effort})
+	s.input, s.attach = "", nil
+	s.gen++
+	s.attachGen++
+	a.invalidate()
+}
+
+// nextQueue pops the first message still belonging to this pane's choices.
+// Stale entries are dropped when the agent, model, thinking level or linked
+// terminal changed after they were queued. The conversation ID is not part
+// of the match: the first question creates it after earlier entries were
+// queued.
+func (s *aiState) nextQueue() (aiQueued, bool) {
+	for len(s.queue) > 0 {
+		q := s.queue[0]
+		s.queue = s.queue[1:]
+		if q.matches(s) {
+			return q, true
+		}
+	}
+	s.queue = nil
+	return aiQueued{}, false
+}
+
+func (q *aiQueued) matches(s *aiState) bool {
+	return q.link == s.link && q.agent == s.agent && q.provider == s.provider &&
+		q.model == s.model && q.effort == s.effort
 }
 
 func (st *aiSteer) matches(c *conn) bool {

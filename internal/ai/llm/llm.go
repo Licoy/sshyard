@@ -146,11 +146,53 @@ type Request struct {
 	MaxTokens int
 }
 
+// Usage is the token accounting a provider reported for one completion.
+// Input is the number of tokens the request put in context.
+type Usage struct {
+	Input  int
+	Output int
+	Total  int
+}
+
+// wireUsage reads the common token fields of the OpenAI-compatible and
+// Anthropic responses without tying any one format to the others.
+type wireUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+	InputTokens      int `json:"input_tokens"`
+	OutputTokens     int `json:"output_tokens"`
+}
+
+func (u *wireUsage) usage() *Usage {
+	if u == nil {
+		return nil
+	}
+	in := u.PromptTokens
+	if in == 0 {
+		in = u.InputTokens
+	}
+	out := u.CompletionTokens
+	if out == 0 {
+		out = u.OutputTokens
+	}
+	total := u.TotalTokens
+	if total == 0 {
+		total = in + out
+	}
+	if in == 0 && out == 0 && total == 0 {
+		return nil
+	}
+	return &Usage{Input: in, Output: out, Total: total}
+}
+
 // Event is one piece of streamed text. Thinking is set when the model
-// sends a reasoning delta.
+// sends a reasoning delta; Usage is set once when the provider reports
+// the completion's token accounting.
 type Event struct {
 	Content  string
 	Thinking string
+	Usage    *Usage
 }
 
 // APIError is a non-2xx response. Error never contains the API key.

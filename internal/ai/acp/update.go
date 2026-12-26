@@ -40,9 +40,10 @@ func (v ToolView) Local() bool {
 }
 
 // Update is one session event the UI can show. Kind is message, thought,
-// tool, plan, mode, config, warning, notice or error. Unknown agent events
-// are dropped. A notice's Text is a policy.AuditNotice code.
-// A config update carries the agent's selectors as they are now.
+// tool, plan, mode, config, usage, warning, notice or error. Unknown agent
+// events are dropped. A notice's Text is a policy.AuditNotice code.
+// A config update carries the agent's selectors as they are now; a usage
+// update carries the tokens in context (Used) and the window size (Size).
 type Update struct {
 	Kind    string
 	Text    string
@@ -50,6 +51,8 @@ type Update struct {
 	Plan    []PlanLine
 	Mode    string
 	Options []Option
+	Used    int
+	Size    int
 }
 
 // decodeUpdate handles a session update only when the variant's
@@ -71,6 +74,8 @@ func decodeUpdate(u sdk.SessionUpdate) (Update, bool) {
 		return Update{Kind: "mode", Mode: string(u.CurrentModeUpdate.CurrentModeId)}, true
 	case u.ConfigOptionUpdate != nil && u.ConfigOptionUpdate.SessionUpdate == "config_option_update":
 		return Update{Kind: "config", Options: options(u.ConfigOptionUpdate.ConfigOptions)}, true
+	case u.UsageUpdate != nil && u.UsageUpdate.SessionUpdate == "usage_update":
+		return Update{Kind: "usage", Used: u.UsageUpdate.Used, Size: u.UsageUpdate.Size}, true
 	case u.AvailableCommandsUpdate != nil && u.AvailableCommandsUpdate.SessionUpdate == "available_commands_update":
 		return Update{}, false
 	default:

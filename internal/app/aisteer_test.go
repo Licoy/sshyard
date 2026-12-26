@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Licoy/sshyard/internal/ai/acp"
 	"github.com/Licoy/sshyard/internal/ai/agent"
 	"github.com/Licoy/sshyard/internal/ai/llm"
 	"github.com/Licoy/sshyard/internal/ai/policy"
@@ -235,5 +236,146 @@ func TestAISteerCompletionOutcomes(t *testing.T) {
 				t.Fatalf("stop failure was not reported: %+v", c.ai.items)
 			}
 		})
+	}
+}
+
+// pumpUntil drains the UI callback queue until cond holds, without waiting
+// for a callback that may never arrive.
+func pumpUntil(t *testing.T, pump *dispatchPump, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		select {
+		case fn := <-pump.work:
+			fn()
+		default:
+			time.Sleep(time.Millisecond)
+		}
+	}
+}
+
+func TestAIQueueDeliversInOrder(t *testing.T) {
+	a, pump, c := steerApp(t)
+	prompts := make(chan string, 4)
+	first := make(chan struct{})
+	a.newModel = func(*conn) agent.Streamer {
+		return steerModel(func(ctx context.Context, req llm.Request, emit func(llm.Event)) (llm.Message, error) {
+			text := req.Messages[len(req.Messages)-1].Content
+			prompts <- text
+			if text == "one" {
+				select {
+				case <-ctx.Done():
+					return llm.Message{}, ctx.Err()
+				case <-first:
+				}
+			}
+			emit(llm.Event{Content: "ok", Usage: &llm.Usage{Input: 321, Output: 9, Total: 330}})
+			return llm.Message{Content: "ok"}, nil
+		})
+	}
+	c.ai.input = "one"
+	a.sendAI(c)
+	if steerReceive(t, prompts) != "one" {
+		t.Fatal("first question was not sent")
+	}
+	c.ai.input = "two"
+	a.sendAI(c)
+	c.ai.input = "three"
+	a.sendAI(c)
+	if len(c.ai.queue) != 2 || c.ai.input != "" || len(c.ai.attach) != 0 {
+		t.Fatalf("sending while running did not queue: input=%q queue=%d", c.ai.input, len(c.ai.queue))
+	}
+	close(first)
+	pumpUntil(t, pump, "queued turns", func() bool {
+		return c.ai.turn == 3 && !c.ai.running && len(c.ai.queue) == 0
+	})
+	got := []string{"one"}
+	for len(prompts) > 0 {
+		got = append(got, <-prompts)
+	}
+	if !slices.Equal(got, []string{"one", "two", "three"}) {
+		t.Fatalf("queue order = %v", got)
+	}
+	if c.ai.ctxUsed != 321 || !c.ai.ctxExact {
+		t.Fatalf("usage not recorded: used=%d exact=%v", c.ai.ctxUsed, c.ai.ctxExact)
+	}
+}
+
+func TestAIQueueClearedOnStopAndChoices(t *testing.T) {
+	a, pump, c := steerApp(t)
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	a.newModel = func(*conn) agent.Streamer {
+		return steerModel(func(ctx context.Context, _ llm.Request, _ func(llm.Event)) (llm.Message, error) {
+			started <- struct{}{}
+			select {
+			case <-ctx.Done():
+				return llm.Message{}, ctx.Err()
+			case <-release:
+				return llm.Message{Content: "ok"}, nil
+			}
+		})
+	}
+	c.ai.input = "first"
+	a.sendAI(c)
+	steerReceive(t, started)
+	c.ai.input = "queued"
+	a.sendAI(c)
+	if len(c.ai.queue) != 1 {
+		t.Fatal("draft was not queued")
+	}
+	a.StopAI(c.id)
+	pumpUntil(t, pump, "stop", func() bool { return !c.ai.running })
+	if len(c.ai.queue) != 0 {
+		t.Fatal("stopping did not clear the queue")
+	}
+	close(release)
+
+	c.ai.input = "later"
+	c.ai.running, c.ai.cancel = true, func() {}
+	a.sendAI(c)
+	if len(c.ai.queue) != 1 {
+		t.Fatal("draft was not queued before choice change")
+	}
+	a.revokeAISteer(c)
+	if len(c.ai.queue) != 0 {
+		t.Fatal("changing the pane's choice did not clear the queue")
+	}
+	c.ai.cancel = nil
+}
+
+func TestAIContextUsage(t *testing.T) {
+	a, _, c := steerApp(t)
+	c.ai.items = []aiItem{{kind: "text", text: strings.Repeat("你好", 100)}}
+	used, _, exact := c.aiContextTokens()
+	if exact || used != 200 {
+		t.Fatalf("estimate = %d exact=%v, want 200 false", used, exact)
+	}
+	a.onAIEvent(c.id, agent.Event{Kind: agent.EventUsage, Usage: &llm.Usage{Input: 4096, Output: 120, Total: 4216}})
+	used, _, exact = c.aiContextTokens()
+	if !exact || used != 4096 {
+		t.Fatalf("model usage = %d exact=%v, want 4096 true", used, exact)
+	}
+	a.onACPUpdate(c, acp.Update{Kind: "usage", Used: 8192, Size: 200000})
+	used, size, exact := c.aiContextTokens()
+	if !exact || used != 8192 || size != 200000 {
+		t.Fatalf("ACP usage = %d/%d exact=%v", used, size, exact)
+	}
+	a.resetChat(c)
+	used, size, exact = c.aiContextTokens()
+	if exact || used != 0 || size != 0 {
+		t.Fatalf("reset did not clear usage: %d/%d exact=%v", used, size, exact)
+	}
+	for _, tc := range []struct {
+		n    int
+		want string
+	}{
+		{0, "0"}, {999, "999"}, {1234, "1.2k"}, {150000, "150k"},
+	} {
+		if got := formatAITokens(tc.n); got != tc.want {
+			t.Errorf("formatAITokens(%d) = %q, want %q", tc.n, got, tc.want)
+		}
 	}
 }

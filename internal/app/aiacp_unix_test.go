@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Licoy/sshyard/internal/ai/policy"
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
@@ -239,7 +240,7 @@ func TestACPAppProtocolAndLifecycle(t *testing.T) {
 			t.Fatalf("told the question it is asked: %s", d)
 		}
 	})
-	t.Run("send-now-cancels-approval-and-resumes", func(t *testing.T) {
+	t.Run("queued-send-waits-for-approval-and-resumes", func(t *testing.T) {
 		a, tt, _, h := bashHost(t)
 		root, err := filepath.EvalSymlinks(t.TempDir())
 		if err != nil {
@@ -271,44 +272,40 @@ func TestACPAppProtocolAndLifecycle(t *testing.T) {
 		})
 		old := c.ai.acp
 		sid := old.session.ID()
-		write("load\nreplay hidden replay\n---\ntool replacement tool\nmessage replacement answer\n")
-		c.ai.input = "replacement question"
+		c.ai.input = "queued question"
 		a.sendAI(c)
-		waitFor(t, tt, "replacement turn completed", func() bool {
-			if c.ai.acp != nil && c.ai.acp != old {
-				select {
-				case <-old.gone:
-				default:
-					t.Fatal("replacement started before old ACP cleanup completed")
+		waitFor(t, tt, "queued question", func() bool {
+			return len(c.ai.queue) == 1 && c.ai.input == ""
+		})
+		a.post(func() { a.answerAI(c, policy.Reject) })
+		waitFor(t, tt, "queued turn started", func() bool {
+			for _, item := range c.ai.items {
+				if item.kind == "user" && item.text == "queued question" {
+					return c.ai.turn == 2 && len(c.ai.queue) == 0
 				}
 			}
-			return !c.ai.running && paneHas(a, id, "replacement answer")
+			return false
 		})
 		next := c.ai.acp
-		if next == nil || next == old || !next.session.Resumed() || next.session.ID() != sid {
-			t.Fatalf("replacement did not resume the conversation in a new process: %+v", c.ai.items)
+		if next != old || next.session.ID() != sid {
+			t.Fatalf("queued send did not carry on the conversation: %+v", c.ai.items)
 		}
 		if data, err := os.ReadFile(target); err != nil || string(data) != "before" {
 			t.Fatalf("unapproved write changed file: %q, %v", data, err)
 		}
-		var interrupted, replacement int
-		var tools []string
+		var replacement, interrupted int
 		for _, item := range c.ai.items {
-			switch item.kind {
-			case "interrupted":
+			if item.kind == "user" && item.text == "queued question" {
+				replacement++
+			}
+			if item.kind == "interrupted" {
 				interrupted++
-			case "user":
-				if item.text == "replacement question" {
-					replacement++
-				}
-			case "tool":
-				tools = append(tools, item.tool.Name)
 			}
 		}
-		if interrupted != 1 || replacement != 1 || strings.Join(tools, ",") != "original tool,replacement tool" ||
-			paneHas(a, id, "late answer") || paneHas(a, id, "hidden replay") || c.ai.pending != nil {
-			t.Fatalf("incorrect ACP handoff timeline: %+v", c.ai.items)
+		if replacement != 1 || interrupted != 0 || paneHas(a, id, "hidden replay") {
+			t.Fatalf("incorrect ACP queued timeline: %+v", c.ai.items)
 		}
+		a.StopAI(id)
 	})
 	t.Run("scope-update-cancels-process", func(t *testing.T) {
 		a, tt, _, h := bashHost(t)

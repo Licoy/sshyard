@@ -112,6 +112,7 @@ type respItem struct {
 type respObject struct {
 	Status            string            `json:"status"`
 	Output            []json.RawMessage `json:"output"`
+	Usage             *wireUsage        `json:"usage"`
 	IncompleteDetails *struct {
 		Reason string `json:"reason"`
 	} `json:"incomplete_details"`
@@ -146,8 +147,13 @@ func (c *Client) readResponses(br *bufioReader, emit func(Event), opts streamOpt
 			return Message{}, c.streamError(parsed.Error.Message)
 		}
 		msg, err := c.respMessage(&parsed, nil, "", ProtocolDiag{JSONBody: true}, opts)
-		if err == nil && emit != nil && msg.Content != "" {
-			emit(Event{Content: msg.Content})
+		if err == nil && emit != nil {
+			if msg.Content != "" {
+				emit(Event{Content: msg.Content})
+			}
+			if u := parsed.Usage.usage(); u != nil {
+				emit(Event{Usage: u})
+			}
 		}
 		return msg, err
 	}
@@ -285,6 +291,11 @@ func (c *Client) respMessage(r *respObject, emit func(Event), streamed string, d
 	}
 	if len(reasoning) > 0 {
 		msg.Opaque, _ = json.Marshal(reasoning)
+	}
+	if emit != nil {
+		if u := r.Usage.usage(); u != nil {
+			emit(Event{Usage: u})
+		}
 	}
 	return msg, nil
 }

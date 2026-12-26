@@ -615,6 +615,17 @@ func (a *App) aiComposer(cn *conn, tok theme.Tokens, m locales.Messages, fit fun
 			show(steering, func() {
 				ui.Text(m.AiSwitching()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Padding(0, theme.Space(2)))
 			})
+			anew(func() int { return len(cn.ai.queue) }, func(n int) {
+				if n == 0 {
+					return
+				}
+				tip := m.AiQueued(strconv.Itoa(n))
+				ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(1)), style.Align(style.Center), style.Padding(0, theme.Space(2))).
+					Label(tip).Tooltip(tip).Children(func() {
+					ui.Icon(icons.Tmux.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(tok.Accent))
+					ui.Text(tip).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.Shrink(1))
+				})
+			})
 			ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(1)), style.Align(style.Center)).Children(func() {
 				a.modeChip(cn, tok, m, fit)
 				liveIconButton(func() IconButton {
@@ -631,6 +642,7 @@ func (a *App) aiComposer(cn *conn, tok theme.Tokens, m locales.Messages, fit fun
 					})
 				})
 				ui.Spacer().Style(style.Shrink(1))
+				a.contextChip(cn, tok, m, fit)
 				show(func() bool { return cn.ai.agent == "builtin" }, func() {
 					a.modelChip(cn, tok, m, fit)
 					a.effortChip(cn, tok, m, fit)
@@ -645,12 +657,8 @@ func (a *App) aiComposer(cn *conn, tok theme.Tokens, m locales.Messages, fit fun
 				})
 				show(func() bool { return !cn.ai.running || !empty() }, func() {
 					liveIconButton(func() IconButton {
-						label := m.AiSend()
-						if cn.ai.running {
-							label = m.AiSendNow()
-						}
 						disabled := empty() || cn.ai.sendBlocked() || a.unlistedModel(cn) != nil
-						return IconButton{Icon: icons.Send, Label: label, Size: Small, Active: !disabled, Disabled: disabled}
+						return IconButton{Icon: icons.Send, Label: m.AiSend(), Size: Small, Active: !disabled, Disabled: disabled}
 					}, func() {
 						a.sendAI(cn)
 					})
@@ -728,16 +736,91 @@ func (a *App) sendAI(cn *conn) {
 	}
 	cn.ai.toEnd()
 	if cn.ai.running {
-		if err := cn.ai.acp.checkAttachments(cn.ai.attach); err != nil {
-			a.toast(func(m locales.Messages) ui.Toast {
-				return ui.Toast{Title: aiErrLine(m, aiErrText(err)), Type: "error"}
-			})
-			return
-		}
-		a.steerAI(cn)
+		a.queueAI(cn)
 	} else {
 		a.SendAI(cn.id, cn.ai.input)
 	}
+}
+
+// contextChip shows the tokens in the pane's context window, just before
+// the model selector. Providers report exact usage once a reply arrives;
+// before that the label is an estimate of the conversation so far.
+func (a *App) contextChip(cn *conn, tok theme.Tokens, m locales.Messages, fit func() aiFit) {
+	type contextKey struct {
+		used, size  int
+		exact, bare bool
+	}
+	anew(func() contextKey {
+		used, size, exact := cn.aiContextTokens()
+		return contextKey{used: used, size: size, exact: exact, bare: fit() == aiIcons}
+	}, func(k contextKey) {
+		if k.used == 0 && k.size == 0 {
+			return
+		}
+		label := formatAITokens(k.used)
+		if k.size > 0 {
+			label += "/" + formatAITokens(k.size)
+		}
+		usedText, sizeText := strconv.Itoa(k.used), strconv.Itoa(k.size)
+		tip := m.AiContextTokens(usedText)
+		if !k.exact {
+			tip = m.AiContextTokensEstimated(usedText)
+		}
+		if k.size > 0 {
+			tip += m.AiContextCapacity(sizeText)
+		}
+		ui.Row().Style(style.Gap(theme.Space(1)), style.Align(style.Center), style.Padding(3, 6, 3, 8),
+			style.Radius(theme.Capsule), style.NoShrink(true), style.Background(tok.TextMuted.Alpha(0.10))).
+			Label(tip).Tooltip(tip).Children(func() {
+			ui.Icon(icons.CPU.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+			if !k.bare {
+				ui.Text(label).Style(style.FontSize(theme.Footnote), style.FontWeight(500), style.TextColor(tok.TextMuted),
+					style.SingleLine(true), style.NoShrink(true))
+			}
+		})
+	})
+}
+
+// aiContextTokens returns the pane's context usage and, where the agent
+// reports it, the window capacity.
+func (cn *conn) aiContextTokens() (used, size int, exact bool) {
+	s := cn.ai
+	if s.ctxUsed > 0 {
+		return s.ctxUsed, s.ctxSize, s.ctxExact
+	}
+	var b strings.Builder
+	for _, msg := range s.msgs {
+		b.WriteString(msg.Content)
+	}
+	for _, it := range s.items {
+		b.WriteString(it.text)
+	}
+	return aiEstimateTokens(b.String()), s.ctxSize, false
+}
+
+// aiEstimateTokens approximates token count from the conversation text:
+// a non-ASCII rune is roughly one token, four ASCII characters one token.
+func aiEstimateTokens(text string) int {
+	n := 0
+	for _, r := range text {
+		if r < 0x80 {
+			n++
+		} else {
+			n += 4
+		}
+	}
+	return (n + 3) / 4
+}
+
+// formatAITokens abbreviates a token count as 12 or 12.4k.
+func formatAITokens(n int) string {
+	if n < 1000 {
+		return strconv.Itoa(n)
+	}
+	if n < 100_000 {
+		return strconv.FormatFloat(float64(n)/1000, 'f', 1, 64) + "k"
+	}
+	return strconv.Itoa(n/1000) + "k"
 }
 
 // aiBanner is a rounded notice tinted with col, as the panes' banners are.

@@ -178,6 +178,7 @@ func (a *App) resetChat(c *conn) {
 	c.ai.interrupting, c.ai.turnStart = false, 0
 	c.ai.sess, c.ai.box, c.ai.tools, c.ai.msgs = nil, nil, nil, nil
 	c.ai.items, c.ai.input, c.ai.attach, c.ai.task = nil, "", nil, ""
+	c.ai.queue, c.ai.ctxUsed, c.ai.ctxSize, c.ai.ctxExact = nil, 0, 0, false
 	c.ai.conv, c.ai.title, c.ai.created = "", "", time.Time{}
 	c.ai.acpSID, c.ai.acpAgent, c.ai.acpCwd = "", "", ""
 	c.ai.gen++

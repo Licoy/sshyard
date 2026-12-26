@@ -55,15 +55,16 @@ func (bin attachmentAgent) cancelHandshake(t *testing.T) {
 				}
 			}
 			old := c.ai.acp
+			a.StopAI(c.id)
+			waitAttachmentTurn(t, a, c)
 			if action == "stop" {
-				a.StopAI(c.id)
-				waitAttachmentTurn(t, a, c)
 				if c.ai.input != "first question" || len(c.ai.attach) != 1 || len(c.ai.items) != 0 {
 					t.Fatalf("stopping an unsent question changed the draft or history: %v", c.ai.items)
 				}
 				return
 			}
 			c.ai.input = "replacement"
+			c.ai.attach = nil
 			a.sendAI(c)
 			waitAttachmentTurn(t, a, c)
 			if c.ai.acp == nil || c.ai.acp == old || len(c.ai.items) != 2 ||

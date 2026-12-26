@@ -78,6 +78,17 @@ func TestToolUpdatesKeepExecutionDetails(t *testing.T) {
 	}
 }
 
+func TestUsageUpdateDecodes(t *testing.T) {
+	var update sdk.SessionUpdate
+	if err := json.Unmarshal([]byte(`{"sessionUpdate":"usage_update","used":12345,"size":200000}`), &update); err != nil {
+		t.Fatal(err)
+	}
+	u, ok := decodeUpdate(update)
+	if !ok || u.Kind != "usage" || u.Used != 12345 || u.Size != 200000 {
+		t.Fatalf("usage update lost: %+v", u)
+	}
+}
+
 func TestToolOutputIsBounded(t *testing.T) {
 	text := strings.Repeat("x", 1<<20) + "error at the end"
 	v := toolFromUpdate(&sdk.SessionToolCallUpdate{RawOutput: text})

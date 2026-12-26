@@ -151,6 +151,7 @@ type chatChunk struct {
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
+	Usage *wireUsage `json:"usage"`
 	Error *struct {
 		Message string `json:"message"`
 	} `json:"error"`
@@ -180,6 +181,7 @@ func (c *Client) readChatWith(br *bufioReader, emit func(Event), opts streamOpts
 	sawDelta := false
 	lastIdx := -1
 	nextAutoIdx := 0
+	var usage *Usage
 	err := consumeSSE(br.Reader, func(data string) error {
 		chunks++
 		var ch chatChunk
@@ -188,6 +190,9 @@ func (c *Client) readChatWith(br *bufioReader, emit func(Event), opts streamOpts
 		}
 		if ch.Error != nil && ch.Error.Message != "" {
 			return c.streamError(ch.Error.Message)
+		}
+		if u := ch.Usage.usage(); u != nil {
+			usage = u
 		}
 		if len(ch.Choices) == 0 {
 			return nil
@@ -270,6 +275,9 @@ func (c *Client) readChatWith(br *bufioReader, emit func(Event), opts streamOpts
 	if err != nil {
 		return Message{}, err
 	}
+	if usage != nil && emit != nil {
+		emit(Event{Usage: usage})
+	}
 	for _, i := range order {
 		acc := calls[i]
 		msg.ToolCalls = append(msg.ToolCalls, ToolCall{ID: acc.id, Name: acc.name, Arguments: acc.args.String()})
@@ -314,6 +322,7 @@ func (c *Client) decodeChatJSON(b []byte, emit func(Event), opts streamOpts) (Me
 			} `json:"message"`
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
+		Usage *wireUsage `json:"usage"`
 		Error *struct {
 			Message string `json:"message"`
 		} `json:"error"`
@@ -339,8 +348,13 @@ func (c *Client) decodeChatJSON(b []byte, emit func(Event), opts streamOpts) (Me
 	if err := validateMessage(c, &msg, ProtocolDiag{JSONBody: true}, opts); err != nil {
 		return Message{}, err
 	}
-	if emit != nil && msg.Content != "" {
-		emit(Event{Content: msg.Content})
+	if emit != nil {
+		if msg.Content != "" {
+			emit(Event{Content: msg.Content})
+		}
+		if u := parsed.Usage.usage(); u != nil {
+			emit(Event{Usage: u})
+		}
 	}
 	return msg, nil
 }

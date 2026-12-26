@@ -69,7 +69,13 @@ type aiState struct {
 	attachGen    int // invalidates a file pick or read when steering starts
 	turnStart    int // first reply item this run can change
 	steer        *aiSteer
-	interrupting bool // keep holding late output even if the resend was revoked
+	queue        []aiQueued // messages submitted while a turn is running
+	interrupting bool       // keep holding late output even if the resend was revoked
+	// ctxUsed and ctxSize are the tokens in the pane's context window, as
+	// reported by the model or the ACP agent; ctxExact separates reported
+	// usage from the estimate shown before the first reply.
+	ctxUsed, ctxSize int
+	ctxExact         bool
 	// acpOpts are the ACP agent's model and thinking selectors as its
 	// session last reported them; nil until it reports.
 	acpOpts    []acp.Option
@@ -736,6 +742,16 @@ func (a *App) onAIEvent(id int, ev agent.Event) {
 		if ev.Text != "" && trailingText(c.ai.items[c.ai.turnStart:]) != ev.Text {
 			c.ai.items = append(c.ai.items, aiItem{kind: "text", text: ev.Text, hidden: c.ai.interrupting})
 		}
+	case agent.EventUsage:
+		if ev.Usage != nil {
+			used := ev.Usage.Input
+			if used == 0 {
+				used = ev.Usage.Total
+			}
+			if used > 0 {
+				c.ai.ctxUsed, c.ai.ctxExact = used, true
+			}
+		}
 	}
 }
 
@@ -784,8 +800,13 @@ func (a *App) onAIDone(id int, err error) {
 		retry := s.agent == "builtin" && s.sess != nil && s.sess.CanRetry()
 		s.items = append(s.items, aiItem{kind: "err", text: a.scrubAI(c, err), retry: retry})
 	}
-	if a.saveChat(c) == nil && steer.matches(c) {
-		a.SendAI(id, steer.input)
+	if a.saveChat(c) == nil {
+		if steer.matches(c) {
+			a.SendAI(id, steer.input)
+		} else if q, ok := s.nextQueue(); ok {
+			c.ai.input, c.ai.attach = q.input, q.files
+			a.SendAI(id, q.input)
+		}
 	}
 }
 

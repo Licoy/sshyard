@@ -145,7 +145,11 @@ type antEvent struct {
 	Type         string    `json:"type"`
 	Index        int       `json:"index"`
 	ContentBlock *antBlock `json:"content_block"`
-	Delta        *struct {
+	Message      *struct {
+		Usage *wireUsage `json:"usage"`
+	} `json:"message"`
+	Usage *wireUsage `json:"usage"`
+	Delta *struct {
 		Type        string `json:"type"`
 		Text        string `json:"text"`
 		Thinking    string `json:"thinking"`
@@ -175,6 +179,7 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event), opts streamOpt
 		var parsed struct {
 			Content    []antBlock `json:"content"`
 			StopReason string     `json:"stop_reason"`
+			Usage      *wireUsage `json:"usage"`
 			Error      *struct {
 				Message string `json:"message"`
 			} `json:"error"`
@@ -186,16 +191,23 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event), opts streamOpt
 			return Message{}, c.streamError(parsed.Error.Message)
 		}
 		msg, err := c.antMessage(parsed.Content, parsed.StopReason, ProtocolDiag{JSONBody: true}, opts)
-		if err == nil && emit != nil && msg.Content != "" {
-			emit(Event{Content: msg.Content})
+		if err == nil && emit != nil {
+			if msg.Content != "" {
+				emit(Event{Content: msg.Content})
+			}
+			if u := parsed.Usage.usage(); u != nil {
+				emit(Event{Usage: u})
+			}
 		}
 		return msg, err
 	}
 	var (
-		blocks  = map[int]*antAcc{}
-		stop    string
-		stopped bool
-		chunks  int
+		blocks   = map[int]*antAcc{}
+		stop     string
+		stopped  bool
+		chunks   int
+		usage    Usage
+		sawUsage bool
 	)
 	err := consumeSSE(br.Reader, func(data string) error {
 		chunks++
@@ -253,9 +265,25 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event), opts streamOpt
 			case "input_json_delta":
 				acc.input.WriteString(ev.Delta.PartialJSON)
 			}
+		case "message_start":
+			if ev.Message != nil {
+				if u := ev.Message.Usage.usage(); u != nil {
+					usage, sawUsage = *u, true
+				}
+			}
 		case "message_delta":
 			if ev.Delta != nil && ev.Delta.StopReason != "" {
 				stop = ev.Delta.StopReason
+			}
+			if u := ev.Usage.usage(); u != nil {
+				if u.Output > 0 {
+					usage.Output = u.Output
+				}
+				if u.Input > 0 {
+					usage.Input = u.Input
+				}
+				usage.Total = usage.Input + usage.Output
+				sawUsage = true
 			}
 		case "message_stop":
 			stopped = true
@@ -267,6 +295,9 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event), opts streamOpt
 	}
 	if !stopped {
 		return Message{}, fmt.Errorf("%w: missing or unsuccessful completion", ErrIncompleteResponse)
+	}
+	if sawUsage && emit != nil {
+		emit(Event{Usage: &usage})
 	}
 	idx := make([]int, 0, len(blocks))
 	for i := range blocks {

@@ -464,6 +464,11 @@ func (a *App) onACPUpdate(c *conn, u acp.Update) {
 		if !c.ai.acpChanging() {
 			a.setACPOptions(c, u.Options)
 		}
+	case "usage":
+		if u.Used > 0 {
+			c.ai.ctxUsed, c.ai.ctxExact = u.Used, true
+		}
+		c.ai.ctxSize = u.Size
 	case "warning":
 		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: "acp-warning"})
 	case "notice":
@@ -487,6 +492,7 @@ func (a *App) setAIAgent(c *conn, backend string) {
 	c.ai.turn++
 	c.ai.running = false
 	c.ai.cancel = nil
+	c.ai.queue = nil
 	c.ai.agent = backend
 	c.ai.sess = nil
 	c.ai.box = nil

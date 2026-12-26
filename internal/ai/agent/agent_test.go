@@ -415,6 +415,25 @@ func TestThinkingIsAnEvent(t *testing.T) {
 	}
 }
 
+func TestUsageIsAnEvent(t *testing.T) {
+	want := &llm.Usage{Input: 4096, Output: 32, Total: 4128}
+	model := &scriptModel{usage: want, replies: []llm.Message{{Role: "assistant", Content: "ok"}}}
+	s := New(Config{Model: model, Gate: &recordGate{allow: true}, Tools: &fakeTools{}})
+	var ev []Event
+	if err := s.Turn(t.Context(), "hi", HostMeta{Name: "web"}, "", collect(&ev)); err != nil {
+		t.Fatal(err)
+	}
+	var got *llm.Usage
+	for _, e := range ev {
+		if e.Kind == EventUsage {
+			got = e.Usage
+		}
+	}
+	if got != want {
+		t.Fatalf("usage event = %+v, want %+v (events %+v)", got, want, ev)
+	}
+}
+
 func TestToolErrorContinuesTheTurn(t *testing.T) {
 	model := &scriptModel{replies: []llm.Message{
 		{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "c1", Name: "run_command", Arguments: `{"command":"df"}`}}},
@@ -496,6 +515,7 @@ func TestNilGateRefusesToRun(t *testing.T) {
 type scriptModel struct {
 	replies []llm.Message
 	think   string
+	usage   *llm.Usage
 	reqs    []llm.Request
 }
 
@@ -520,6 +540,9 @@ func (m *scriptModel) Stream(_ context.Context, req llm.Request, emit func(llm.E
 		}
 		if msg.Content != "" {
 			emit(llm.Event{Content: msg.Content})
+		}
+		if m.usage != nil {
+			emit(llm.Event{Usage: m.usage})
 		}
 	}
 	if msg.Role == "" {
