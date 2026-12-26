@@ -12,7 +12,7 @@ import (
 
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // itermcolors writes sc as iTerm2 does.
@@ -38,8 +38,8 @@ func itermcolors(sc theme.Scheme) []byte {
 func TestTerminalSchemes(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(prefTerminal)
-	tt.SetSize(1200, 2600)
-	tt.Frame()
+	tt.Resize(1200, 2600)
+	frame(tt)
 	for _, s := range []string{"Color Scheme", "Follow Appearance", "Dracula", "Solarized Light", "Catppuccin Mocha", "Import a Color Scheme"} {
 		if !tt.HasText(s) {
 			t.Fatalf("no %q: %q", s, tt.Texts())
@@ -50,28 +50,28 @@ func TestTerminalSchemes(t *testing.T) {
 		t.Error("no scheme chosen, yet not the app's colors")
 	}
 	mustClick(t, tt, "Dracula")
-	tt.Frame()
-	if a.settings.TerminalScheme != "dracula" || a.termPalette(tok).Background != ui.Hex("#282A36") {
+	frame(tt)
+	if a.settings.TerminalScheme != "dracula" || a.termPalette(tok).Background != style.Hex("#282A36") {
 		t.Fatalf("dracula not chosen: %q", a.settings.TerminalScheme)
 	}
 
 	sumi := theme.Schemes[3]
 	sumi.Background = "#1E1B18"
 	a.addScheme(en, "/tmp/Sumi Ink.itermcolors", itermcolors(sumi), nil)
-	tt.Frame()
-	if a.settings.TerminalScheme != theme.CustomPrefix+"Sumi Ink" || a.termPalette(tok).Background != ui.Hex("#1E1B18") {
+	frame(tt)
+	if a.settings.TerminalScheme != theme.CustomPrefix+"Sumi Ink" || a.termPalette(tok).Background != style.Hex("#1E1B18") {
 		t.Fatalf("import not chosen: %q", a.settings.TerminalScheme)
 	}
 	if !tt.HasText("Sumi Ink") || !tt.HasText("Imported") {
 		t.Fatalf("imported scheme not listed: %q", tt.Texts())
 	}
 	a.addScheme(en, "/tmp/notes.itermcolors", []byte("hello"), nil)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("notes.itermcolors is not an .itermcolors color scheme.") || len(a.settings.TerminalSchemes) != 1 {
 		t.Errorf("a bad file: %q", tt.Texts())
 	}
 	mustClick(t, tt, "Delete Color Scheme")
-	tt.Frame()
+	frame(tt)
 	if len(a.settings.TerminalSchemes) != 0 || a.settings.TerminalScheme != "" || tt.HasText("Imported") {
 		t.Errorf("not deleted: %+v", a.settings.TerminalSchemes)
 	}

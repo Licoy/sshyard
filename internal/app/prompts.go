@@ -14,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 )
@@ -355,15 +356,15 @@ func (a *App) reconnectHostKeyChanged(host string) {
 
 // hostKeyChangeDetails explains a changed host key: the keys saved for the
 // host, the one it offers now and how to check it.
-func hostKeyChangeDetails(c *ui.Context, m locales.Messages, tok theme.Tokens, name string, e *session.HostKeyChangedError) {
-	ui.Text(c, m.HostKeyChanged(name)).FontSize(theme.Footnote)
-	ui.Column(c).Gap(4).Padding(10, 12).Radius(theme.RadiusControl).Background(tok.Fill).FillWidth().Children(func() {
-		for _, k := range e.Old {
-			ui.Text(c, m.HostKeySaved(k.Type(), ssh.FingerprintSHA256(k))).FontSize(theme.Caption).TextColor(tok.TextMuted)
-		}
-		ui.Text(c, m.HostKeyOffered(e.Key.Type(), e.Fingerprint)).FontSize(theme.Caption).FontWeight(600)
+func hostKeyChangeDetails(m locales.Messages, tok theme.Tokens, name string, e *session.HostKeyChangedError) {
+	ui.Text(m.HostKeyChanged(name)).Style(style.FontSize(theme.Footnote))
+	ui.Column().Style(style.Gap(4), style.Padding(10, 12), style.Radius(theme.RadiusControl), style.Background(tok.Fill), style.Width(style.Fill)).Children(func() {
+		rows(func() []ssh.PublicKey { return e.Old }, func(_ int, k ssh.PublicKey) {
+			ui.Text(m.HostKeySaved(k.Type(), ssh.FingerprintSHA256(k))).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+		})
+		ui.Text(val(func() string { return m.HostKeyOffered(e.Key.Type(), e.Fingerprint) })).Style(style.FontSize(theme.Caption), style.FontWeight(600))
 	})
-	ui.Text(c, m.HostKeyVerifyHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+	ui.Text(m.HostKeyVerifyHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 }
 
 // checkFailures opens a prompt for a session that failed for want of what
@@ -552,129 +553,162 @@ func (a *App) TrustHostKey() error {
 	return nil
 }
 
-func (a *App) promptsView(c *ui.Context, m locales.Messages) {
-	a.checkFailures(m)
-	a.sudoPromptView(c, m)
-	a.challengeView(c, m)
-	if p := a.prompt; p != nil {
-		title := m.PasswordPromptTitle(a.pv(p.host.Target()))
-		switch {
-		case p.localKey != nil:
-			title = m.LocalKeyPromptTitle(filepath.Base(p.localKey.Path))
-		case p.passphrase:
-			title = m.PassphrasePromptTitle(a.pv(p.host.Target()))
-		}
-		tok := currentTokens(c)
-		sheet(ui.Modal(c, &a.prompting, func() {
-			ui.Column(c).Gap(14).Width(380).Children(func() {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					hostAvatar(c, tok, a.liveHost(p.host), 36)
-					ui.Text(c, title).FontSize(theme.Title3).FontWeight(600).Shrink(1)
-				})
-				if p.localKey != nil {
-					ui.Text(c, a.homePath(p.localKey.Path)+" · "+ssh.FingerprintSHA256(p.localKey.Public)).FontSize(theme.Caption).TextColor(tok.TextMuted)
-				}
-				if p.note != "" {
-					ui.Text(c, p.note).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-				}
-				if p.err != "" {
-					ui.Text(c, p.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-				}
-				in := formTextInput(c.Key("secret"), &p.value).Password().AutoFocus().Label(title).FillWidth()
-				a.promptHold.apply(c, [2]any{p, p.err}, in)
-				hint := m.TypedNotSaved()
+func (a *App) promptsView(m locales.Messages) {
+	c := ui.Current()
+	a.sudoPromptView(m)
+	a.challengeView(m)
+	show(func() bool {
+		p := a.prompt
+		return p != nil
+	}, func() {
+		anew(func() *credPrompt { return a.prompt }, func(p *credPrompt) {
+			title := func() string {
+				title := m.PasswordPromptTitle(a.pv(p.host.Target()))
 				switch {
-				case p.savePassword:
-					hint = m.SaveHostPasswordHint()
-				case p.localKey != nil && p.remember:
-					hint = m.RememberKeyPassphraseHint()
+				case p.localKey != nil:
+					title = m.LocalKeyPromptTitle(filepath.Base(p.localKey.Path))
+				case p.passphrase:
+					title = m.PassphrasePromptTitle(a.pv(p.host.Target()))
 				}
-				ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)
-				if a.canSavePromptPassword(p) {
-					formCheckbox(c.Key("prompt:save-password"), &p.savePassword, m.SavePasswordCredential())
+				return title
+			}
+			tok := currentTokens()
+			modal(&a.prompting, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(14), style.Width(380)).Children(func() {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						anewValue(func() assets.Host { return a.liveHost(p.host) }, func(v assets.Host) {
+							hostAvatar(tok, v, 36)
+						})
+						ui.Text(val(title)).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.Shrink(1))
+					})
+					show(func() bool { return p.localKey != nil }, func() {
+						ui.Text(val(func() string { return a.homePath(p.localKey.Path) + " · " + ssh.FingerprintSHA256(p.localKey.Public) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					})
+					show(func() bool { return p.note != "" }, func() {
+						ui.Text(val(func() string { return p.note })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+					})
+					show(func() bool { return p.err != "" }, func() {
+						ui.Text(val(func() string { return p.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+					})
+					in := formTextInput(&p.value).Password(true).OnSubmit(func() { a.submitPrompt(m) }).AutoFocus().Label(val(title)).Style(style.Width(style.Fill))
+					ui.Watch(val(func() string { return p.err }), func(err, _ string) { a.promptHold.apply([2]any{p, err}, in) })
+					hint := func() string {
+						hint := m.TypedNotSaved()
+						switch {
+						case p.savePassword:
+							hint = m.SaveHostPasswordHint()
+						case p.localKey != nil && p.remember:
+							hint = m.RememberKeyPassphraseHint()
+						}
+						return hint
+					}
+					ui.Text(val(hint)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					show(func() bool { return a.canSavePromptPassword(p) }, func() {
+						formCheckbox(&p.savePassword, m.SavePasswordCredential())
+					})
+					show(func() bool { return p.localKey != nil }, func() {
+						formCheckbox(&p.remember, m.RememberKeyPassphrase())
+						// A remembered passphrase is in the store, which is locked.
+						show(func() bool { return a.lk.IsRemembered(p.localKey.ID) && !a.unlocked() }, func() {
+							ui.Row().Children(func() {
+								pill(m.UseRememberedPassphrase(), false, false, false, func() {
+									a.useRememberedPassphrase()
+								})
+							})
+						})
+					})
+					ui.Row().Style(style.Gap(8), style.Margin(4, 0, 0, 0)).Children(func() {
+						show(func() bool { return p.localKey != nil }, func() {
+							pill(m.SkipLocalKey(), false, false, false, func() {
+								a.skipLocalKey()
+							})
+						})
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							a.prompting = false
+						})
+						pill(m.Connect(), true, false, false, func() {
+							a.submitPrompt(m)
+						})
+					})
+				})
+			})
+			when(func() bool { return !a.prompting }, func() {
+				a.prompt = nil
+			})
+		})
+	})
+	show(func() bool {
+		k := a.hostKey
+		return k != nil
+	}, func() {
+		anew(func() *hostKeyAsk { return a.hostKey }, func(k *hostKeyAsk) {
+			name := func() string {
+				name := k.err.Host
+				if cn := a.conns[k.conn]; cn != nil {
+					name = a.failedHost(cn.host, k.err0).Label()
 				}
-				if p.localKey != nil {
-					formCheckbox(c.Key("prompt:remember-key"), &p.remember, m.RememberKeyPassphrase())
-					// A remembered passphrase is in the store, which is locked.
-					if a.lk.IsRemembered(p.localKey.ID) && !a.unlocked() {
-						ui.Row(c).Children(func() {
-							if pill(c, m.UseRememberedPassphrase(), false, false, false) {
-								a.useRememberedPassphrase()
-							}
+				return name
+			}
+			ask(&a.askingKey, func() string { return m.HostKeyUnknownTitle() }, func() string { return m.HostKeyUnknown(name(), k.err.Key.Type(), k.err.Fingerprint) }, ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.TrustAndConnect(), OnClick: func() {
+				if err := a.TrustHostKey(); err != nil {
+					c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
+				}
+			}})
+			when(func() bool { return !a.askingKey }, func() {
+				a.hostKey = nil
+			})
+		})
+	})
+	a.desktopCertView(m)
+	show(func() bool {
+		k := a.keyChange
+		return k != nil
+	}, func() {
+		anew(func() *hostKeyChange { return a.keyChange }, func(k *hostKeyChange) {
+			name := func() string {
+				name := k.err.Host
+				if cn := a.conns[k.conn]; cn != nil {
+					name = a.failedHost(cn.host, k.err0).Label()
+				}
+				return name
+			}
+			tok := currentTokens()
+			modal(&a.changingKey, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(14), style.Width(440)).Children(func() {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						tile(icons.HostKey, tok.Danger, 36)
+						sheetTitle(m.HostKeyChangedTitle())
+					})
+					{
+						type made struct {
+							a string
+							b *session.HostKeyChangedError
+						}
+						anew(func() made { return made{a.pv(name()), k.err} }, func(v made) {
+							hostKeyChangeDetails(m, tok, v.a, v.b)
 						})
 					}
-				}
-				submit := in.Submitted()
-				ui.Row(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-					if p.localKey != nil {
-						if pill(c, m.SkipLocalKey(), false, false, false) {
-							a.skipLocalKey()
-						}
-					}
-					ui.Spacer(c)
-					if pill(c, m.Cancel(), false, false, false) {
-						a.prompting = false
-					}
-					if pill(c, m.Connect(), true, false, false) {
-						submit = true
-					}
-				})
-				if submit {
-					a.submitPrompt(m)
-				}
-			})
-		}), tok)
-		if !a.prompting {
-			a.prompt = nil
-		}
-	}
-	if k := a.hostKey; k != nil {
-		name := k.err.Host
-		if cn := a.conns[k.conn]; cn != nil {
-			name = a.failedHost(cn.host, k.err0).Label()
-		}
-		switch ui.AlertDialog(c, &a.askingKey, m.HostKeyUnknownTitle(),
-			m.HostKeyUnknown(name, k.err.Key.Type(), k.err.Fingerprint), m.Cancel(), m.TrustAndConnect()) {
-		case 1:
-			if err := a.TrustHostKey(); err != nil {
-				c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
-			}
-		}
-		if !a.askingKey {
-			a.hostKey = nil
-		}
-	}
-	a.desktopCertView(c, m)
-	if k := a.keyChange; k != nil {
-		name := k.err.Host
-		if cn := a.conns[k.conn]; cn != nil {
-			name = a.failedHost(cn.host, k.err0).Label()
-		}
-		tok := currentTokens(c)
-		sheet(ui.Modal(c, &a.changingKey, func() {
-			ui.Column(c).Gap(14).Width(440).Children(func() {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					tile(c, icons.HostKey, tok.Danger, 36)
-					sheetTitle(c, m.HostKeyChangedTitle())
-				})
-				hostKeyChangeDetails(c, m, tok, a.pv(name), k.err)
-				ui.Row(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-					ui.Spacer(c)
-					if pill(c, m.Cancel(), false, false, false) {
-						a.changingKey = false
-					}
-					if pill(c, m.TrustNewKeyAndConnect(), false, true, false) {
-						if err := a.ReplaceHostKey(); err != nil {
-							c.AddToast(ui.Toast{Title: knownHostsErrorText(m, err), Type: "error"})
-						}
-					}
+					ui.Row().Style(style.Gap(8), style.Margin(4, 0, 0, 0)).Children(func() {
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							a.changingKey = false
+						})
+						pill(m.TrustNewKeyAndConnect(), false, true, false, func() {
+							if err := a.ReplaceHostKey(); err != nil {
+								c.AddToast(ui.Toast{Title: knownHostsErrorText(m, err), Type: "error"})
+							}
+						})
+					})
 				})
 			})
-		}), tok)
-		if !a.changingKey {
-			a.keyChange = nil
-		}
-	}
+			when(func() bool { return !a.changingKey }, func() {
+				a.keyChange = nil
+			})
+		})
+	})
 }
 
 // knownHostsErrorText explains a failed change to known_hosts.

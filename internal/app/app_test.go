@@ -38,9 +38,9 @@ func newTestAppIn(t *testing.T, dir string) (*App, *ui.Tester) {
 	t.Cleanup(a.Close)
 	a.Start()
 	a.withSecrets(nil)
-	tt := ui.NewTester(a.View, 1200, 760)
+	tt := newTester(t, a.View, 1200, 760)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "credential store unlocked", a.unlocked)
 	return a, tt
 }
@@ -65,7 +65,7 @@ func waitForIn(t *testing.T, tt *ui.Tester, d time.Duration, what string, cond f
 			t.Fatalf("timed out waiting for %s; texts %q", what, tt.Texts())
 		}
 		time.Sleep(10 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 	}
 }
 
@@ -83,28 +83,35 @@ func mustFind(t *testing.T, tt *ui.Tester, s string) ui.Rect {
 func scrollEditorTo(t *testing.T, tt *ui.Tester, s string) {
 	t.Helper()
 	r := mustFind(t, tt, s)
-	tt.Scroll(r.X+r.W/2, 300, 0, r.Y-300)
+	tt.Scroll(ui.Point{X: r.X + r.W/2, Y: 300}, 0, r.Y-300)
 	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
+	frame(tt)
 }
 
 func mustClick(t *testing.T, tt *ui.Tester, s string) {
 	t.Helper()
-	if err := tt.Click(s); err != nil {
+	err := tt.Click(s)
+	if err != nil {
+		// What the last frame made has its place from the next one.
+		frame(tt)
+		err = tt.Click(s)
+	}
+	if err != nil {
 		t.Fatalf("click %q: %v; texts %q", s, err, tt.Texts())
 	}
+	frame(tt)
 }
 
 func TestAddHostFlow(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openEditor(nil)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Save")
 	if a.Store().Len() != 0 || !a.editing {
 		t.Fatal("empty form saved")
 	}
 	cr := addCred(t, a, "ops", "pw")
-	tt.Frame()
+	frame(tt)
 	a.form.name, a.form.address, a.form.user = "web", "10.0.0.5", "root"
 	if a.form.auth != "Auto (local keys, then ask for password)" || !a.form.cwdFollow {
 		t.Errorf("new host defaults: auth %q, cwd follow %v", a.form.auth, a.form.cwdFollow)
@@ -123,7 +130,7 @@ func TestAddHostFlow(t *testing.T) {
 		t.Errorf("secret in hosts.json: %s", b)
 	}
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	if a.form.auth != "ops · Password" {
 		t.Errorf("editor shows auth %q", a.form.auth)
 	}
@@ -174,7 +181,7 @@ func TestConnectTrustTypeSplit(t *testing.T) {
 	defer srv.Close()
 	a, tt := newTestApp(t)
 	h := addHost(t, a, srv, "box", "secret")
-	tt.Frame()
+	frame(tt)
 	a.Connect(h.ID, openAt{})
 	// The host key is unknown: the app asks.
 	waitFor(t, tt, "host key prompt", func() bool { return a.hostKey != nil })
@@ -192,7 +199,7 @@ func TestConnectTrustTypeSplit(t *testing.T) {
 
 	// Split the focused pane: a second session opens beside it.
 	a.SplitFocused(layout.Right)
-	tt.Frame()
+	frame(tt)
 	if n := len(a.conns); n != 2 {
 		t.Fatalf("%d sessions after a split", n)
 	}
@@ -201,7 +208,7 @@ func TestConnectTrustTypeSplit(t *testing.T) {
 		t.Error("focus did not move to the new pane")
 	}
 	a.CloseFocused()
-	tt.Frame()
+	frame(tt)
 	if len(a.conns) != 1 {
 		t.Errorf("%d sessions after closing one", len(a.conns))
 	}
@@ -247,7 +254,7 @@ func TestSettingsLanguageAndTheme(t *testing.T) {
 	a.p.SetTheme = func(m theme.Mode) { themes = append(themes, string(m)) }
 	a.p.SetLocale = func(l string) { locs = append(locs, l); tt.SetLocale(l) }
 	a.openSettings(prefAppearance)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Dark")
 	if a.Settings().Theme != "dark" || len(themes) == 0 {
 		t.Errorf("theme %q, calls %v", a.Settings().Theme, themes)
@@ -257,7 +264,7 @@ func TestSettingsLanguageAndTheme(t *testing.T) {
 	if err := a.ApplySettings(s); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if len(locs) == 0 || locs[len(locs)-1] != "zh-Hans" {
 		t.Errorf("locale calls %v, want zh-Hans last", locs)
 	}
@@ -267,13 +274,13 @@ func TestSettingsSelectsEveryLanguage(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.p.SetLocale = func(lang string) { tt.SetLocale(lang) }
 	a.page = pageSettings
-	tt.Frame()
+	frame(tt)
 	current := locales.In("en").LanguageAuto()
 	for _, lang := range settings.Languages {
 		mustClick(t, tt, current)
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, languageNames[lang])
-		tt.Frame()
+		frame(tt)
 		if a.Settings().Language != lang {
 			t.Fatalf("selected language = %q, want %q", a.Settings().Language, lang)
 		}
@@ -328,17 +335,17 @@ func TestFindShortcut(t *testing.T) {
 	defer srv.Close()
 	a, tt := newTestApp(t)
 	c := connected(t, a, tt, srv)
-	tt.Frame()
+	frame(tt)
 	tt.Type("echo needle\r")
 	waitFor(t, tt, "echo", func() bool { return strings.Contains(c.s.Term.ScreenText(), "needle") })
 	tt.Key(appMods, ui.KeyF)
-	tt.Frame()
+	frame(tt)
 	if !a.finding {
 		t.Fatal("find shortcut did not open the find bar")
 	}
 	tt.Type("needle")
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	if len(c.tv.matches) < 2 { // the typed command and its output
 		t.Errorf("%d matches for needle", len(c.tv.matches))
 	}
@@ -361,7 +368,7 @@ func TestFilesPaneInSplit(t *testing.T) {
 	showLocal(a)
 	os.WriteFile(filepath.Join(a.p.HomeDir, "local.txt"), []byte("from client"), 0o644)
 	term := connected(t, a, tt, srv)
-	tt.Frame()
+	frame(tt)
 	// The terminal pane's header opens Files beside it, in the same tab.
 	mustClick(t, tt, "Open Files for This Host")
 	tab := a.ws.ActiveTab()
@@ -414,9 +421,9 @@ func TestFilesPaneInSplit(t *testing.T) {
 	if fc.fs.ask == nil || fc.fs.ask.kind != askMkdir || !fc.fs.ask.remote {
 		t.Fatal("new folder dialog not open")
 	}
-	tt.Frame()
+	frame(tt)
 	tt.Type("made")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Create")
 	waitFor(t, tt, "mkdir", func() bool {
 		fi, err := os.Stat(filepath.Join(root, "made"))
@@ -425,13 +432,13 @@ func TestFilesPaneInSplit(t *testing.T) {
 
 	// A files pane moves like any pane: to the left of the terminal.
 	a.ws.Move(fc.id, tab.Root.A.ID, layout.Left)
-	tt.Frame()
+	frame(tt)
 	if tab.Root.A.Item != fc.item() {
 		t.Errorf("files pane not moved left: %v", tab.Items())
 	}
 	// Closing it leaves the terminal.
 	a.CloseSession(fc.id)
-	tt.Frame()
+	frame(tt)
 	if len(tab.Panes()) != 1 || tab.Focused().Kind != layout.Terminal {
 		t.Errorf("after closing files: %v", tab.Items())
 	}
@@ -448,7 +455,7 @@ func TestFilesPaneFromHost(t *testing.T) {
 	h := addHost(t, a, srv, "box", "secret")
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
 	a.selected = h.ID
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Open Files")
 	if len(a.ws.Tabs) != 1 || a.ws.ActiveTab().Focused().Kind != layout.Files {
 		t.Fatalf("no files tab: %v", a.ws.Items())
@@ -457,7 +464,7 @@ func TestFilesPaneFromHost(t *testing.T) {
 	waitFor(t, tt, "files connected", func() bool { return fc.fs.remote.client != nil })
 	// Find is for terminals only.
 	tt.Key(appMods, ui.KeyF)
-	tt.Frame()
+	frame(tt)
 	if a.finding {
 		t.Error("find opened on a files pane")
 	}
@@ -492,16 +499,16 @@ func TestPromptTakesTypingAtOnce(t *testing.T) {
 	a, tt := newTestApp(t)
 	h := addHost(t, a, srv, "nopw", "")
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "nopw")
-	tt.Frame()
+	frame(tt)
 	a.Connect(h.ID, openAt{})
 	waitFor(t, tt, "password prompt", func() bool { return a.prompting })
 	for i := 0; i < 3; i++ {
-		tt.Frame()
+		frame(tt)
 	}
 	tt.Type("wrong")
-	tt.Frame()
+	frame(tt)
 	if a.prompt == nil || a.prompt.value != "wrong" {
 		v := ""
 		if a.prompt != nil {
@@ -511,9 +518,9 @@ func TestPromptTakesTypingAtOnce(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	waitFor(t, tt, "auth failure prompt", func() bool { return a.prompting && a.prompt.err != "" })
-	tt.Frame()
+	frame(tt)
 	tt.Type("secret")
-	tt.Frame()
+	frame(tt)
 	if a.prompt == nil || a.prompt.value != "secret" {
 		t.Fatalf("typed into the prompt again, field holds %q", a.prompt.value)
 	}
@@ -566,7 +573,7 @@ func TestSplitReusesConnection(t *testing.T) {
 	a.SplitFocused(layout.Bottom)
 	a.OpenFilesBeside()
 	a.Connect(h.ID, openAt{})
-	tt.Frame()
+	frame(tt)
 	if len(a.conns) != 5 {
 		t.Fatalf("%d panes", len(a.conns))
 	}
@@ -633,7 +640,7 @@ func TestOnePromptForSharedFailure(t *testing.T) {
 		return true
 	})
 	for i := 0; i < 5; i++ {
-		tt.Frame()
+		frame(tt)
 	}
 	if a.prompting {
 		t.Error("asked a second time")
@@ -651,28 +658,28 @@ func TestSearchClear(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Search hosts")
 	tt.Type("web")
-	tt.Frame()
+	frame(tt)
 	if a.search != "web" || tt.HasText("db-01") {
 		t.Fatalf("search %q, texts %q", a.search, tt.Texts())
 	}
 	mustClick(t, tt, "Close search")
-	tt.Frame()
+	frame(tt)
 	if a.search != "" || a.searchOpen || !tt.HasText("db-01") {
 		t.Fatalf("not closed: %q", a.search)
 	}
 	// Opened again, the field has the keyboard.
 	mustClick(t, tt, "Search hosts")
-	tt.Frame()
+	frame(tt)
 	tt.Type("db")
-	tt.Frame()
+	frame(tt)
 	if a.search != "db" {
 		t.Errorf("typing after reopening gave %q", a.search)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if a.search != "" || a.searchOpen {
 		t.Errorf("Escape left %q", a.search)
 	}
@@ -704,7 +711,7 @@ func TestFontSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.page = pageWorkspace
-	tt.Frame()
+	frame(tt)
 	if a.fonts.ui != "Test Sans" || c.tv.family != "Test Mono, monospace" || c.tv.fontSize != 16 {
 		t.Errorf("in effect: ui %q, terminal %q %v", a.fonts.ui, c.tv.family, c.tv.fontSize)
 	}
@@ -722,7 +729,7 @@ func TestFontSettings(t *testing.T) {
 	s.TerminalFallbackFont = ""
 	a.ApplySettings(s)
 	a.page = pageWorkspace
-	tt.Frame()
+	frame(tt)
 	// They persist.
 	b, _ := os.ReadFile(filepath.Join(a.p.DataDir, "settings.json"))
 	if !strings.Contains(string(b), `"terminalFont": "Test Mono"`) || !strings.Contains(string(b), `"uiFont": "Test Sans"`) {
@@ -731,7 +738,7 @@ func TestFontSettings(t *testing.T) {
 	// A family not installed falls back to the system's, and says so.
 	s.TerminalFont = "Gone Mono"
 	a.ApplySettings(s)
-	tt.Frame()
+	frame(tt)
 	if c.tv.family != "monospace" || a.fonts.ui != "Test Sans" {
 		t.Errorf("fallback: terminal %q ui %q", c.tv.family, a.fonts.ui)
 	}
@@ -757,7 +764,7 @@ func TestTerminalSpacing(t *testing.T) {
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
 	a.Connect(h.ID, openAt{})
 	c := a.focused()
-	tt.Frame()
+	frame(tt)
 	w, ht, cols, rows := c.tv.cellW, c.tv.cellH, c.tv.cols, c.tv.rows
 	if w == 0 || ht == 0 {
 		t.Fatalf("not measured: %v×%v", w, ht)
@@ -768,7 +775,7 @@ func TestTerminalSpacing(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.page = pageWorkspace
-	tt.Frame()
+	frame(tt)
 	if c.tv.cellH < ht*1.4 || c.tv.cellW < w*1.1 {
 		t.Errorf("cells %v×%v, were %v×%v", c.tv.cellW, c.tv.cellH, w, ht)
 	}
@@ -778,7 +785,7 @@ func TestTerminalSpacing(t *testing.T) {
 	// Back to the font's own.
 	s.TerminalLineHeight, s.TerminalCharWidth = 100, 100
 	a.ApplySettings(s)
-	tt.Frame()
+	frame(tt)
 	if c.tv.cellW != w || c.tv.cellH != ht {
 		t.Errorf("cells %v×%v, want %v×%v", c.tv.cellW, c.tv.cellH, w, ht)
 	}
@@ -799,26 +806,26 @@ func TestDragPaneToEdge(t *testing.T) {
 	a.SplitFocused(layout.Right)
 	a.SplitFocused(layout.Right)
 	last := a.focused().id
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	src, dst := a.paneBounds[last], a.paneBounds[first]
 	if src.W == 0 || dst.W == 0 {
 		t.Fatalf("pane bounds %v %v", src, dst)
 	}
 	// press the header, away from its buttons
 	x, y := src.X+60, src.Y+20
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 10; i++ {
 		f := float32(i) / 10
-		tt.Move(x+(dst.X+dst.W/2-x)*f, y+(dst.Y+dst.H*0.9-y)*f)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: x + (dst.X+dst.W/2-x)*f, Y: y + (dst.Y+dst.H*0.9-y)*f})
+		frame(tt)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.dropPreview == nil || a.dropPreview.pane != a.paneNode(first) || a.dropPreview.edge != layout.Bottom {
 		t.Fatalf("drop preview %+v", a.dropPreview)
 	}
-	tt.Release(dst.X+dst.W/2, dst.Y+dst.H*0.9)
-	tt.Frame()
+	tt.Release(ui.Point{X: dst.X + dst.W/2, Y: dst.Y + dst.H*0.9})
+	frame(tt)
 	tab := a.ws.ActiveTab()
 	if tab.Root.Axis != layout.Row || tab.Root.A.Leaf() || tab.Root.A.Axis != layout.Column ||
 		tab.Root.A.A.Item.ID != first || tab.Root.A.B.Item.ID != last {
@@ -831,19 +838,19 @@ func TestDragPaneToEdge(t *testing.T) {
 	// Escape gives a drag up: nothing moves and the preview goes.
 	before := len(a.ws.ActiveTab().Panes())
 	src, dst = a.paneBounds[first], a.paneBounds[last]
-	tt.Press(src.X+60, src.Y+20)
+	tt.Press(ui.Point{X: src.X + 60, Y: src.Y + 20}, 0)
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
-		tt.Move(src.X+60+(dst.X+dst.W/2-src.X-60)*f, src.Y+20+(dst.Y+dst.H*0.5-src.Y-20)*f)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: src.X + 60 + (dst.X+dst.W/2-src.X-60)*f, Y: src.Y + 20 + (dst.Y+dst.H*0.5-src.Y-20)*f})
+		frame(tt)
 	}
 	if a.dropPreview == nil || a.dropPreview.edge != layout.Center {
 		t.Fatalf("center preview %+v", a.dropPreview)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	tt.Release(dst.X+dst.W/2, dst.Y+dst.H*0.5)
-	tt.Frame()
+	frame(tt)
+	tt.Release(ui.Point{X: dst.X + dst.W/2, Y: dst.Y + dst.H*0.5})
+	frame(tt)
 	if a.dropPreview != nil || tab.Root.A.A.Item.ID != first {
 		t.Errorf("Escape did not cancel: preview %+v", a.dropPreview)
 	}
@@ -852,17 +859,17 @@ func TestDragPaneToEdge(t *testing.T) {
 	// preview: a new terminal there, on the shared connection.
 	hb := mustFind(t, tt, "box")
 	dst = a.paneBounds[last]
-	tt.Press(hb.X+hb.W/2, hb.Y+hb.H/2)
+	tt.Press(ui.Point{X: hb.X + hb.W/2, Y: hb.Y + hb.H/2}, 0)
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
-		tt.Move(hb.X+(dst.X+dst.W*0.95-hb.X)*f, hb.Y+(dst.Y+dst.H*0.5-hb.Y)*f)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: hb.X + (dst.X+dst.W*0.95-hb.X)*f, Y: hb.Y + (dst.Y+dst.H*0.5-hb.Y)*f})
+		frame(tt)
 	}
 	if a.dropPreview == nil || a.dropPreview.edge != layout.Right || a.dropPreview.pane != a.paneNode(last) {
 		t.Fatalf("host preview %+v", a.dropPreview)
 	}
-	tt.Release(dst.X+dst.W*0.95, dst.Y+dst.H*0.5)
-	tt.Frame()
+	tt.Release(ui.Point{X: dst.X + dst.W*0.95, Y: dst.Y + dst.H*0.5})
+	frame(tt)
 	if n := len(a.ws.ActiveTab().Panes()); n != before+1 {
 		t.Errorf("%d panes after the host drop, want %d", n, before+1)
 	}

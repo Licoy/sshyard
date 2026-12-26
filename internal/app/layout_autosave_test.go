@@ -68,7 +68,7 @@ func TestLayoutViewDebouncesWorkspaceChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ws.Open(other.item())
-	tt.Frame()
+	frame(tt)
 	a.saveLayout()
 	file := filepath.Join(a.p.DataDir, "layout.json")
 	before, err := os.ReadFile(file)
@@ -79,7 +79,7 @@ func TestLayoutViewDebouncesWorkspaceChanges(t *testing.T) {
 	a.ws.Activate(first.Root.A.Item.ID)
 	*a.ratio(first.Root) = 33
 	*a.section("none") = false
-	tt.Frame()
+	frame(tt)
 	tt.Advance(100 * time.Millisecond)
 	after, err := os.ReadFile(file)
 	if err != nil || !bytes.Equal(before, after) {
@@ -125,7 +125,7 @@ func TestLayoutWriteFailureShowsErrorAndPreservesFile(t *testing.T) {
 	defer os.Chmod(a.p.DataDir, 0o700)
 	a.RenameTab(a.ws.ActiveTab().ID, "Unsaved change")
 	a.saveLayout()
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(locales.In("en").ErrLayoutSave()) {
 		t.Fatalf("write failure not reported: %q", tt.Texts())
 	}

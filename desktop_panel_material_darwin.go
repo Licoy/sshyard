@@ -8,7 +8,7 @@ import (
 
 	"github.com/Licoy/sshyard/locales"
 	"github.com/ebitengine/purego/objc"
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // desktopPopoverFill paints the popover's arrow in the panel's own background. An
@@ -16,12 +16,12 @@ import (
 // arrow outside it is the system's glass, which stays translucent.
 type desktopPopoverFill struct {
 	view  objc.ID
-	color ui.Color // the color shown; Transparent while hidden
+	color s.Color // the color shown; Transparent while hidden
 }
 
 // syncPanelMaterial keeps the popover's arrow in bg, the panel's background,
 // which is Transparent while the panel shows the material.
-func (d *desktop) syncPanelMaterial(bg ui.Color) {
+func (d *desktop) syncPanelMaterial(bg s.Color) {
 	if d.panelNative.popover == 0 {
 		return
 	}
@@ -41,7 +41,7 @@ func (d *desktop) syncPanelMaterial(bg ui.Color) {
 // sync puts the fill under content, across the popover frame that holds it.
 // A glass frame (macOS 26+) clips its subviews to the popover's shape, the
 // arrow included; any other frame keeps the system's arrow.
-func (f *desktopPopoverFill) sync(content objc.ID, bg ui.Color) error {
+func (f *desktopPopoverFill) sync(content objc.ID, bg s.Color) error {
 	frame := content.Send(objc.RegisterName("superview"))
 	attached := f.view != 0 && f.view.Send(objc.RegisterName("superview")) == frame
 	if bg.A == 0 || frame == 0 || (!attached && !hasGlassSubview(frame)) {
@@ -74,10 +74,10 @@ func (f *desktopPopoverFill) sync(content objc.ID, bg ui.Color) error {
 }
 
 func (f *desktopPopoverFill) hide() {
-	if f.view != 0 && f.color != ui.Transparent {
+	if f.view != 0 && f.color != s.Transparent {
 		f.view.Send(objc.RegisterName("setHidden:"), true)
 	}
-	f.color = ui.Transparent
+	f.color = s.Transparent
 }
 
 func (f *desktopPopoverFill) release() {

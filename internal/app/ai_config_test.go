@@ -297,11 +297,11 @@ func TestAIProviderSheetFormatParamsAndModels(t *testing.T) {
 	}))
 	defer srv.Close()
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 3200)
+	tt.Resize(1200, 3200)
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Add Provider")
-	tt.Frame()
+	frame(tt)
 	f := a.prov
 	if !tt.HasText("API format") || !tt.HasText("Default model") || !tt.HasText("Advanced") || tt.HasText("Top P") {
 		t.Fatalf("texts %q", tt.Texts())
@@ -317,7 +317,7 @@ func TestAIProviderSheetFormatParamsAndModels(t *testing.T) {
 	}
 
 	f.advanced = true
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Top P") || !tt.HasText("The Anthropic format requires a limit. 32000 is sent while it is unticked.") || tt.HasText("Send the limit as max_tokens (older endpoints)") {
 		t.Fatalf("advanced texts %q", tt.Texts())
 	}
@@ -351,7 +351,7 @@ func TestAIProviderTestSendsNoTokenLimit(t *testing.T) {
 	}))
 	defer srv.Close()
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 3200)
+	tt.Resize(1200, 3200)
 	a.openProvider(nil)
 	f := a.prov
 	f.name, f.base, f.model, f.key = "lab", srv.URL, "gpt-6", "test-key-not-real"
@@ -424,7 +424,7 @@ func TestMaxToolCallsCommit(t *testing.T) {
 func TestMaxToolCallsInputClamp(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	title := mustFind(t, tt, m.AiMaxToolCalls())
 	note := mustFind(t, tt, m.AiMaxToolCallsNote())
@@ -432,7 +432,7 @@ func TestMaxToolCallsInputClamp(t *testing.T) {
 	inX, inY := edge.X+edge.W-44, (title.Y+note.Y+note.H)/2
 
 	typeCalls := func(s string) {
-		tt.ClickAt(inX, inY)
+		tt.ClickAt(ui.Point{X: inX, Y: inY})
 		if !tt.Focused(m.AiMaxToolCalls()) {
 			t.Fatalf("click at (%v,%v) did not focus max tool calls input", inX, inY)
 		}
@@ -529,14 +529,14 @@ func TestMaxToolCallsSettingPausesOpenPane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	one := 1
 	s = a.Settings()
 	s.AIMaxToolCalls = &one
 	if err := a.ApplySettings(s); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "check twice")
 	waitFor(t, tt, "a pause at the limit", func() bool { return a.conns[id].ai.paused })
 	if n := a.conns[id].ai.pauseCalls; n != 1 {

@@ -17,7 +17,7 @@ func TestTrayIconSettings(t *testing.T) {
 	var styles []string
 	a.p.SetTrayIcon = func(style string) error { styles = append(styles, style); return nil }
 	a.openSettings(prefGeneral)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	for _, choice := range []struct{ label, style string }{{m.TrayIconMono(), settings.TrayIconMono}, {m.TrayIconColor(), settings.TrayIconColor}} {
 		current := m.TrayIconMono()
@@ -26,9 +26,9 @@ func TestTrayIconSettings(t *testing.T) {
 		}
 		before := len(styles)
 		mustClick(t, tt, current)
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, choice.label)
-		tt.Frame()
+		frame(tt)
 		if a.Settings().TrayIcon != choice.style || len(styles) != before+1 || styles[before] != choice.style {
 			t.Fatalf("live settings %q, callback %v", a.Settings().TrayIcon, styles)
 		}

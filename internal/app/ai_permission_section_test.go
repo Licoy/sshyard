@@ -10,7 +10,7 @@ import (
 
 func TestAIPermissionApprovalSection(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 3200)
+	tt.Resize(1200, 3200)
 	s := a.Settings()
 	s.AIProviders = []settings.AIProvider{{ID: "review", Name: "Review test", BaseURL: "https://example.test/v1", Model: "chat-model"}}
 	s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = "review", settings.AIReviewDecisions, "custom-review"
@@ -19,12 +19,12 @@ func TestAIPermissionApprovalSection(t *testing.T) {
 	}
 	a.review.custom = true
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	mustClick(t, tt, m.AiReviewStrict())
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.AiModeReview())
-	tt.Frame()
+	frame(tt)
 	saved, err := settings.Load(filepath.Join(a.p.DataDir, "settings.json"))
 	if err != nil {
 		t.Fatal(err)

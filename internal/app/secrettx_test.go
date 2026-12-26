@@ -224,9 +224,9 @@ func TestDeleteKeychainFailure(t *testing.T) {
 	}
 	// From the confirmation, the error is a toast.
 	a.askDeleteCred(en, cr.ID)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Delete")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(want) {
 		t.Errorf("no error shown: %q", tt.Texts())
 	}
@@ -246,9 +246,9 @@ func TestDeleteKeychainFailure(t *testing.T) {
 	a.kc.Set(keychain.ProxyPassword(p.ID), []byte("proxy-pw"))
 	kc.failOn(nil, suffix("/password"))
 	a.openProxyForm(&p, nil) // over the host list: its Delete is the only one
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Delete")
-	tt.Frame()
+	frame(tt)
 	if a.proxyForm == nil || a.proxyForm.err != want || !tt.HasText(want) {
 		t.Fatalf("proxy sheet: %+v", a.proxyForm)
 	}
@@ -258,16 +258,16 @@ func TestDeleteKeychainFailure(t *testing.T) {
 	a.closeProxyForm("")
 	// From its row in Settings, the error is a toast.
 	a.openSettings(prefProxies)
-	tt.SetSize(1200, 2400)
+	tt.Resize(1200, 2400)
 	tt.Advance(time.Minute) // the earlier toast goes
-	tt.Frame()
+	frame(tt)
 	if tt.HasText(want) {
 		t.Fatal("old toast still up")
 	}
 	if err := tt.Click("Delete"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(want) {
 		t.Errorf("no toast: %q", tt.Texts())
 	}

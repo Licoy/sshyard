@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/ai/modelcatalog"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -172,13 +173,13 @@ func TestModelMetadataComboboxCommit(t *testing.T) {
 	f.meta.open, f.meta.started = true, true
 	a.finishModelCatalog(f, directoryFor(referenceModel(1024)), nil)
 	m := locales.In("en")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(460).Children(func() {
-			brandAutocomplete(c.Key("ap:model"), &f.model, f.models, f.provider(f.id)).Label(m.AiDefaultModel())
-			a.modelMetadataView(c, m, f)
+	tt := newTester(t, func() {
+		ui.Column().Style(s.Width(460)).Children(func() {
+			brandAutocomplete(&f.model, func() []string { return f.models }, f.provider(f.id)).Label(m.AiDefaultModel())
+			a.modelMetadataView(m, f)
 		})
 	}, 700, 1800)
-	tt.Frame()
+	frame(tt)
 	tt.Advance(time.Second)
 	pick := func(field, query string) {
 		t.Helper()
@@ -186,12 +187,12 @@ func TestModelMetadataComboboxCommit(t *testing.T) {
 		tt.Command("selectAll")
 		tt.Type(query)
 		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
+		frame(tt)
 	}
 	pick(m.AiProvider(), "openai")
 	pick(m.AiMetaReference(), "original")
 	mustClick(t, tt, m.AiMetaApplyID())
-	tt.Frame()
+	frame(tt)
 	tt.Advance(time.Second)
 	if f.model != "original" || f.activeDraft().source == nil {
 		t.Fatalf("source %q/%q, ID %q", f.meta.provider, f.meta.model, f.model)
@@ -200,7 +201,7 @@ func TestModelMetadataComboboxCommit(t *testing.T) {
 	tt.Command("selectAll")
 	tt.Type("512")
 	mustClick(t, tt, m.AiMetaApply())
-	tt.Frame()
+	frame(tt)
 	got, invalid := f.modelDefaults()
 	if invalid != "" || got["original"].OutputLimit() != 512 || got["original"].Source == nil {
 		t.Fatalf("manual input did not survive refill, saved=%+v invalid=%q", got, invalid)

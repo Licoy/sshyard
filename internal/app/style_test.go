@@ -14,7 +14,7 @@ func TestStickySheets(t *testing.T) {
 	for _, s := range []struct {
 		name  string
 		open  func()
-		view  func(*ui.Context, locales.Messages)
+		view  func(locales.Messages)
 		shown *bool
 	}{
 		{"text import", a.openTextMigration, a.migrationView, &a.migrationOpen},
@@ -26,17 +26,17 @@ func TestStickySheets(t *testing.T) {
 		}, a.remoteListView, &a.listingRemote},
 	} {
 		s.open()
-		tt := ui.NewTester(func(c *ui.Context) { s.view(c, m) }, 900, 700)
+		tt := newTester(t, func() { s.view(m) }, 900, 700)
 		// The first field takes typing once the sheet settles.
 		for range 3 {
-			tt.Frame()
+			frame(tt)
 		}
 		if s.name == "text import" {
 			tt.Type("host=10.0.0.1")
-			tt.Frame()
+			frame(tt)
 		}
-		tt.ClickAt(8, 8)
-		tt.Frame()
+		tt.ClickAt(ui.Point{X: 8, Y: 8})
+		frame(tt)
 		if !*s.shown {
 			t.Fatalf("%s closed on a click outside it", s.name)
 		}
@@ -44,7 +44,7 @@ func TestStickySheets(t *testing.T) {
 			t.Fatalf("text import lost its text: %+v", a.migration)
 		}
 		tt.Key(0, ui.KeyEscape)
-		tt.Frame()
+		frame(tt)
 		if *s.shown {
 			t.Fatalf("%s stays open on Escape", s.name)
 		}

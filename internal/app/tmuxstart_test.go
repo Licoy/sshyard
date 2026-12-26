@@ -166,7 +166,7 @@ func TestTmuxHostAutoAttach(t *testing.T) {
 	plain := a.focused()
 	waitFor(t, tt, "connected", func() bool { return plain.s.Status().State == session.Connected })
 	time.Sleep(dirQuietForTest)
-	tt.Frame()
+	frame(tt)
 	if strings.Contains(plain.s.Term.ScreenText(), "tmux") {
 		t.Errorf("attached without tmux: %q", plain.s.Term.ScreenText())
 	}
@@ -185,7 +185,7 @@ func TestTmuxHostAutoAttach(t *testing.T) {
 		}
 	}
 	time.Sleep(dirQuietForTest)
-	tt.Frame()
+	frame(tt)
 	if n := textCount(tt, warn); n != 1 {
 		t.Errorf("warned %d times", n)
 	}
@@ -202,7 +202,7 @@ func TestTmuxHostEditor(t *testing.T) {
 	m := locales.In("en")
 	h := addHost(t, a, srv, "box", "")
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(m.TmuxAutoAttach()) || !tt.HasText(m.TmuxAutoAttachHint()) {
 		t.Fatalf("no field: %q", tt.Texts())
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -139,15 +140,13 @@ func (a *App) openLocalDrives(l *localSide) {
 	}
 	l.closeSearch()
 	l.dropSizes()
-	l.chosen.Clear()
-	l.sel = -1
+	l.unchoose()
 	l.entries = nil
 	l.listed = nil
 	l.dir = ""
 	l.loaded = true
 	l.drivesView = true
-	l.driveSel = -1
-	l.driveRows = nil
+	l.driveSel = ""
 	if l.listErr {
 		l.err, l.listErr = "", false
 	}
@@ -164,8 +163,8 @@ func (a *App) refreshLocalDrives(l *localSide, force bool) {
 	fast := localDrivesFast()
 	same := sameDriveSet(l.drives, fast)
 	l.drives = sftpsvc.MergeDriveDetails(fast, l.drives)
-	if l.driveSel >= len(l.drives) {
-		l.driveSel = -1
+	if !l.hasDrive(l.driveSel) {
+		l.driveSel = ""
 	}
 	if !force && same && !l.drivesAt.IsZero() && time.Since(l.drivesAt) < driveCacheTTL {
 		return
@@ -195,8 +194,8 @@ func (a *App) refreshLocalDrives(l *localSide, force bool) {
 			if detailed != nil {
 				l.drives = detailed
 			}
-			if l.driveSel >= len(l.drives) {
-				l.driveSel = -1
+			if !l.hasDrive(l.driveSel) {
+				l.driveSel = ""
 			}
 		})
 	}()
@@ -256,14 +255,17 @@ func (a *App) driveMenuEntries(cn *conn, m locales.Messages) []menuEntry {
 	return out
 }
 
+// hasDrive reports whether root is one of the drives listed.
+func (l *localSide) hasDrive(root string) bool {
+	return slices.ContainsFunc(l.drives, func(d sftpsvc.Drive) bool { return d.Root == root })
+}
+
 // driveContextEntries builds the safe context menu for the "This PC" view:
 // Open, Copy Path (when a drive is selected) and Refresh only.
 func (a *App) driveContextEntries(cn *conn, m locales.Messages) []menuEntry {
 	l := &cn.fs.local
 	var out []menuEntry
-	if l.driveSel >= 0 && l.driveSel < len(l.drives) {
-		d := l.drives[l.driveSel]
-		root := d.Root
+	if root := l.driveSel; l.hasDrive(root) {
 		out = append(out,
 			menuEntry{Icon: icons.OpenFile, Label: m.OpenFolder(), Do: func() { a.listLocal(l, root) }},
 			menuEntry{Icon: icons.CopyPath, Label: m.CopyPath(), Do: func() { a.svc.WriteClipboard(root) }},
@@ -301,137 +303,92 @@ func driveTableColumns(w, zoom float32, widths map[string]float32, shown []strin
 	return ids
 }
 
-// driveRowMark records a rendered drive row's index and vertical span.
-type driveRowMark struct {
-	row         int
-	top, bottom float32
-}
-
-// driveRowAt returns the index of the drive row nearest y from the previous frame.
-func (l *localSide) driveRowAt(y float32) (int, bool) {
-	const room = 8
-	best, dist := -1, float32(room+1)
-	for _, r := range l.driveRows {
-		d := max(r.top-y, y-r.bottom, 0)
-		if d < dist {
-			best, dist = r.row, d
-		}
-	}
-	return best, best >= 0 && dist <= room
-}
-
 // driveTable renders the local "This PC" drive list in place of fileTable.
 // Drives can only be opened or copied as paths; destructive or transfer file
 // actions are intentionally absent.
-func (a *App) driveTable(c *ui.Context, cn *conn, m locales.Messages, tok theme.Tokens) {
+func (a *App) driveTable(cn *conn, m locales.Messages, tok theme.Tokens) {
 	l := &cn.fs.local
-	ds := l.drives
-	if len(ds) == 0 {
-		msg := m.NoDrives()
-		if l.drivesLoading {
-			msg = m.Loading()
-		}
-		ui.Column(c.Key("ldrives:empty")).Grow(1).FillWidth().Center().Children(func() {
-			ui.Text(c, msg).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-		})
-		return
-	}
-	l.driveList.Selected = &l.driveSel
-	l.driveList.RoundRows = true
-	l.driveList.Key = func(i int) any { return ds[i].Root }
-	l.driveList.Label = func(i int) string { return driveTitle(ds[i], m) }
-
-	zoom := a.settings.FilesScale()
-	ids := driveTableColumns(l.driveWidth, zoom, l.driveList.Columns.Widths, l.driveCols)
-	l.driveCols = ids
-	cols := make([]ui.TableColumn, len(ids))
-	for i, id := range ids {
-		switch id {
-		case colName:
-			cols[i] = ui.TableColumn{ID: id, Title: m.ColName()}
-		case colDriveSpace:
-			cols[i] = ui.TableColumn{ID: id, Title: m.ColFreeSpace(), Width: driveColumnWidths[id] * zoom, Align: ui.End}
-		case colDriveKind:
-			cols[i] = ui.TableColumn{ID: id, Title: m.InfoKind(), Width: driveColumnWidths[id] * zoom}
-		}
-	}
-
-	entries := func() []menuEntry { return a.driveContextEntries(cn, m) }
-	menu := func(x, y float32) {
-		if idx, ok := l.driveRowAt(y); ok {
-			l.driveSel = idx
-		} else {
-			l.driveSel = -1
-		}
-		a.openContext(x, y, entries)
-		l.refocus = true
-	}
-
-	l.driveRows = l.driveRows[:0]
-	dense := theme.Dense(*c.Theme())
-	dense.FontSize, dense.Spacing = dense.FontSize*zoom, dense.Spacing*zoom
-	var tb ui.Element
-	ui.Themed(c.Key("ldrives:dense"), dense).Background(ui.Transparent).Grow(1).FillWidth().MinHeight(0).Children(func() {
-		tb = ui.Table(c.Key("ldrives"), &l.driveList, cols, len(ds), func(row, col int) {
-			d := ds[row]
-			on := l.driveSel == row
-			muted := tok.TextMuted
-			if on {
-				muted = tok.AccentText
-			}
-			switch ids[col] {
-			case colName:
-				cell := ui.Row(c).Gap(6).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, driveIcon(d.Kind).SVG).Size(14*zoom, 14*zoom).Shrink(0).TextColor(muted)
-					ui.Text(c, driveTitle(d, m)).SingleLine().Shrink(1)
-				})
-				cb := cell.Bounds()
-				if cb.H > 0 {
-					l.driveRows = append(l.driveRows, driveRowMark{row: row, top: cb.Y, bottom: cb.Y + cb.H})
-				} else {
-					c.Invalidate()
+	show(func() bool { return len(l.drives) == 0 }, func() {
+		ui.Column().Key("ldrives:empty").Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text(val(func() string {
+				if l.drivesLoading {
+					return m.Loading()
 				}
-			case colDriveSpace:
-				ui.Row(c).Grow(1).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-					if d.HasSpace {
-						ui.Text(c, humanSize(d.Free)+" / "+humanSize(d.Total)).TextColor(muted).SingleLine()
-					}
-				})
-			case colDriveKind:
-				ui.Text(c, driveKindLabel(d.Kind, m)).TextColor(muted).SingleLine().Grow(1)
+				return m.NoDrives()
+			})).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+		})
+	}, func() {
+		var tb *ui.TableElement[sftpsvc.Drive, string]
+		a.denseTable(cn.fs, "ldrives", func(width, zoom func() float32) {
+			type made struct {
+				ids  []string
+				zoom float32
 			}
-		}).Grow(1).FillWidth().Label(m.ThisPC())
+			anewValue(func() made {
+				l.driveCols = driveTableColumns(width(), zoom(), l.driveColumns.Get().Widths, l.driveCols)
+				return made{l.driveCols, zoom()}
+			}, func(v made) {
+				cols := make([]ui.TableColumn, len(v.ids))
+				for i, id := range v.ids {
+					cols[i] = ui.TableColumn{ID: id, Width: driveColumnWidths[id] * v.zoom}
+					switch id {
+					case colName:
+						cols[i].Title = m.ColName()
+					case colDriveSpace:
+						cols[i].Title, cols[i].Align = m.ColFreeSpace(), s.End
+					case colDriveKind:
+						cols[i].Title = m.InfoKind()
+					}
+				}
+				tb = ui.Table(val(func() []sftpsvc.Drive { return l.drives }), func(d sftpsvc.Drive) string { return d.Root }, cols, cellOf(func(d sftpsvc.Drive, col int) {
+					cell := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.AlignSelf(s.Stretch)).Children(func() {
+						driveCell(d, v.ids[col], v.zoom, func() bool { return l.driveSel == d.Root }, tok, m)
+					})
+					cell.OnMenuPress(func(ui.Point) {
+						l.driveSel = d.Root
+						changes.Changed()
+					})
+				}))
+				tb.Rows.KeepAccent()
+				tb.Select(bind(&l.driveSel)).Columns(l.driveColumns).RoundRows()
+				tb.RowLabel(func(d sftpsvc.Drive) string { return driveTitle(d, m) })
+				tb.OnActivate(partOf(func(d sftpsvc.Drive) { a.listLocal(l, d.Root) }))
+				tb.Style(s.Grow(1), s.Width(s.Fill)).Label(m.ThisPC())
+				none := func() { l.driveSel = "" }
+				a.rowsMenu(tb.Element, tb.Rows.Element, tb.Rows.ContentHeight, none, func() { l.refocus = true }, func() []menuEntry { return a.driveContextEntries(cn, m) })
+				tb.OnShortcut(0, ui.KeyEscape, part(none))
+			})
+		})
+		when(func() bool { return l.refocus && !a.contextOpen() }, func() {
+			l.refocus = false
+			tb.Rows.Focus()
+		})
 	})
-	b := tb.Bounds()
-	if b.W != l.driveWidth {
-		l.driveWidth = b.W
-		if !slices.Equal(driveTableColumns(b.W, zoom, l.driveList.Columns.Widths, ids), ids) {
-			c.Invalidate()
+}
+
+// driveCell is the cell of d in the drives' column id; on says whether its
+// row is chosen.
+func driveCell(d sftpsvc.Drive, id string, zoom float32, on func() bool, tok theme.Tokens, m locales.Messages) {
+	muted := s.Dynamic(val(func() s.Attr {
+		if on() {
+			return s.TextColor(tok.AccentText)
 		}
-	}
-	zoomInput := a.filesZoomInput(cn.fs)
-	tb.HandleInput(func(ev ui.InputEvent) bool {
-		if zoomInput(ev) {
-			return true
-		}
-		if ev.Kind != ui.InputPointerDown || ev.Button != 1 {
-			return false
-		}
-		menu(b.X+ev.X, b.Y+ev.Y)
-		return true
-	})
-	if l.refocus && a.menu.key != ctxMenuKey {
-		l.refocus = false
-		tb.Focus()
-	}
-	if tb.Shortcut(0, ui.KeyEscape) {
-		l.driveSel = -1
-	}
-	if tb.Shortcut(ui.Shift, ui.KeyF10) {
-		a.openContext(b.X+theme.Space(6), b.Y+theme.Space(8), entries)
-	}
-	if tb.Submitted() && l.driveSel >= 0 && l.driveSel < len(ds) {
-		a.listLocal(l, ds[l.driveSel].Root)
+		return s.TextColor(tok.TextMuted)
+	}))
+	switch id {
+	case colName:
+		ui.Row().Style(s.Gap(6), s.Grow(1), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+			ui.Icon(driveIcon(d.Kind).SVG).Style(s.NoShrink(true), s.Width(14*zoom), s.Height(14*zoom), muted)
+			ui.Text(driveTitle(d, m)).Style(s.SingleLine(true), s.Shrink(1))
+		})
+	case colDriveSpace:
+		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+			if d.HasSpace {
+				ui.Text(humanSize(d.Free)+" / "+humanSize(d.Total)).Style(s.SingleLine(true), muted)
+			}
+		})
+	case colDriveKind:
+		ui.Text(driveKindLabel(d.Kind, m)).Style(s.SingleLine(true), s.Grow(1), muted)
 	}
 }
 

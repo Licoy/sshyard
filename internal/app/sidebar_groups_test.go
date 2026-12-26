@@ -25,11 +25,11 @@ func dragSidebarTo(t *testing.T, tt *ui.Tester, from string, x, y float32) {
 	t.Helper()
 	r := mustFind(t, tt, from)
 	sx, sy := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(sx, sy)
+	tt.Press(ui.Point{X: sx, Y: sy}, 0)
 	for i := 1; i <= 8; i++ {
 		f := float32(i) / 8
-		tt.Move(sx+(x-sx)*f, sy+(y-sy)*f)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: sx + (x-sx)*f, Y: sy + (y-sy)*f})
+		frame(tt)
 	}
 }
 
@@ -50,11 +50,11 @@ func TestSidebarGroupDragDrop(t *testing.T) {
 	addGroupedHost(t, a, "alpha", "A")
 	addGroupedHost(t, a, "bravo", "B")
 	addGroupedHost(t, a, "charlie", "C")
-	tt.Frame()
+	frame(tt)
 	x, y := groupHeadAt(t, tt, "A", 2)
 	dragSidebarTo(t, tt, "C", x, y)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if got := a.store.Groups(); !slices.Equal(got, []string{"C", "A", "B"}) {
 		t.Fatalf("drop: %q", got)
 	}
@@ -70,8 +70,8 @@ func TestSidebarGroupDragDrop(t *testing.T) {
 	mustClick(t, tt, "B")
 	x, y = groupHeadAt(t, tt, "B", -2)
 	dragSidebarTo(t, tt, "C", x, y)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if got := a.store.Groups(); !slices.Equal(got, []string{"A", "B", "C"}) {
 		t.Fatalf("drop at end: %q", got)
 	}
@@ -82,8 +82,8 @@ func TestSidebarGroupDragDrop(t *testing.T) {
 	x, y = groupHeadAt(t, tt, "A", 2)
 	dragSidebarTo(t, tt, "C", x, y)
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if got := a.store.Groups(); !slices.Equal(got, []string{"A", "B", "C"}) {
 		t.Fatalf("cancelled drag: %q", got)
 	}
@@ -92,8 +92,8 @@ func TestSidebarGroupDragDrop(t *testing.T) {
 	dst := mustFind(t, tt, "B")
 	x, y = dst.X+8, dst.Y+dst.H/2
 	dragSidebarTo(t, tt, "alpha", x, y)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if len(a.store.InGroup("B")) != 2 {
 		t.Fatal("host drop did not move the host")
 	}
@@ -112,14 +112,14 @@ func TestSidebarGroupDropAcrossLevels(t *testing.T) {
 	addGroupedHost(t, a, "db", "Dev/DB")
 	addGroupedHost(t, a, "loose", "")
 	*a.section("g:Prod/Web") = false
-	tt.Frame()
+	frame(tt)
 
 	// A subgroup into another group, its closed state along.
 	mustClick(t, tt, "Dev")
 	x, y := groupHeadAt(t, tt, "Dev", groupRowHeight/2)
 	dragSidebarTo(t, tt, "Web", x, y)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if got := a.store.Groups(); !slices.Equal(got, []string{"Dev", "Dev/DB", "Dev/Web", "Prod"}) {
 		t.Fatalf("subgroup into another group: %q", got)
 	}
@@ -130,8 +130,8 @@ func TestSidebarGroupDropAcrossLevels(t *testing.T) {
 	// A top-level group, its subgroups with it, beside a subgroup.
 	x, y = groupHeadAt(t, tt, "DB", 2)
 	dragSidebarTo(t, tt, "Prod", x, y)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if got := a.store.Groups(); !slices.Equal(got, []string{"Dev", "Dev/Prod", "Dev/DB", "Dev/Web"}) {
 		t.Fatalf("group beside a subgroup: %q", got)
 	}
@@ -144,8 +144,8 @@ func TestSidebarGroupDropAcrossLevels(t *testing.T) {
 	// Onto the ungrouped hosts: back to the top level.
 	x, y = groupHeadAt(t, tt, "loose", groupRowHeight/2)
 	dragSidebarTo(t, tt, "Prod", x, y)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if got := a.store.Groups(); !slices.Equal(got, []string{"Dev", "Dev/DB", "Dev/Web", "Prod"}) {
 		t.Fatalf("group onto the ungrouped hosts: %q", got)
 	}
@@ -162,18 +162,18 @@ func TestSidebarGroupSearchOrder(t *testing.T) {
 	if err := a.store.MoveGroup("C", "A", false); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	// Use input events so the bound search field owns the value.
 	mustClick(t, tt, "Search hosts")
 	tt.Type("match")
-	tt.Frame()
+	frame(tt)
 	if _, groups, _ := hostsBy(a.store, a.search); a.search != "match" || slices.Contains(groups, "B") || slices.Contains(groups, "Empty") {
 		t.Fatalf("search %q included unmatched groups: %q", a.search, groups)
 	}
 	x, y := groupHeadAt(t, tt, "C", 2)
 	dragSidebarTo(t, tt, "A", x, y)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if !slices.Equal(a.store.Groups(), []string{"C", "A", "B", "Empty"}) {
 		t.Fatal("search drag changed the full order")
 	}
@@ -190,7 +190,7 @@ func TestSidebarSectionsToggle(t *testing.T) {
 	if _, err := a.store.AddForward(assets.Forward{Name: "forward", HostID: h.ID, Kind: assets.ForwardLocal, ListenPort: 32123, TargetAddr: "localhost", TargetPort: 22}); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Collapse all groups")
 	for _, key := range []string{"g:A", "g:B", "fav", "none", "fwd"} {
 		if *a.section(key) {
@@ -220,7 +220,7 @@ func TestSidebarSubgroups(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	web := addGroupedHost(t, a, "web", "Prod")
-	tt.Frame()
+	frame(tt)
 
 	// A subgroup made from its group's sheet, with the host it was opened for.
 	a.openSubgroupForm("Prod")
@@ -262,14 +262,14 @@ func TestSidebarSubgroups(t *testing.T) {
 	if _, groups, byGroup := hostsBy(a.store, "web"); !slices.Equal(groups, []string{"Live", "Live/Cache"}) || len(byGroup["Live/Cache"]) != 1 {
 		t.Fatalf("search groups %q", groups)
 	}
-	tt.Frame()
+	frame(tt)
 }
 
 func TestGroupEditLook(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	addGroupedHost(t, a, "web", "Prod")
-	tt.Frame()
+	frame(tt)
 
 	a.openGroupForm("Prod", "")
 	a.group.name, a.group.icon, a.group.color = "Live", assets.IconPrefix+"database", "purple"
@@ -303,7 +303,7 @@ func TestGroupEditLook(t *testing.T) {
 	if got := a.store.GroupLook("Live/Cache"); got != (assets.GroupLook{Color: "green"}) {
 		t.Fatalf("new subgroup look %+v", got)
 	}
-	tt.Frame()
+	frame(tt)
 }
 
 // TestRevealHostInSidebar: the tab's menu reveals its host in the
@@ -327,16 +327,16 @@ func TestRevealHostInSidebar(t *testing.T) {
 	*a.section("g:ops" + assets.GroupSep + "db") = false
 	a.search = "nothing"
 	a.setSidebarHidden(true)
-	tt.Frame()
+	frame(tt)
 	if _, saved := a.store.Get(a.tabHost(a.ws.Tabs[0])); saved {
 		t.Fatal("a local terminal is not in the sidebar")
 	}
-	a.openContext(10, 10, func() []menuEntry { return a.tabEntries(locales.In("en"), 1) })
-	tt.Frame()
+	openContext(a, func() []menuEntry { return a.tabEntries(locales.In("en"), 1) })
+	frame(tt)
 	if err := chooseMenu(a, tt, "Reveal Host in Sidebar"); err != nil {
 		t.Fatalf("%v: %q", err, menuOf(a))
 	}
-	tt.Frame()
+	frame(tt)
 	if a.settings.SidebarHidden || a.search != "" || !*a.section("g:ops") || !*a.section("g:ops" + assets.GroupSep + "db") {
 		t.Fatalf("hidden %v, search %q, groups %v %v", a.settings.SidebarHidden, a.search, *a.section("g:ops"), *a.section("g:ops" + assets.GroupSep + "db"))
 	}
@@ -344,7 +344,7 @@ func TestRevealHostInSidebar(t *testing.T) {
 		t.Fatalf("selected %q, locate %+v: the host was not drawn", a.selected, a.locate)
 	}
 	tt.Advance(2 * locateFlashes * locateBlink)
-	tt.Frame()
+	frame(tt)
 	if a.locate.id != "" {
 		t.Errorf("still blinking: %+v", a.locate)
 	}

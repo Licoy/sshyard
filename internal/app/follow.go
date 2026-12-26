@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 )
@@ -83,7 +84,8 @@ func followDir(d string) string {
 // several such terminals, the one that reported last leads. While the
 // server is read for a shell that does not report (probeCwd), it asks
 // for a frame then, notice or none.
-func (a *App) followCwd(c *ui.Context) {
+func (a *App) followCwd() {
+	c := ui.Current()
 	now := c.Now()
 	for _, t := range a.allTabs() {
 		items := t.Items()
@@ -104,7 +106,7 @@ func (a *App) followCwd(c *ui.Context) {
 			}
 			if a.settings.ReturnToFolder && tc.keepsDir() {
 				if wait := a.probeCwd(tc, now, false); wait > 0 {
-					c.After(wait)
+					a.wake(wait)
 				}
 			}
 		}
@@ -118,7 +120,7 @@ func (a *App) followCwd(c *ui.Context) {
 				continue
 			}
 			if wait := a.probeCwd(lead, now, true); wait > 0 {
-				c.After(wait)
+				a.wake(wait)
 			}
 			if lead.cwd == "" {
 				continue
@@ -250,40 +252,66 @@ func (a *App) followAction(t *layout.Tab, n *layout.Node, cn *conn, m locales.Me
 // has been up a while without saying where it is, and the server could
 // not tell either; or that the server tells, but slowly (probeSlow). The
 // snippet that makes the shell say is a click away.
-func (a *App) noReportView(c *ui.Context, t *layout.Tab, cn *conn, tok theme.Tokens, m locales.Messages) {
-	if !a.following(cn) {
-		return
+func (a *App) noReportView(t *layout.Tab, cn *conn, tok theme.Tokens, m locales.Messages) {
+	c := ui.Current()
+	// why is what the line says, empty for no line, and which notice hidden
+	// it is.
+	type why struct {
+		text   string
+		hidden *bool
 	}
-	lead := a.leadTerminal(t.Items(), cn)
-	if lead == nil || lead.up.IsZero() || lead.s.Term.Cwd() != "" {
-		return
-	}
-	text, hidden := m.FollowNoReport(), &cn.fs.noReportHidden
-	if lead.probe != probeFailed {
-		// The server tells (followCwd reads it again in a while).
-		if !slowProbe(lead) {
+	on(func() *conn {
+		if !a.following(cn) {
+			return nil
+		}
+		return a.leadTerminal(t.Items(), cn)
+	}, func(lead *conn) {
+		if lead == nil {
 			return
 		}
-		text, hidden = m.FollowSlow(), &cn.fs.slowHidden
-	} else if lead.cwd != "" {
-		return
-	}
-	if *hidden {
-		return
-	}
-	if wait := noReportAfter - c.Now().Sub(lead.up); wait > 0 {
-		c.After(wait)
-		return
-	}
-	ui.Row(c.Key("noreport")).FillWidth().AlignItems(ui.Center).Gap(6).Padding(2, 4, 2, 8).Radius(theme.RadiusCard - 2).Background(tok.Fill).Children(func() {
-		ui.Icon(c, icons.Follow.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
-		ui.Text(c, text).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1)
-		if (IconButton{Icon: icons.Info, Label: m.FollowHowTo(), Size: Small}).Clicked(c, "howto") {
-			cn.fs.snippetOpen = true
+		about := func() why {
+			w := why{m.FollowNoReport(), &cn.fs.noReportHidden}
+			switch {
+			case lead.up.IsZero() || lead.s.Term.Cwd() != "":
+				return why{}
+			case slowProbe(lead):
+				// The server tells (followCwd reads it again in a while).
+				w = why{m.FollowSlow(), &cn.fs.slowHidden}
+			case lead.probe != probeFailed || lead.cwd != "":
+				return why{}
+			}
+			if *w.hidden {
+				return why{}
+			}
+			return w
 		}
-		if (IconButton{Icon: icons.Close, Label: m.HideNotice(), Size: Small}).Clicked(c, "hidenoreport") {
-			*hidden = true
+		wait := func() time.Duration {
+			if about() == (why{}) {
+				return 0
+			}
+			return noReportAfter - c.Now().Sub(lead.up)
 		}
+		tick(wait)
+		on(func() why {
+			if wait() > 0 {
+				return why{}
+			}
+			return about()
+		}, func(w why) {
+			if w.text == "" {
+				return
+			}
+			ui.Row().Key("noreport").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6), style.Padding(2, 4, 2, 8), style.Radius(theme.RadiusCard-2), style.Background(tok.Fill)).Children(func() {
+				ui.Icon(icons.Follow.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+				ui.Text(w.text).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Grow(1), style.Shrink(1))
+				IconButton{Icon: icons.Info, Label: m.FollowHowTo(), Size: Small}.Show(func() {
+					cn.fs.snippetOpen = true
+				})
+				IconButton{Icon: icons.Close, Label: m.HideNotice(), Size: Small}.Show(func() {
+					*w.hidden = true
+				})
+			})
+		})
 	})
 }
 
@@ -295,36 +323,40 @@ func slowProbe(tc *conn) bool {
 
 // snippetView is the sheet with the snippet that makes a shell report
 // its directory.
-func (a *App) snippetView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
+func (a *App) snippetView(cn *conn, tok theme.Tokens, m locales.Messages) {
+	c := ui.Current()
 	fs := cn.fs
-	if !fs.snippetOpen {
-		return
-	}
-	sheet(ui.Modal(c, &fs.snippetOpen, func() {
-		ui.Column(c).Gap(14).Width(540).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Follow, theme.Brand, 36)
-				sheetTitle(c, m.FollowHowTo())
-			})
-			ui.Text(c, m.FollowHowToText()).FontSize(theme.Body).TextColor(tok.TextMuted)
-			ui.Box(c).FillWidth().Padding(10, 12).Radius(theme.RadiusCard - 2).Background(tok.Fill).Children(func() {
-				code := ui.Text(c, cwdSnippet).FontSize(theme.Caption).Selectable()
-				if a.fonts.term != "" {
-					code.Font(a.fonts.term)
-				}
-			})
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.CopySnippet(), false, false, false) {
-					c.WriteClipboard(cwdSnippet)
-					c.AddToast(ui.Toast{Title: m.Copied(), Type: "success"})
-				}
-				if pill(c, m.Close(), true, false, false) {
-					fs.snippetOpen = false
-				}
+	show(func() bool { return fs.snippetOpen }, func() {
+		modal(&fs.snippetOpen, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(14), style.Width(540)).Children(func() {
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					tile(icons.Follow, theme.Brand, 36)
+					sheetTitle(m.FollowHowTo())
+				})
+				ui.Text(m.FollowHowToText()).Style(style.FontSize(theme.Body), style.TextColor(tok.TextMuted))
+				ui.Box().Style(style.Width(style.Fill), style.Padding(10, 12), style.Radius(theme.RadiusCard-2), style.Background(tok.Fill)).Children(func() {
+					code := ui.Text(cwdSnippet).Style(style.FontSize(theme.Caption)).Selectable()
+					code.Style(style.Dynamic(val(func() style.Attr {
+						if a.fonts.term != "" {
+							return style.Of(style.Font(a.fonts.term))
+						}
+						return style.Of()
+					})))
+				})
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					ui.Spacer()
+					pill(m.CopySnippet(), false, false, false, func() {
+						c.WriteClipboard(cwdSnippet)
+						c.AddToast(ui.Toast{Title: m.Copied(), Type: "success"})
+					})
+					pill(m.Close(), true, false, false, func() {
+						fs.snippetOpen = false
+					})
+				})
 			})
 		})
-	}), tok)
+	})
 }
 
 // nameState is how far asking a terminal's server its hostname went.

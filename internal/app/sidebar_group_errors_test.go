@@ -14,7 +14,7 @@ func TestSidebarGroupDropSaveError(t *testing.T) {
 	a, tt := newTestApp(t)
 	addGroupedHost(t, a, "alpha", "A")
 	addGroupedHost(t, a, "bravo", "B")
-	tt.Frame()
+	frame(tt)
 	// Make atomic writes fail without touching the user's data.
 	path := filepath.Join(a.p.DataDir, "hosts.json")
 	if err := os.Remove(path); err != nil {
@@ -26,8 +26,8 @@ func TestSidebarGroupDropSaveError(t *testing.T) {
 	dst := mustFind(t, tt, "A")
 	x, y := dst.X+8, dst.Y+1
 	dragSidebarTo(t, tt, "B", x, y)
-	tt.Release(x, y)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: y})
+	frame(tt)
 	if !slices.Equal(a.store.Groups(), []string{"A", "B"}) {
 		t.Fatal("failed write left a changed order")
 	}
@@ -45,7 +45,7 @@ func TestSidebarSectionsKeyboardAndEmpty(t *testing.T) {
 	if err := a.store.AddGroup("Empty"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	// Tab from the search button reaches the toggle, past measuring the
 	// hosts, which have none.
 	mustClick(t, tt, "Search hosts")

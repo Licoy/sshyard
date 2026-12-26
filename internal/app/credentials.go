@@ -17,6 +17,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/totp"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -601,209 +602,287 @@ func readKeyFile(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-func (a *App) credView(c *ui.Context, m locales.Messages) {
-	if a.credForm != nil {
-		f := a.credForm
-		tok := currentTokens(c)
-		sheet(ui.Modal(c, &a.credEditing, func() {
-			ui.Column(c).Gap(18).Width(500).Children(func() {
-				title := m.EditCredential()
-				if f.isNew {
-					title = m.NewCredential()
-				}
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ic, tint := icons.Password, theme.Brand
-					switch {
-					case f.isKey():
-						ic = icons.Key
-					case f.isOTP():
-						ic = icons.OTP
-					}
-					if !f.isNew {
-						tint = tok.Tint(f.orig.ID)
-					}
-					tile(c, ic, tint, 36)
-					ui.Column(c).Gap(1).Shrink(1).Children(func() {
-						sheetTitle(c, title)
-						if f.name != "" {
-							ui.Text(c, f.name).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
+func (a *App) credView(m locales.Messages) {
+	show(func() bool { return a.credForm != nil }, func() {
+		anew(func() *credForm { return a.credForm }, func(f *credForm) {
+			tok := currentTokens()
+			modal(&a.credEditing, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(18), style.Width(500)).Children(func() {
+					title := func() string {
+						title := m.EditCredential()
+						if f.isNew {
+							title = m.NewCredential()
 						}
-					})
-				})
-				ui.Form(c, func() {
-					ui.Field(c, m.FieldName(), func() {
-						in := formTextInput(c.Key("cf:name"), &f.name).Placeholder("ops").AutoFocus()
-						a.credHold.apply(c, f, in)
-					})
-					ui.Field(c, m.FieldType(), func() {
-						if formSegmented(c.Key("cf:kind"), &f.kind, false, m.CredKindPassword(), m.CredKindPrivateKey(), m.CredKindOTP()).Label(m.FieldType()).Changed() {
-							f.err = ""
-						}
-					})
-					if !f.isOTP() {
-						ui.Field(c, m.FieldUser(), func() {
-							formTextInput(c.Key("cf:user"), &f.user).Placeholder(m.CredUserPlaceholder())
-						})
+						return title
 					}
-					switch {
-					case f.isKey():
-						ui.Field(c, m.FieldPrivateKey(), func() { a.keyPicker(c, m, tok, f) })
-						ui.Field(c, m.FieldCertificate(), func() { a.certPicker(c, m, tok, f) })
-						if f.encrypted() || f.genKey != nil {
-							ui.Field(c, m.FieldPassphrase(), func() {
-								ph := ""
-								if !f.isNew && !f.loaded() && f.orig.Encrypted {
-									ph = m.PasswordUnchanged()
-								}
-								formTextInput(c.Key("cf:pass"), &f.passphrase).Password().Placeholder(ph)
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						ic, tint := icons.Password, theme.Brand
+						switch {
+						case f.isKey():
+							ic = icons.Key
+						case f.isOTP():
+							ic = icons.OTP
+						}
+						if !f.isNew {
+							tint = tok.Tint(f.orig.ID)
+						}
+						tile(ic, tint, 36)
+						ui.Column().Style(style.Gap(1), style.Shrink(1)).Children(func() {
+							anew(title, func(v string) {
+								sheetTitle(v)
 							})
-							ui.Field(c, "", func() {
-								formCheckbox(c.Key("cf:ask"), &f.askPass, m.AskPassphraseEachTime())
+							show(func() bool { return f.name != "" }, func() {
+								ui.Text(val(func() string { return f.name })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true))
 							})
+						})
+					})
+					ui.Form(func() {
+						ui.Field(m.FieldName(), func() {
+							in := formTextInput(&f.name).Placeholder("ops").AutoFocus()
+							a.credHold.apply(f, in)
+						})
+						ui.Field(m.FieldType(), func() {
+							formSegmented(&f.kind, false, m.CredKindPassword(), m.CredKindPrivateKey(), m.CredKindOTP()).Label(m.FieldType()).OnChange(func() {
+								f.err = ""
+							})
+						})
+						show(func() bool { return !f.isOTP() }, func() {
+							ui.Field(m.FieldUser(), func() {
+								formTextInput(&f.user).Placeholder(m.CredUserPlaceholder())
+							})
+						})
+						anew(func() int {
+							switch {
+							case f.isKey():
+								return 1
+							case f.isOTP():
+								return 2
+							default:
+								return 3
+							}
+						}, func(v int) {
+							switch v {
+							case 1: // f.isKey()
+								ui.Field(m.FieldPrivateKey(), func() {
+									a.keyPicker(m, tok, f)
+								})
+								ui.Field(m.FieldCertificate(), func() {
+									a.certPicker(m, tok, f)
+								})
+								show(func() bool { return f.encrypted() || f.genKey != nil }, func() {
+									ui.Field(m.FieldPassphrase(), func() {
+										ph := func() string {
+											ph := ""
+											if !f.isNew && !f.loaded() && f.orig.Encrypted {
+												ph = m.PasswordUnchanged()
+											}
+											return ph
+										}
+										formTextInput(&f.passphrase).Password(true).Placeholder(val(ph))
+									})
+									ui.Field("", func() {
+										formCheckbox(&f.askPass, m.AskPassphraseEachTime())
+									})
+								})
+							case 2: // f.isOTP()
+								ui.Field(m.FieldOTPSecret(), func() {
+									ph := func() string {
+										ph := m.CredOTPSecretPlaceholder()
+										if !f.isNew && f.orig.Kind == assets.CredOTP {
+											ph = m.PasswordUnchanged()
+										}
+										return ph
+									}
+									formTextInput(&f.otpSecret).Password(true).Placeholder(val(ph))
+								})
+							case 3: //
+								ui.Field(m.FieldPassword(), func() {
+									ph := func() string {
+										ph := ""
+										if !f.isNew && f.orig.Kind == assets.CredPassword {
+											ph = m.PasswordUnchanged()
+										}
+										return ph
+									}
+									formTextInput(&f.password).Password(true).Placeholder(val(ph))
+								})
+							}
+						})
+						ui.Field(m.FieldNote(), func() {
+							formTextInput(&f.note)
+						})
+					})
+					show(func() bool { return !f.isNew }, func() {
+						used := func() string {
+							used := m.CredUnused()
+							if hs := a.store.CredentialUsers(f.orig.ID); len(hs) > 0 {
+								used = m.CredUsedBy(hostNames(hs))
+							}
+							return used
 						}
-					case f.isOTP():
-						ui.Field(c, m.FieldOTPSecret(), func() {
-							ph := m.CredOTPSecretPlaceholder()
-							if !f.isNew && f.orig.Kind == assets.CredOTP {
-								ph = m.PasswordUnchanged()
-							}
-							formTextInput(c.Key("cf:otp"), &f.otpSecret).Password().Placeholder(ph)
+						ui.Text(val(used)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+					})
+					show(func() bool { return f.err != "" }, func() {
+						ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+					})
+					ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+					ui.Row().Style(style.Gap(8)).Children(func() {
+						show(func() bool { return !f.isNew }, func() {
+							pill(m.Delete(), false, true, false, func() {
+								a.askDeleteCred(m, f.orig.ID)
+							})
 						})
-					default:
-						ui.Field(c, m.FieldPassword(), func() {
-							ph := ""
-							if !f.isNew && f.orig.Kind == assets.CredPassword {
-								ph = m.PasswordUnchanged()
-							}
-							formTextInput(c.Key("cf:pw"), &f.password).Password().Placeholder(ph)
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							a.credEditing = false
 						})
-					}
-					ui.Field(c, m.FieldNote(), func() { formTextInput(c.Key("cf:note"), &f.note) })
-				})
-				if !f.isNew {
-					used := m.CredUnused()
-					if hs := a.store.CredentialUsers(f.orig.ID); len(hs) > 0 {
-						used = m.CredUsedBy(hostNames(hs))
-					}
-					ui.Text(c, used).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-				}
-				if f.err != "" {
-					ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-				}
-				ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-				ui.Row(c).Gap(8).Children(func() {
-					if !f.isNew && pill(c, m.Delete(), false, true, false) {
-						a.askDeleteCred(m, f.orig.ID)
-					}
-					ui.Spacer(c)
-					if pill(c, m.Cancel(), false, false, false) {
-						a.credEditing = false
-					}
-					if pill(c, m.Save(), true, false, false) {
-						a.SaveCredForm(m)
-					}
+						pill(m.Save(), true, false, false, func() {
+							a.SaveCredForm(m)
+						})
+					})
 				})
 			})
-		}), tok)
-		if !a.credEditing && a.credForm == f {
-			a.closeCredForm()
-		}
-	}
-	a.credDeleteView(c, m)
+			when(func() bool { return !a.credEditing && a.credForm == f }, func() {
+				a.closeCredForm()
+			})
+		})
+	})
+	a.credDeleteView(m)
 }
 
 // keyPicker is the key field: a drop zone with what was loaded, and
 // buttons to choose a file, paste or generate.
-func (a *App) keyPicker(c *ui.Context, m locales.Messages, tok theme.Tokens, f *credForm) {
-	ui.Column(c).Gap(8).FillWidth().Children(func() {
-		zone := ui.Column(c.Key("cf:drop")).Gap(4).Padding(10, 12).FillWidth().Radius(theme.RadiusControl).
-			Border(1, tok.Line).Background(tok.Fill)
-		if zone.FileDragOver() {
-			zone.Border(1, tok.Accent)
-		}
+func (a *App) keyPicker(m locales.Messages, tok theme.Tokens, f *credForm) {
+	c := ui.Current()
+	ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+		zone := ui.Column().Key("cf:drop").Style(style.Gap(4), style.Padding(10, 12), style.Width(style.Fill), style.Radius(theme.RadiusControl), style.BorderWidth(1), style.BorderColor(tok.Line), style.Background(tok.Fill))
+		over := ui.NewSignal(false)
+		zone.Style(style.BorderColor(func() style.Color {
+			if over.Get() {
+				return tok.Accent
+			}
+			return tok.Line
+		}))
 		// A key and its certificate may be dropped together.
-		for _, p := range zone.DroppedFiles() {
-			data, err := readKeyFile(p)
-			var cert []byte
-			if err == nil && !keys.IsCert(data) {
-				cert = certBeside(p)
-			}
-			a.loadKeyFile(m, f, p, data, cert, err)
-		}
-		zone.Children(func() {
-			switch {
-			case f.previewErr != nil:
-				ui.Text(c, keyError(m, f.previewErr)).FontSize(theme.Footnote).TextColor(tok.Danger)
-			case f.loaded() && f.preview.Public != nil:
-				ui.Text(c, m.KeyInfo(f.preview.Type(), f.preview.Fingerprint())).FontSize(theme.Footnote).SingleLine()
-				a.keyNotes(c, m, tok, f)
-			case f.loaded():
-				// A legacy encrypted PEM: its public half is sealed too.
-				a.keyNotes(c, m, tok, f)
-			case !f.isNew && f.orig.Kind == assets.CredKey:
-				ui.Text(c, m.KeyInfo(f.orig.KeyType, f.orig.Fingerprint)).FontSize(theme.Footnote).SingleLine()
-				if f.orig.Encrypted {
-					ui.Text(c, m.KeyEncrypted()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+		zone.OnFileDragOver(over.Set).OnFileDrop(func(files []string) {
+			for _, p := range files {
+				data, err := readKeyFile(p)
+				var cert []byte
+				if err == nil && !keys.IsCert(data) {
+					cert = certBeside(p)
 				}
-			default:
-				ui.Text(c, m.KeyDropHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+				a.loadKeyFile(m, f, p, data, cert, err)
 			}
+			changes.Changed()
 		})
-		ui.Row(c).Gap(4).Children(func() {
-			if iconButton(c, "cf:file", icons.OpenFile, m.KeyChooseFile()) {
+		zone.Children(func() {
+			anew(func() int {
+				switch {
+				case f.previewErr != nil:
+					return 1
+				case f.loaded() && f.preview.Public != nil:
+					return 2
+				case f.loaded():
+					return 3
+				case !f.isNew && f.orig.Kind == assets.CredKey:
+					return 4
+				default:
+					return 5
+				}
+			}, func(v int) {
+				switch v {
+				case 1: // f.previewErr != nil
+					ui.Text(val(func() string { return keyError(m, f.previewErr) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+				case 2: // f.loaded() && f.preview.Public != nil
+					ui.Text(val(func() string { return m.KeyInfo(f.preview.Type(), f.preview.Fingerprint()) })).Style(style.FontSize(theme.Footnote), style.SingleLine(true))
+					a.keyNotes(m, tok, f)
+				case 3: // f.loaded()
+					// A legacy encrypted PEM: its public half is sealed too.
+					a.keyNotes(m, tok, f)
+				case 4: // !f.isNew && f.orig.Kind == assets.CredKey
+					ui.Text(val(func() string { return m.KeyInfo(f.orig.KeyType, f.orig.Fingerprint) })).Style(style.FontSize(theme.Footnote), style.SingleLine(true))
+					show(func() bool { return f.orig.Encrypted }, func() {
+						ui.Text(m.KeyEncrypted()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					})
+				case 5: //
+					ui.Text(m.KeyDropHint()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				}
+			})
+		})
+		ui.Row().Style(style.Gap(4)).Children(func() {
+			iconButton(icons.OpenFile, m.KeyChooseFile(), func() {
 				a.pickKeyFile(m, f)
-			}
-			if iconButton(c, "cf:paste", icons.Paste, m.Paste()) {
-				if s := c.Services().ReadClipboard(); strings.TrimSpace(s) != "" {
+			})
+			iconButton(icons.Paste, m.Paste(), func() {
+				if s := c.Clipboard().Text(); strings.TrimSpace(s) != "" {
 					f.setKey([]byte(s), "")
 				}
-			}
-			if iconButton(c, "cf:gen", icons.Generate, m.KeyGenerate()) {
+			})
+			iconButton(icons.Generate, m.KeyGenerate(), func() {
 				f.generate()
-			}
+			})
 		})
 	})
 }
 
 // certPicker is the certificate field: what the key's certificate
 // certifies, and buttons to choose a file, paste or remove it.
-func (a *App) certPicker(c *ui.Context, m locales.Messages, tok theme.Tokens, f *credForm) {
-	ui.Row(c).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-			switch {
-			case f.certErr != nil:
-				ui.Text(c, keyError(m, f.certErr)).FontSize(theme.Footnote).TextColor(tok.Danger)
-			case f.cert == "":
-				ui.Text(c, m.CertHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			default:
-				ci := f.certInfo
-				ui.Text(c, m.CertInfo(ci.Key.Type(), ci.KeyId)).FontSize(theme.Footnote).SingleLine()
-				users := m.CertAnyPrincipal()
-				if len(ci.ValidPrincipals) > 0 {
-					users = strings.Join(ci.ValidPrincipals, ", ")
+func (a *App) certPicker(m locales.Messages, tok theme.Tokens, f *credForm) {
+	c := ui.Current()
+	ui.Row().Style(style.Gap(8), style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Gap(2), style.Grow(1), style.Shrink(1)).Children(func() {
+			anew(func() int {
+				switch {
+				case f.certErr != nil:
+					return 1
+				case f.cert == "":
+					return 2
+				default:
+					return 3
 				}
-				valid, color := certValidity(m, ci, time.Now()), tok.TextMuted
-				if ci.Expired(time.Now()) {
-					color = tok.Danger
+			}, func(v int) {
+				switch v {
+				case 1: // f.certErr != nil
+					ui.Text(val(func() string { return keyError(m, f.certErr) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+				case 2: // f.cert == ""
+					ui.Text(m.CertHint()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				case 3: //
+					ci := func() keys.Cert { return f.certInfo }
+					ui.Text(val(func() string { return m.CertInfo(ci().Key.Type(), ci().KeyId) })).Style(style.FontSize(theme.Footnote), style.SingleLine(true))
+					users := func() string {
+						users := m.CertAnyPrincipal()
+						if len(ci().ValidPrincipals) > 0 {
+							users = strings.Join(ci().ValidPrincipals, ", ")
+						}
+						return users
+					}
+					ui.Text(val(func() string { return m.CertPrincipals(users()) + " · " + certValidity(m, ci(), time.Now()) })).Style(style.FontSize(theme.Caption), style.TextColor(val(func() style.Color {
+						if ci().Expired(time.Now()) {
+							return tok.Danger
+						}
+						return tok.TextMuted
+					})))
+					show(func() bool { return f.certProblem() != nil }, func() {
+						ui.Text(m.ErrCertMismatch()).Style(style.FontSize(theme.Caption), style.TextColor(tok.Danger))
+					})
 				}
-				ui.Text(c, m.CertPrincipals(users)+" · "+valid).FontSize(theme.Caption).TextColor(color)
-				if f.certProblem() != nil {
-					ui.Text(c, m.ErrCertMismatch()).FontSize(theme.Caption).TextColor(tok.Danger)
-				}
-			}
+			})
 		})
-		ui.Row(c).Gap(4).Shrink(0).Children(func() {
-			if iconButton(c, "cf:certfile", icons.Certificate, m.CertChooseFile()) {
+		ui.Row().Style(style.Gap(4), style.NoShrink(true)).Children(func() {
+			iconButton(icons.Certificate, m.CertChooseFile(), func() {
 				a.pickCertFile(m, f)
-			}
-			if iconButton(c, "cf:certpaste", icons.Paste, m.CertPaste()) {
-				if s := c.Services().ReadClipboard(); strings.TrimSpace(s) != "" {
+			})
+			iconButton(icons.Paste, m.CertPaste(), func() {
+				if s := c.Clipboard().Text(); strings.TrimSpace(s) != "" {
 					f.setCert([]byte(s))
 				}
-			}
-			if f.cert != "" && (IconButton{Icon: icons.Delete, Label: m.CertRemove(), Danger: true}).Clicked(c, "cf:certdel") {
-				f.setCert(nil)
-			}
+			})
+			show(func() bool { return f.cert != "" }, func() {
+				IconButton{Icon: icons.Delete, Label: m.CertRemove(), Danger: true}.Show(func() {
+					f.setCert(nil)
+				})
+			})
 		})
 	})
 }
@@ -822,20 +901,34 @@ func certValidity(m locales.Messages, ci keys.Cert, now time.Time) string {
 	return m.CertValidUntil(ci.Before().Local().Format(layout))
 }
 
-func (a *App) keyNotes(c *ui.Context, m locales.Messages, tok theme.Tokens, f *credForm) {
-	note := func(s string) { ui.Text(c, s).FontSize(theme.Caption).TextColor(tok.TextMuted) }
-	switch {
-	case f.genKey != nil:
-		note(m.KeyGenerated())
-	case f.keyFrom != "":
-		note(m.KeyFromFile(f.keyFrom))
+func (a *App) keyNotes(m locales.Messages, tok theme.Tokens, f *credForm) {
+	note := func(s string) {
+		ui.Text(s).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 	}
-	if f.keyData != nil && keys.IsPPK(f.keyData) {
+	anew(func() int {
+		switch {
+		case f.genKey != nil:
+			return 1
+		case f.keyFrom != "":
+			return 2
+		}
+		return 0
+	}, func(v int) {
+		switch v {
+		case 1: // f.genKey != nil
+			note(m.KeyGenerated())
+		case 2: // f.keyFrom != ""
+			anew(func() string { return m.KeyFromFile(f.keyFrom) }, func(v string) {
+				note(v)
+			})
+		}
+	})
+	show(func() bool { return f.keyData != nil && keys.IsPPK(f.keyData) }, func() {
 		note(m.KeyPuttyConverted())
-	}
-	if f.keyData != nil && f.preview.Encrypted {
+	})
+	show(func() bool { return f.keyData != nil && f.preview.Encrypted }, func() {
 		note(m.KeyEncrypted())
-	}
+	})
 }
 
 // askDeleteCred opens the delete dialog of a credential.
@@ -872,89 +965,96 @@ func (a *App) rebindChoices(m locales.Messages, id string) []authChoice {
 	return out
 }
 
-func (a *App) credDeleteView(c *ui.Context, m locales.Messages) {
-	if !a.credDeleting {
-		return
-	}
-	id := a.credDelete
-	cr, ok := a.store.Credential(id)
-	if !ok {
-		a.credDeleting = false
-		return
-	}
-	users := a.store.CredentialUsers(id)
-	if len(users) == 0 {
-		if ui.AlertDialog(c, &a.credDeleting, m.DeleteCredential(), m.DeleteCredentialConfirm(cr.Name), m.Cancel(), m.Delete()) == 1 {
-			a.runSecretAction(func() error { return a.DeleteCredential(id, nil) }, func(err error) { a.toastError(a.inUseText(m, err)) })
-		}
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &a.credDeleting, func() {
-		ui.Column(c).Gap(16).Width(440).Children(func() {
-			sheetTitle(c, m.DeleteCredential())
-			ui.Text(c, m.DeleteCredentialInUse(cr.Name, hostNames(users))).FontSize(theme.Body)
-			choices := a.rebindChoices(m, id)
-			var labels []string
-			for _, ch := range choices {
-				labels = append(labels, ch.label)
-			}
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.RebindTo()).FontSize(theme.Body)
-				formSelect(c.Key("cd:rebind"), &a.rebindChoice, labels).Label(m.RebindTo()).Width(240)
-			})
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.credDeleting = false
-				}
-				if pill(c, m.RebindAndDelete(), false, true, false) {
-					for _, ch := range choices {
-						if ch.label == a.rebindChoice {
-							a.runSecretAction(func() error { return a.DeleteCredential(id, &ch) }, func(err error) { a.toastError(a.inUseText(m, err)) })
-							break
+func (a *App) credDeleteView(m locales.Messages) {
+	show(func() bool { return a.credDeleting }, func() {
+		id := func() string { return a.credDelete }
+		cr := func() assets.Credential { v, _ := a.store.Credential(id()); return v }
+		ok := func() bool { _, v := a.store.Credential(id()); return v }
+		when(func() bool { return !ok() }, func() { a.credDeleting = false })
+		show(ok, func() {
+			users := func() []assets.Host { return a.store.CredentialUsers(id()) }
+			show(func() bool { return len(users()) == 0 }, func() {
+				confirm(&a.credDeleting, func() string { return m.DeleteCredential() }, func() string { return m.DeleteCredentialConfirm(cr().Name) }, m.Cancel(), m.Delete(), func() {
+					a.runSecretAction(func() error { return a.DeleteCredential(id(), nil) }, func(err error) { a.toastError(a.inUseText(m, err)) })
+				})
+			}, func() {
+				tok := currentTokens()
+				modal(&a.credDeleting, func(panel ui.Element) {
+					sheet(panel, tok)
+					ui.Column().Style(style.Gap(16), style.Width(440)).Children(func() {
+						sheetTitle(m.DeleteCredential())
+						ui.Text(val(func() string { return m.DeleteCredentialInUse(cr().Name, hostNames(users())) })).Style(style.FontSize(theme.Body))
+						choices := func() []authChoice { return a.rebindChoices(m, id()) }
+						labels := func() []string {
+							var labels []string
+							for _, ch := range choices() {
+								labels = append(labels, ch.label)
+							}
+							return labels
 						}
-					}
-					a.credDeleting = false
-				}
+						ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+							ui.Text(m.RebindTo()).Style(style.FontSize(theme.Body))
+							anewValue(labels, func(v []string) {
+								formSelect(&a.rebindChoice, labels()).Label(m.RebindTo()).Style(style.Width(240))
+							})
+						})
+						ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+						ui.Row().Style(style.Gap(8)).Children(func() {
+							ui.Spacer()
+							pill(m.Cancel(), false, false, false, func() {
+								a.credDeleting = false
+							})
+							pill(m.RebindAndDelete(), false, true, false, func() {
+								for _, ch := range choices() {
+									if ch.label == a.rebindChoice {
+										a.runSecretAction(func() error { return a.DeleteCredential(id(), &ch) }, func(err error) { a.toastError(a.inUseText(m, err)) })
+										break
+									}
+								}
+								a.credDeleting = false
+							})
+						})
+					})
+				})
 			})
 		})
-	}), tok)
+	})
 }
 
 // credentialsSection lists the credentials in Settings.
-func (a *App) credentialsSection(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	a.settingsSection(c, tok, nil, "", func(g *settingsGroup) {
-		crs := a.store.Credentials()
-		if len(crs) == 0 {
+func (a *App) credentialsSection(m locales.Messages, tok theme.Tokens) {
+	a.settingsSection(tok, nil, "", func(g *settingsGroup) {
+		crs := func() []assets.Credential { return a.store.Credentials() }
+		show(func() bool { return len(crs()) == 0 }, func() {
 			g.row(m.NoCredentials(), "", func() {})
-		}
-		for _, cr := range crs {
-			cr := cr
-			note := m.CredKindPassword()
-			switch cr.Kind {
-			case assets.CredKey:
-				note = m.KeyInfo(cr.KeyType, cr.Fingerprint)
-			case assets.CredOTP:
-				note = m.CredKindOTP()
+		})
+		rows(crs, func(_ int, cr assets.Credential) {
+			note := func() string {
+				note := m.CredKindPassword()
+				switch cr.Kind {
+				case assets.CredKey:
+					note = m.KeyInfo(cr.KeyType, cr.Fingerprint)
+				case assets.CredOTP:
+					note = m.CredKindOTP()
+				}
+				if hs := a.store.CredentialUsers(cr.ID); len(hs) > 0 {
+					note += " — " + m.CredUsedBy(hostNames(hs))
+				}
+				return note
 			}
-			if hs := a.store.CredentialUsers(cr.ID); len(hs) > 0 {
-				note += " — " + m.CredUsedBy(hostNames(hs))
-			}
-			g.row(cr.Name, note, func() {
-				if iconButton(c, "cred:edit:"+cr.ID, icons.Edit, m.Edit()) {
+			g.liveRow(cr.Name, note, func() {
+				iconButton(icons.Edit, m.Edit(), func() {
 					a.openCredForm(&cr, nil)
-				}
-				if iconButton(c, "cred:del:"+cr.ID, icons.Delete, m.Delete()) {
+				})
+				iconButton(icons.Delete, m.Delete(), func() {
 					a.askDeleteCred(m, cr.ID)
-				}
+				})
 			})
-		}
+		})
 		g.row("", "", func() {
-			if pill(c, m.NewCredential(), false, false, false) {
+			pill(m.NewCredential(), false, false, false, func() {
 				a.openCredForm(nil, nil)
-			}
+			})
 		})
 	})
 }

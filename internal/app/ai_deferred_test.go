@@ -14,7 +14,6 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func aiRequestCount(r *recModel) int {
@@ -40,7 +39,7 @@ func TestAIDeferredSendCancelPreservesDraftAndResumesOnce(t *testing.T) {
 	c.ai.attach = []*aiAttach{{name: "context.txt", data: []byte("context")}}
 	files := cloneAIAttach(c.ai.attach)
 	for range 3 {
-		tt.Frame()
+		frame(tt)
 	}
 	if b.calls.Load() != 0 {
 		t.Fatal("opening AI accessed system keychain")
@@ -53,7 +52,7 @@ func TestAIDeferredSendCancelPreservesDraftAndResumesOnce(t *testing.T) {
 	mustClick(t, tt, locales.In("en").Cancel())
 	b.fail.Store(false)
 	for range 3 {
-		tt.Frame()
+		frame(tt)
 	}
 	if b.calls.Load() != 1 || aiRequestCount(model) != 0 || c.ai.input == "" || len(c.ai.attach) != 1 {
 		t.Fatal("cancel retried or discarded draft")
@@ -124,14 +123,14 @@ func TestAIHistoryOpeningDefersAuthorizationUntilClick(t *testing.T) {
 	}
 	t.Cleanup(a.Close)
 	a.Start()
-	tt = ui.NewTester(a.View, 1200, 760)
+	tt = newTester(t, a.View, 1200, 760)
 	tt.SetLocale("en")
 	id, err := a.OpenAI(h.ID, openAt{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for range 3 {
-		tt.Frame()
+		frame(tt)
 	}
 	m := locales.In("en")
 	if b.calls.Load() != before || a.unlocked() || !tt.HasText(m.SecretsLockedTitle()) || tt.HasText(m.AiHistoryEmpty()) {
@@ -143,7 +142,7 @@ func TestAIHistoryOpeningDefersAuthorizationUntilClick(t *testing.T) {
 		t.Fatal("history click did not share one master read")
 	}
 	mustClick(t, tt, conversation.Title)
-	tt.Frame()
+	frame(tt)
 	if a.conns[id].ai.conv != conversation.ID || len(a.conns[id].ai.items) != 1 {
 		t.Fatal("history click did not open encrypted conversation")
 	}
@@ -164,7 +163,7 @@ func TestAIHistorySaveFailureKeepsCurrentConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.NewChat(id)
-	tt.Frame()
+	frame(tt)
 	if c.ai.conv != conv || len(c.ai.items) != 1 || !tt.HasText(locales.In("en").AiHistorySaveFailed()) {
 		t.Fatal("save failure dropped current conversation or hid error")
 	}
@@ -223,9 +222,9 @@ func TestAIHistoryReadOrDeleteFailurePreservesConversation(t *testing.T) {
 	if c.ai.conv != current || len(c.ai.items) != 1 {
 		t.Fatal("delete discarded conversation after delete failure")
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, locales.In("en").AiChatHistory())
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(locales.In("en").AiHistoryLoadFailed()) || tt.HasText(locales.In("en").AiHistoryEmpty()) {
 		t.Fatal("damaged history was presented as empty")
 	}

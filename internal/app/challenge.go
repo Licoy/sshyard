@@ -2,13 +2,15 @@ package app
 
 import (
 	"context"
+	"github.com/Licoy/sshyard/internal/assets"
 	"slices"
-	"strconv"
+
 	"strings"
 
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -112,75 +114,62 @@ func (a *App) removeChallenge(r *challengeAsk) bool {
 // challengeView is the sheet asking the first round of login questions
 // waiting: who asks, what the server says, and a field for each
 // question, hidden unless the server lets its answer show.
-func (a *App) challengeView(c *ui.Context, m locales.Messages) {
-	if len(a.challenges) == 0 {
-		return
-	}
-	r := a.challenges[0]
-	if r.ctx.Err() != nil {
-		a.dropChallenge(r)
-		return
-	}
-	tok := currentTokens(c)
-	target := r.ch.Hop
-	if r.ch.User != "" {
-		target = r.ch.User + "@" + target
-	}
-	title := m.ChallengeTitle(a.pv(target))
-	submit := false
-	sheet(stickyModal(c, &a.challenging, func() {
-		ui.Column(c).Gap(14).Width(400).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				hostAvatar(c, tok, a.liveHost(r.conn.host), 36)
-				ui.Text(c, title).FontSize(theme.Title3).FontWeight(600).Shrink(1)
-			})
-			if s := strings.TrimSpace(r.ch.Name); s != "" {
-				ui.Text(c, s).FontSize(theme.Footnote).FontWeight(600)
+func (a *App) challengeView(m locales.Messages) {
+	show(func() bool { return !(len(a.challenges) == 0) }, func() {
+		anew(func() *challengeAsk { return a.challenges[0] }, func(r *challengeAsk) {
+			when(func() bool { return r.ctx.Err() != nil }, func() { a.dropChallenge(r) })
+			when(func() bool { return !a.challenging }, func() { a.answerChallenge(r, true) })
+			tok := currentTokens()
+			target := r.ch.Hop
+			if r.ch.User != "" {
+				target = r.ch.User + "@" + target
 			}
-			if s := strings.TrimSpace(r.ch.Instruction); s != "" {
-				ui.Text(c, s).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
-			var ins []ui.Element
-			for i, q := range r.ch.Questions {
-				q = strings.TrimSpace(q)
-				ui.Column(c).Gap(6).FillWidth().Children(func() {
-					ui.Text(c, q).FontSize(theme.Footnote)
-					in := formTextInput(c.Key("challenge:"+strconv.Itoa(r.seq)+":"+strconv.Itoa(i)), &r.answers[i]).Label(m.ChallengeAnswer(q)).FillWidth()
-					if i >= len(r.ch.Echo) || !r.ch.Echo[i] {
-						in.Password()
+			submit := func() { a.answerChallenge(r, false) }
+			stickyModal(&a.challenging, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(14), style.Width(400)).Children(func() {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						anewValue(func() assets.Host { return a.liveHost(r.conn.host) }, func(v assets.Host) {
+							hostAvatar(tok, v, 36)
+						})
+						ui.Text(val(func() string { return m.ChallengeTitle(a.pv(target)) })).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.Shrink(1))
+					})
+					if s := strings.TrimSpace(r.ch.Name); s != "" {
+						ui.Text(s).Style(style.FontSize(theme.Footnote), style.FontWeight(600))
 					}
-					if i == 0 {
-						in.AutoFocus()
-						a.challengeHold.apply(c, r, in)
+					if s := strings.TrimSpace(r.ch.Instruction); s != "" {
+						ui.Text(s).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
 					}
-					ins = append(ins, in)
+					ins := make([]ui.Element, len(r.ch.Questions))
+					for i, q := range r.ch.Questions {
+						q = strings.TrimSpace(q)
+						ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+							ui.Text(q).Style(style.FontSize(theme.Footnote))
+							in := formTextInput(&r.answers[i]).OnSubmit(func() {
+								if i+1 < len(ins) {
+									ins[i+1].Focus()
+								} else {
+									submit()
+								}
+							})
+							if i >= len(r.ch.Echo) || !r.ch.Echo[i] {
+								in.Password(true)
+							}
+							ins[i] = in.Label(m.ChallengeAnswer(q)).Style(style.Width(style.Fill))
+							if i == 0 {
+								ins[i].AutoFocus()
+								a.challengeHold.apply(r, ins[i])
+							}
+						})
+					}
+					ui.Text(m.ChallengeHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					ui.Row().Style(style.Gap(8), style.Margin(4, 0, 0, 0)).Children(func() {
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() { a.challenging = false })
+						pill(m.ChallengeSubmit(), true, false, false, submit)
+					})
 				})
-			}
-			for i, in := range ins {
-				if in.Submitted() {
-					if i+1 < len(ins) {
-						ins[i+1].Focus()
-					} else {
-						submit = true
-					}
-				}
-			}
-			ui.Text(c, m.ChallengeHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			ui.Row(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.challenging = false
-				}
-				if pill(c, m.ChallengeSubmit(), true, false, false) {
-					submit = true
-				}
 			})
 		})
-	}), tok)
-	switch {
-	case submit:
-		a.answerChallenge(r, false)
-	case !a.challenging:
-		a.answerChallenge(r, true)
-	}
+	})
 }

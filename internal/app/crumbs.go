@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -107,172 +108,181 @@ const (
 // folders that do not fit hide behind an ellipsis, which shows them the
 // same way. Its text and icons are as large as the files zoom says, as
 // the rows are.
-func (a *App) crumbsBar(c *ui.Context, cn *conn, remote bool, tok theme.Tokens, m locales.Messages) {
+func (a *App) crumbsBar(cn *conn, remote bool, tok theme.Tokens, m locales.Messages) {
 	fs := cn.fs
 	sd := fs.side(remote)
-	z := a.settings.FilesScale()
-	if sd.typing {
-		a.pathField(c, cn, remote, z, m)
-		return
-	}
 	localDrives := !remote && supportsLocalDrives()
-	atDrives := !remote && fs.local.drivesView
-	var cs []crumb
-	if !atDrives {
-		cs = crumbsOf(sd.dir, remote)
-		if len(cs) == 0 {
+	atDrives := func() bool { return !remote && fs.local.drivesView }
+	key := "lcrumbs"
+	if remote {
+		key = "rcrumbs"
+	}
+	// What the bar is made of, but for the room it has.
+	type made struct {
+		typing, drives bool
+		dir            string
+		zoom           float32
+	}
+	anew(func() made {
+		v := made{typing: sd.typing, zoom: a.settings.FilesScale()}
+		if !v.typing {
+			v.drives, v.dir = atDrives(), sd.dir
+		}
+		return v
+	}, func(v made) {
+		if v.typing {
+			a.pathField(cn, remote, v.zoom, m)
 			return
 		}
-	}
-	key, rootIcon := "lcrumbs", icons.LocalDisk
-	if remote {
-		key, rootIcon = "rcrumbs", icons.Host
-	}
-	bar := ui.Row(c.Key(key)).Height(22*z).Shrink(0).FillWidth().MinWidth(0).AlignItems(ui.Center).Padding(0, 2).
-		Role(ui.RoleGroup).Label(m.CrumbsLabel())
-	star, width := remote && hasPaths(cn), bar.Bounds().W
-	// A double click beside the crumbs types a path, as the button does. On
-	// the star it is two clicks of the star.
-	bar.HandleInput(func(ev ui.InputEvent) bool {
-		onStar := star && ev.X >= width-2*crumbTypeButton-4
-		if ev.Kind == ui.InputPointerDown && ev.Button == 0 && ev.Clicks == 2 && !onStar {
-			sd.startTyping()
-			return true
+		z := v.zoom
+		cs := crumbsOf(v.dir, remote)
+		if len(cs) == 0 && !v.drives {
+			return
 		}
-		return false
-	})
-	if atDrives {
+		bar := ui.Row().Key(key).Style(s.NoShrink(true), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 2), s.Height(22*z)).
+			Role(ui.RoleGroup).Label(m.CrumbsLabel())
+		// A double click beside the crumbs types a path, as the button does.
+		onDoubleClick(bar, part(sd.startTyping))
 		bar.Children(func() {
-			a.driveCrumb(c, cn, tok, m, "", true, z)
-			ui.Spacer(c)
-			if (IconButton{Icon: icons.Edit, Label: m.TypePath(), Size: Tiny}).Clicked(c, "typepath") {
-				sd.startTyping()
+			if v.drives {
+				a.driveCrumb(cn, tok, m, "", true, z)
+			} else {
+				a.crumbRow(cn, remote, cs, bar, key, localDrives, z, tok, m)
 			}
+			IconButton{Icon: icons.Edit, Label: m.TypePath(), Size: Tiny}.Show(sd.startTyping)
 		})
-		return
+	})
+}
+
+// crumbRow is the folders cs in the breadcrumbs bar of a side, under key,
+// then how many entries are chosen and the star of a server's folder.
+func (a *App) crumbRow(cn *conn, remote bool, cs []crumb, bar ui.Element, key string, localDrives bool, z float32, tok theme.Tokens, m locales.Messages) {
+	fs := cn.fs
+	sd := fs.side(remote)
+	rootIcon := icons.LocalDisk
+	if remote {
+		rootIcon = icons.Host
 	}
-	icon, chevron := crumbIcon*z, crumbChevron-crumbIcon+crumbIcon*z
+	star := func() bool { return remote && hasPaths(cn) }
+	icon := crumbIcon * z
+	chevron := crumbChevron - crumbIcon + crumbIcon*z
 	widths := make([]float32, len(cs))
 	for i, cr := range cs {
 		w := icon
 		switch {
 		case i == 0 && localDrives:
-			lbl := driveCrumbLabel(sd.dir, false, m)
-			tw, _ := c.MeasureText(0, ui.Span{Text: lbl, Size: theme.Footnote * z})
-			w = icon + 3 + min(tw, driveCrumbMaxW*z) + 3 + icon
+			w = icon + 3 + min(textWidth(driveCrumbLabel(sd.dir, false, m), s.FontSize(theme.Footnote*z)), driveCrumbMaxW*z) + 3 + icon
 		case i > 0:
-			w, _ = c.MeasureText(0, ui.Span{Text: shownName(cr.name), Size: theme.Footnote * z})
+			w = textWidth(shownName(cr.name), s.FontSize(theme.Footnote*z))
 		}
 		widths[i] = w + crumbPad + chevron
 	}
-	room := bar.Bounds().W - 4 - crumbTypeButton
-	if star {
-		room -= crumbTypeButton
-	}
-	if n := sd.chosen.Len(); n > 1 {
-		w, _ := c.MeasureText(0, ui.Span{Text: m.ItemsSelected(n), Size: theme.Caption * z})
-		room -= w + theme.Space(3)
-	}
-	shown, hidden := crumbFit(widths, room, icon+crumbPad+chevron)
-	menuKey := "crumb:" + strconv.Itoa(cn.id) + ":" + key + ":"
-	bar.Children(func() {
-		for k, i := range shown {
-			if k > 0 {
-				ui.Icon(c, icons.Submenu.SVG).Size(12*z, 12*z).Shrink(0).Margin(0, 2).TextColor(tok.TextMuted)
-			}
-			if i < 0 {
-				el := crumbButton(c, tok, "crumbmore", m.CrumbsHidden(), icons.More, false, false, z)
-				a.crumbMenu(c, fs, el, menuKey+"\x00more", func() []menuEntry {
-					out := make([]menuEntry, len(hidden))
-					for j, h := range hidden {
-						p := cs[h].path
-						out[j] = fileMenuEntry(cs[h].name, true)
-						out[j].Do = func() { a.goTo(cn, remote, p) }
-					}
-					return out
-				})
-				continue
-			}
-			cr, last := cs[i], i == len(cs)-1
-			if i == 0 && localDrives {
-				a.driveCrumb(c, cn, tok, m, cr.path, last, z)
-				continue
-			}
-			var ic *icons.Icon
-			name := shownName(cr.name)
-			if i == 0 {
-				ic, name = rootIcon, cr.path
-			}
-			el := crumbButton(c, tok, "crumb:"+strconv.Itoa(i), name, ic, last, i > 0, z)
-			if el.Clicked() {
-				fs.crumbHold, a.menu = menuKey+cr.path, dropMenu{}
-				if !last {
-					a.goTo(cn, remote, cr.path)
-				}
-			}
-			next := ""
-			if !last {
-				next = cs[i+1].name
-			}
-			a.crumbMenu(c, fs, el, menuKey+cr.path, func() []menuEntry { return a.crumbEntries(cn, remote, cr.path, next, m) })
+	fit := func() (shown, hidden []int) {
+		room := bar.Size().Get().Width - 4 - crumbTypeButton
+		if star() {
+			room -= crumbTypeButton
 		}
-		ui.Spacer(c)
 		if n := sd.chosen.Len(); n > 1 {
-			ui.Text(c, m.ItemsSelected(n)).FontSize(theme.Caption * z).TextColor(tok.TextMuted).SingleLine().Shrink(0).MarginStart(theme.Space(3))
+			room -= textWidth(m.ItemsSelected(n), s.FontSize(theme.Caption*z)) + theme.Space(3)
 		}
-		if star {
-			a.pathStar(c, cn, m)
+		return crumbFit(widths, room, icon+crumbPad+chevron)
+	}
+	menuKey := "crumb:" + strconv.Itoa(cn.id) + ":" + key + ":"
+	rows(func() []int { shown, _ := fit(); return shown }, func(k, i int) {
+		if k > 0 {
+			ui.Icon(icons.Submenu.SVG).Style(s.NoShrink(true), s.Margin(0, 2), s.TextColor(tok.TextMuted), s.Width(12*z), s.Height(12*z))
 		}
-		if (IconButton{Icon: icons.Edit, Label: m.TypePath(), Size: Tiny}).Clicked(c, "typepath") {
-			sd.startTyping()
+		if i < 0 {
+			el := crumbButton(tok, "crumbmore", m.CrumbsHidden(), icons.More, false, false, z)
+			a.crumbMenu(fs, el, menuKey+"\x00more", func() []menuEntry {
+				_, hidden := fit()
+				out := make([]menuEntry, len(hidden))
+				for j, h := range hidden {
+					p := cs[h].path
+					out[j] = fileMenuEntry(cs[h].name, true)
+					out[j].Do = func() { a.goTo(cn, remote, p) }
+				}
+				return out
+			})
+			return
 		}
+		cr, last := cs[i], i == len(cs)-1
+		if i == 0 && localDrives {
+			a.driveCrumb(cn, tok, m, cr.path, last, z)
+			return
+		}
+		var ic *icons.Icon
+		name := shownName(cr.name)
+		if i == 0 {
+			ic, name = rootIcon, cr.path
+		}
+		el := crumbButton(tok, "crumb:"+strconv.Itoa(i), name, ic, last, i > 0, z)
+		el.OnClick(part(func() {
+			fs.crumbHold, a.menu = menuKey+cr.path, dropMenu{}
+			if !last {
+				a.goTo(cn, remote, cr.path)
+			}
+		}))
+		next := ""
+		if !last {
+			next = cs[i+1].name
+		}
+		a.crumbMenu(fs, el, menuKey+cr.path, func() []menuEntry { return a.crumbEntries(cn, remote, cr.path, next, m) })
+	})
+	ui.Spacer()
+	show(func() bool { return sd.chosen.Len() > 1 }, func() {
+		ui.Text(val(func() string { return m.ItemsSelected(sd.chosen.Len()) })).Style(s.TextColor(tok.TextMuted), s.SingleLine(true), s.NoShrink(true), s.MarginStart(theme.Space(3)), s.FontSize(theme.Caption*z))
+	})
+	show(star, func() {
+		a.pathStar(cn, m)
 	})
 }
 
 // driveCrumb draws the Windows local drive switcher in place of the root
 // crumb, as large as z, and opens the drive drop-down menu on click.
-func (a *App) driveCrumb(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages, curRoot string, last bool, z float32) {
+func (a *App) driveCrumb(cn *conn, tok theme.Tokens, m locales.Messages, curRoot string, last bool, z float32) {
 	l := &cn.fs.local
-	dKey := driveMenuKey(cn)
-	wasOpen := a.menu.key == dKey
-	lbl := driveCrumbLabel(l.dir, l.drivesView, m)
-	ic := l.driveCrumbIcon(curRoot)
-	el := driveCrumbButton(c, tok, "crumb:0", lbl, m.SwitchDrive(), ic, last, wasOpen, z)
-	a.dropDown(c, dKey, el, false, func() []menuEntry {
-		if !wasOpen {
-			a.refreshLocalDrives(l, false)
-			wasOpen = true
-		}
-		return a.driveMenuEntries(cn, m)
-	})
+	key := driveMenuKey(cn)
+	open := func() bool { return a.menu.key == key }
+	lbl := func() string { return driveCrumbLabel(l.dir, l.drivesView, m) }
+	ic := func() *icons.Icon { return l.driveCrumbIcon(curRoot) }
+	a.dropDown(key, driveCrumbButton(tok, "crumb:0", lbl, m.SwitchDrive(), ic, last, open, z), func() []menuEntry { return a.driveMenuEntries(cn, m) })
+	when(open, func() { a.refreshLocalDrives(l, false) })
 }
 
-// driveCrumbButton renders the root drive switcher: its drive icon, compact
-// label ("C:" or "This PC") and a small drop-down chevron, as large as z.
-func driveCrumbButton(c *ui.Context, tok theme.Tokens, key, label, tip string, ic *icons.Icon, last, open bool, z float32) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Label(tip).Tooltip(tip).Padding(2, 4).Gap(3).Radius(theme.RadiusSmall).
-		AlignItems(ui.Center).MinWidth(0).Shrink(0).Cursor(ui.CursorPointer)
+// crumbLook is how a crumb is lit under the pointer: last, the folder
+// shown, is in the text's color.
+func crumbLook(tok theme.Tokens, last bool) s.Attr {
 	fg := tok.TextMuted
-	switch {
-	case b.Pressed():
-		b.Background(tok.Text.Alpha(0.14))
-		fg = tok.Text
-	case b.Hovered() || open:
-		b.Background(tok.Text.Alpha(0.08))
-		fg = tok.Text
-	}
 	if last {
 		fg = tok.Text
 	}
-	b.Children(func() {
-		ui.Icon(c, ic.SVG).Size(crumbIcon*z, crumbIcon*z).Shrink(0).TextColor(fg)
-		t := ui.Text(c, label).FontSize(theme.Footnote * z).TextColor(fg).SingleLine().MaxWidth(driveCrumbMaxW * z)
-		if last {
-			t.FontWeight(600)
+	return s.Of(s.Padding(2, 4), s.Radius(theme.RadiusSmall), s.Align(s.Center), s.MinWidth(0), s.Cursor(s.CursorPointer), s.TextColor(fg),
+		s.Hover(s.Background(tok.Text.Alpha(0.08)), s.TextColor(tok.Text)), s.Pressed(s.Background(tok.Text.Alpha(0.14)), s.TextColor(tok.Text)))
+}
+
+// crumbText is the text of a crumb, bold in the last.
+func crumbText(last bool, z float32) s.Attr {
+	if last {
+		return s.Of(s.FontSize(theme.Footnote*z), s.SingleLine(true), s.FontWeight(600))
+	}
+	return s.Of(s.FontSize(theme.Footnote*z), s.SingleLine(true))
+}
+
+// driveCrumbButton renders a crumb pill with a drive type icon, a compact
+// label ("C:" or "This PC") and a small drop-down chevron, as large as z.
+func driveCrumbButton(tok theme.Tokens, key string, label func() string, tip string, ic func() *icons.Icon, last bool, open func() bool, z float32) ui.Element {
+	size := s.Of(s.Width(crumbIcon*z), s.Height(crumbIcon*z), s.NoShrink(true))
+	return ui.ButtonBase().Key(key).Label(tip).Tooltip(tip).Style(crumbLook(tok, last), s.Gap(3), s.NoShrink(true), s.Dynamic(val(func() s.Attr {
+		if open() {
+			return s.Of(s.Background(tok.Text.Alpha(0.08)), s.TextColor(tok.Text))
 		}
-		ui.Icon(c, icons.Collapse.SVG).Size(crumbIcon*z, crumbIcon*z).Shrink(0).TextColor(fg)
+		return s.Of()
+	}))).Children(func() {
+		ui.Icon(val(func() *ui.SVG { return ic().SVG })).Style(size)
+		ui.Text(val(label)).Style(crumbText(last, z), s.MaxWidth(driveCrumbMaxW*z))
+		ui.Icon(icons.Collapse.SVG).Style(size)
 	})
-	return b
 }
 
 // crumbTypeButton is the room the button that types a path takes, as the
@@ -288,27 +298,26 @@ func (sd *sideList) startTyping() {
 // breadcrumbs: it opens on the folder shown, selected, so that a path
 // pasted replaces it. Enter goes to the folder typed; Escape, or the
 // focus leaving, gives the breadcrumbs back. Its text is as large as z.
-func (a *App) pathField(c *ui.Context, cn *conn, remote bool, z float32, m locales.Messages) {
+func (a *App) pathField(cn *conn, remote bool, z float32, m locales.Messages) {
 	sd := cn.fs.side(remote)
 	key := "lpath"
 	if remote {
 		key = "rpath"
 	}
-	ui.Row(c.Key(key)).MinHeight(22*z).Shrink(0).FillWidth().MinWidth(0).AlignItems(ui.Center).Padding(0, 2).Children(func() {
-		in := formTextInput(c.Key("in:"+strconv.Itoa(sd.typings)), &sd.typed).Label(m.CrumbsLabel()).
-			Placeholder(m.PathPlaceholder()).FontSize(theme.Footnote * z).Grow(1).MinWidth(0).AutoFocus()
-		if sd.typeHold.key != any(sd.typings) {
+	ui.Row().Key(key).Style(s.MinHeight(22*z), s.NoShrink(true), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
+		leave := func() { sd.typing = false }
+		in := formTextInput(&sd.typed).Placeholder(m.PathPlaceholder()).OnSubmit(func() { a.goToTyped(cn, remote, sd.typed) })
+		in.Label(m.CrumbsLabel()).Style(s.FontSize(theme.Footnote*z), s.Grow(1), s.MinWidth(0))
+		in.OnShortcut(0, ui.KeyEscape, part(leave))
+		in.OnFocusLeave(part(func() {
+			leave()
+			changes.Changed()
+		}))
+		again := sd.typeHold.key == any(sd.typings) // the zoom made it anew
+		sd.typeHold.apply(sd.typings, in.AutoFocus())
+		if !again {
 			in.SetTextSelection(0, utf8.RuneCountInString(sd.typed))
 		}
-		sd.typeHold.apply(c, sd.typings, in)
-		focused := in.Focused()
-		switch {
-		case in.Submitted():
-			a.goToTyped(cn, remote, sd.typed)
-		case in.Shortcut(0, ui.KeyEscape), sd.typeFocus && !focused:
-			sd.typing = false
-		}
-		sd.typeFocus = focused && sd.typing
 	})
 }
 
@@ -316,7 +325,7 @@ func (a *App) pathField(c *ui.Context, cn *conn, remote bool, z float32, m local
 // the breadcrumbs back.
 func (a *App) goToTyped(cn *conn, remote bool, typed string) {
 	sd := cn.fs.side(remote)
-	sd.typing, sd.typeFocus = false, false
+	sd.typing = false
 	home := a.localHome()
 	if remote {
 		home = cn.fs.remote.home
@@ -375,34 +384,14 @@ func typedPath(typed, dir, home string, remote bool) string {
 // crumbButton is a crumb: an icon, or the folder's name (named shows it,
 // with the icon as its label), lit under the pointer, as large as z. The
 // last, the folder shown, is in the text's color and bold.
-func crumbButton(c *ui.Context, tok theme.Tokens, key, name string, ic *icons.Icon, last, named bool, z float32) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Label(name).Padding(2, 4).Radius(theme.RadiusSmall).AlignItems(ui.Center).MinWidth(0).Cursor(ui.CursorPointer)
-	fg := tok.TextMuted
-	switch {
-	case b.Pressed():
-		b.Background(tok.Text.Alpha(0.14))
-		fg = tok.Text
-	case b.Hovered():
-		b.Background(tok.Text.Alpha(0.08))
-		fg = tok.Text
-	}
-	if last {
-		fg = tok.Text
-		b.Shrink(1)
-	} else {
-		b.Shrink(0)
-	}
-	b.Children(func() {
+func crumbButton(tok theme.Tokens, key, name string, ic *icons.Icon, last, named bool, z float32) ui.Element {
+	return ui.ButtonBase().Key(key).Label(name).Style(crumbLook(tok, last), s.NoShrink(!last)).Children(func() {
 		if ic != nil && !named {
-			ui.Icon(c, ic.SVG).Size(crumbIcon*z, crumbIcon*z).TextColor(fg)
+			ui.Icon(ic.SVG).Style(s.Width(crumbIcon*z), s.Height(crumbIcon*z))
 			return
 		}
-		t := ui.Text(c, name).FontSize(theme.Footnote * z).TextColor(fg).SingleLine().Shrink(1).MinWidth(0)
-		if last {
-			t.FontWeight(600)
-		}
+		ui.Text(name).Style(crumbText(last, z), s.Shrink(1), s.MinWidth(0))
 	})
-	return b
 }
 
 // crumbRest is how long the pointer rests on a crumb before its menu
@@ -418,63 +407,93 @@ const (
 // another crumb's menu shows), until a moment after it leaves both, a
 // press outside, Escape or a choice. A crumb clicked shows no menu until
 // the pointer leaves it.
-func (a *App) crumbMenu(c *ui.Context, fs *filesState, el ui.Element, key string, entries func() []menuEntry) {
-	now := c.Now()
-	hovered := el.Hovered()
-	open := a.menu.key == key
-	switch {
-	case !hovered:
-		if fs.crumbHover == key {
-			fs.crumbHover = ""
-		}
-		if fs.crumbHold == key {
-			fs.crumbHold = ""
-		}
-	case open || fs.crumbHold == key:
-	case strings.HasPrefix(a.menu.key, "crumb:"):
-		a.openCrumb(fs, key)
-		open = true
-	case a.menu.key == "":
-		if fs.crumbHover != key {
-			fs.crumbHover, fs.crumbSince = key, now
-		}
-		if wait := crumbRest - now.Sub(fs.crumbSince); wait > 0 {
-			c.After(wait)
-		} else {
+func (a *App) crumbMenu(fs *filesState, el ui.Element, key string, entries func() []menuEntry) {
+	c := ui.Current()
+	hovered := hoverOf(el)
+	over := ui.NewSignal(false) // the pointer is on the menu
+	ui.PopoverBase(el, a.menuOpen(key), part2(func(panel ui.Element) {
+		panel.OnHover(over.Set).Style(s.MaxWidth(menuMaxWidth))
+		ui.OnCleanup(func() { over.Set(false) })
+		a.crumbPanel(panel, entries)
+	}), ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 4})
+	always(func() {
+		now, was := c.Now(), a.menu.key
+		switch {
+		case !hovered():
+			if fs.crumbHover == key {
+				fs.crumbHover = ""
+			}
+			if fs.crumbHold == key {
+				fs.crumbHold = ""
+			}
+		case was == key || fs.crumbHold == key:
+		case strings.HasPrefix(was, "crumb:"):
 			a.openCrumb(fs, key)
-			open = true
+		case was == "":
+			if fs.crumbHover != key {
+				fs.crumbHover, fs.crumbSince = key, now
+			}
+			if wait := crumbRest - now.Sub(fs.crumbSince); wait > 0 {
+				a.wake(wait)
+			} else {
+				a.openCrumb(fs, key)
+			}
 		}
-	}
-	if !open {
-		return
-	}
-	tok := currentTokens(c)
-	still, over := true, false
-	ui.PopoverBase(c.Key("menu:"+key), el, &still, func(panel ui.Element) {
-		panel.Margin(4, 0, 0, 0).MaxWidth(menuMaxWidth)
-		a.menuPanel(c, tok, panel, entries(), 0)
-		over = panel.Hovered()
+		if a.menu.key == key {
+			switch {
+			case hovered() || over.Get():
+				fs.crumbLeft = time.Time{}
+			case fs.crumbLeft.IsZero():
+				fs.crumbLeft = now
+				a.wake(crumbLinger)
+			case now.Sub(fs.crumbLeft) >= crumbLinger:
+				a.menu, fs.crumbLeft = dropMenu{}, time.Time{}
+			default:
+				a.wake(crumbLinger - now.Sub(fs.crumbLeft))
+			}
+		}
+		if a.menu.key != was {
+			changes.Changed()
+		}
+	}, func() { hovered(); over.Get() })
+	ui.OnCleanup(part(func() {
+		if a.menu.key == key {
+			a.menu = dropMenu{}
+		}
+	}))
+}
+
+// crumbPanel lays out the menu of a crumb, which leaves the keys where
+// they are: a menu of its own rather than menuPanel's.
+func (a *App) crumbPanel(panel ui.Element, entries func() []menuEntry) {
+	tok := currentTokens()
+	menuLook(panel, tok, menuWidth)
+	gutterScroll(ui.ScrollView().Style(s.MaxHeight(menuHeight), s.Width(s.Fill))).Children(func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			anew(func() string { return menuShape(entries()) }, func(string) {
+				for _, e := range ui.Untrack(entries) {
+					if e.Sep {
+						ui.Box().Style(s.Height(1), s.Margin(4, 8), s.Background(tok.Line))
+						continue
+					}
+					row := ui.ButtonBase().KeepFocus()
+					menuRowLook(row, tok, e, false)
+					row.OnClick(part(func() {
+						a.menu = dropMenu{}
+						if e.Do != nil {
+							e.Do()
+						}
+					}))
+				}
+			})
+		})
 	})
-	switch {
-	case hovered || over:
-		fs.crumbLeft = time.Time{}
-	case fs.crumbLeft.IsZero():
-		fs.crumbLeft = now
-		c.After(crumbLinger)
-	case now.Sub(fs.crumbLeft) >= crumbLinger:
-		still = false
-	default:
-		c.After(crumbLinger - now.Sub(fs.crumbLeft))
-	}
-	if !still && a.menu.key == key {
-		a.menu, fs.crumbLeft = dropMenu{}, time.Time{}
-	}
 }
 
 // openCrumb shows the menu of a crumb, listing its folder anew. It takes
 // no focus, so the keys stay where they are.
 func (a *App) openCrumb(fs *filesState, key string) {
-	a.menu = dropMenu{key: key, sub: -1, focus: -1}
+	a.menu = dropMenu{key: key}
 	fs.peek, fs.crumbLeft = peekList{}, time.Time{}
 }
 

@@ -12,7 +12,6 @@ import (
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/localkeys"
 	"github.com/Licoy/sshyard/internal/session"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestLayoutRememberedLocalCredentialsWaitForUnlock(t *testing.T) {
@@ -63,9 +62,9 @@ func TestLayoutRememberedLocalCredentialsWaitForUnlock(t *testing.T) {
 			}
 			t.Cleanup(again.Close)
 			again.Start()
-			tt := ui.NewTester(again.View, 1200, 760)
+			tt := newTester(t, again.View, 1200, 760)
 			tt.SetLocale("en")
-			tt.Frame()
+			frame(tt)
 			restored := again.focused()
 			if restored == nil || !restored.restoredQuiet {
 				t.Fatal("missing quiet restored pane")

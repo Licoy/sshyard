@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strconv"
+
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,9 +54,9 @@ type fileSearch struct {
 	cancel                   context.CancelFunc
 	// gen counts the searches started, so that what an older one finds
 	// late is dropped.
-	gen  int
-	sel  int
-	list ui.ListState
+	gen int
+	// sel is the path of the match chosen, "" for none.
+	sel string
 }
 
 // toggleSearch opens the side's search, or closes it.
@@ -64,9 +66,7 @@ func (sd *sideList) toggleSearch() {
 		return
 	}
 	sd.searches++
-	sr := &fileSearch{opens: sd.searches, sel: -1}
-	sr.list.Selected, sr.list.RoundRows = &sr.sel, true
-	sd.search = sr
+	sd.search = &fileSearch{opens: sd.searches}
 }
 
 // closeSearch stops the side's search and gives its rows back, with the
@@ -93,7 +93,7 @@ func (sr *fileSearch) stop() {
 func (sr *fileSearch) clear() {
 	sr.stop()
 	sr.ran, sr.root, sr.client, sr.results = "", "", nil, nil
-	sr.stopped, sr.capped, sr.err, sr.sel = false, false, "", -1
+	sr.stopped, sr.capped, sr.err, sr.sel = false, false, "", ""
 }
 
 // due says whether q, typed, is to be searched for under root on client
@@ -161,7 +161,8 @@ func searchPlace(remote bool, root, dir string, whole bool) string {
 // searchUpdate starts the side's search as what is typed, its scope,
 // the folder shown or the client calls for, and stops it while the
 // server is not connected.
-func (a *App) searchUpdate(c *ui.Context, cn *conn, remote bool, sr *fileSearch, submit bool) {
+func (a *App) searchUpdate(cn *conn, remote bool, sr *fileSearch, submit bool) {
+	c := ui.Current()
 	sd := cn.fs.side(remote)
 	now := c.Now()
 	if sr.query != sr.seen {
@@ -186,7 +187,7 @@ func (a *App) searchUpdate(c *ui.Context, cn *conn, remote bool, sr *fileSearch,
 	root := searchRoot(remote, sd.dir, sr.scope == searchWhole)
 	start, wait := sr.due(now, q, root, client, submit)
 	if wait > 0 {
-		c.After(wait)
+		a.wake(wait)
 	}
 	if start {
 		a.startSearch(cn, remote, sr, q, root, client)
@@ -296,108 +297,104 @@ func (a *App) matchEntries(cn *conn, remote bool, mt sftpsvc.Match, m locales.Me
 // scope with how the search goes, and what it found, each row its icon,
 // its name and where it is. Escape, or the close button, gives the rows
 // back.
-func (a *App) searchView(c *ui.Context, cn *conn, remote bool, tok theme.Tokens, m locales.Messages) {
+func (a *App) searchView(cn *conn, remote bool, tok theme.Tokens, m locales.Messages) {
 	sd := cn.fs.side(remote)
 	key := "lsearch"
 	if remote {
 		key = "rsearch"
 	}
-	closing := false
-	box := ui.Column(c.Key(key)).Gap(2).Grow(1).FillWidth().MinHeight(0)
-	box.Children(func() { closing = a.searchBody(c, cn, remote, key, tok, m) })
-	if closing || box.Shortcut(0, ui.KeyEscape) {
-		sd.closeSearch()
-	}
+	box := ui.Column().Key(key).Style(s.Gap(2), s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+	box.OnShortcut(0, ui.KeyEscape, part(sd.closeSearch))
+	box.Children(func() {
+		anew(func() *fileSearch { return sd.search }, func(sr *fileSearch) {
+			if sr != nil {
+				a.searchBody(cn, remote, sr, key, tok, m)
+			}
+		})
+	})
 }
 
-// searchBody is what searchView shows, under key; closing says the close
-// button was clicked.
-func (a *App) searchBody(c *ui.Context, cn *conn, remote bool, key string, tok theme.Tokens, m locales.Messages) (closing bool) {
-	sr := cn.fs.side(remote).search
-	submit := false
-	ui.Row(c.Key(key+":bar")).Gap(4).MinHeight(26).Shrink(0).FillWidth().MinWidth(0).AlignItems(ui.Center).Padding(0, 2).Children(func() {
-		in := formTextInput(c.Key("q:"+strconv.Itoa(sr.opens)), &sr.query).AutoFocus().Label(m.FileSearchLabel()).
-			Placeholder(m.FileSearchPlaceholder()).FontSize(theme.Footnote).Grow(1).MinWidth(0)
-		sr.hold.apply(c, sr.opens, in)
-		submit = in.Submitted()
-		if (IconButton{Icon: icons.Close, Label: m.FileSearchClose(), Size: Small}).Clicked(c, "close") {
-			closing = true
+// searchBody is what searchView shows of the search sr, under key.
+func (a *App) searchBody(cn *conn, remote bool, sr *fileSearch, key string, tok theme.Tokens, m locales.Messages) {
+	sd := cn.fs.side(remote)
+	ui.Row().Key(key+":bar").Style(s.Gap(4), s.MinHeight(26), s.NoShrink(true), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
+		in := formTextInput(&sr.query).Placeholder(m.FileSearchPlaceholder()).OnSubmit(part(func() { a.searchUpdate(cn, remote, sr, true) }))
+		in.Label(m.FileSearchLabel()).Style(s.FontSize(theme.Footnote), s.Grow(1), s.MinWidth(0))
+		sr.hold.apply(sr.opens, in.AutoFocus())
+		IconButton{Icon: icons.Close, Label: m.FileSearchClose(), Size: Small}.Show(sd.closeSearch)
+	})
+	always(func() {
+		if sd.search == sr {
+			a.searchUpdate(cn, remote, sr, false)
 		}
 	})
-	if closing {
-		return true
-	}
-	a.searchUpdate(c, cn, remote, sr, submit)
-	n := len(sr.results)
-	ui.Row(c.Key(key+":status")).Gap(6).MinHeight(24).Shrink(0).FillWidth().MinWidth(0).AlignItems(ui.Center).Padding(0, 2).Children(func() {
-		formSegmented(c.Key("scope"), &sr.scope, false, m.FileSearchHere(), m.FileSearchWholeDisk()).Label(m.FileSearchScope()).Shrink(0)
-		text, col := "", tok.TextMuted
-		switch {
-		case sr.err != "":
-			text, col = m.ErrGeneric(securityText(m, sr.err)), tok.Danger
-		case strings.TrimSpace(sr.query) == "":
-			text = m.FileSearchHint()
-		case sr.running:
-			ui.Spinner(c)
-			text = m.FileSearchSearching(n)
-		case sr.ran == "":
-		case sr.capped:
-			text = m.FileSearchCapped(n)
-		case sr.stopped:
-			text = m.FileSearchStopped(n)
-		case n == 0:
-			text = m.FileSearchNone()
-		default:
-			text = m.FileSearchFound(n)
-		}
-		ui.Text(c, text).FontSize(theme.Caption).TextColor(col).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(text)
-		if sr.running {
-			if (IconButton{Icon: icons.Stop, Label: m.FileSearchStop(), Size: Small}).Clicked(c, "stop") {
+	ui.Row().Key(key+":status").Style(s.Gap(6), s.MinHeight(24), s.NoShrink(true), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
+		formSegmented(&sr.scope, false, m.FileSearchHere(), m.FileSearchWholeDisk()).Label(m.FileSearchScope()).Style(s.NoShrink(true))
+		searching := func() bool { return sr.err == "" && strings.TrimSpace(sr.query) != "" && sr.running }
+		text := val(func() string {
+			n := len(sr.results)
+			switch {
+			case sr.err != "":
+				return m.ErrGeneric(securityText(m, sr.err))
+			case strings.TrimSpace(sr.query) == "":
+				return m.FileSearchHint()
+			case sr.running:
+				return m.FileSearchSearching(n)
+			case sr.ran == "":
+				return ""
+			case sr.capped:
+				return m.FileSearchCapped(n)
+			case sr.stopped:
+				return m.FileSearchStopped(n)
+			case n == 0:
+				return m.FileSearchNone()
+			}
+			return m.FileSearchFound(n)
+		})
+		show(searching, func() { ui.Spinner() })
+		ui.Text(text).Style(s.FontSize(theme.Caption), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Dynamic(val(func() s.Attr {
+			if sr.err != "" {
+				return s.TextColor(tok.Danger)
+			}
+			return s.TextColor(tok.TextMuted)
+		}))).Tooltip(text)
+		show(func() bool { return sr.running }, func() {
+			IconButton{Icon: icons.Stop, Label: m.FileSearchStop(), Size: Small}.Show(func() {
 				sr.stop()
 				sr.stopped = true
-			}
-		}
-	})
-	rs, whole := sr.results, sr.scope == searchWhole
-	sr.list.Key = func(i int) any { return sidePath(remote, rs[i].Dir, rs[i].Entry.Name) }
-	zoom := a.settings.FilesScale()
-	dense := theme.Dense(*c.Theme())
-	dense.FontSize, dense.Spacing = dense.FontSize*zoom, dense.Spacing*zoom
-	ui.Themed(c.Key(key+":dense"), dense).Background(ui.Transparent).Grow(1).FillWidth().MinHeight(0).HandleInput(a.filesZoomInput(cn.fs)).Children(func() {
-		list := ui.List(c.Key(key+":results"), &sr.list, len(rs), func(i int) {
-			mt := rs[i]
-			muted := tok.TextMuted
-			if i == sr.sel {
-				muted = tok.AccentText // readable on the choice
-			}
-			row := ui.Row(c).Gap(6).MinHeight(22*zoom).Padding(0, 6).FillWidth().MinWidth(0).AlignItems(ui.Center)
-			row.Children(func() {
-				fileImage(c, entryIcon(mt.Entry), 14*zoom)
-				ui.Text(c, mt.Entry.Name).SingleLine().Shrink(1).MinWidth(0)
-				ui.Text(c, searchPlace(remote, sr.root, mt.Dir, whole)).FontSize(theme.Caption * zoom).TextColor(muted).
-					SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			})
-			rb := row.Bounds()
-			row.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind != ui.InputPointerDown || ev.Button != 1 {
-					return false
+		})
+	})
+	at := func(mt sftpsvc.Match) string { return sidePath(remote, mt.Dir, mt.Entry.Name) }
+	a.denseTable(cn.fs, key, func(_, zoom func() float32) {
+		z := zoom()
+		run := here()
+		list := ui.List(val(func() []sftpsvc.Match { return sr.results }), at, func(mt sftpsvc.Match, r ui.ListRow) {
+			run(func() {
+				p := at(mt)
+				choose := func(ui.Point) {
+					sr.sel = p
+					changes.Changed()
 				}
-				sr.sel = i
-				a.openContext(rb.X+ev.X, rb.Y+ev.Y, func() []menuEntry { return a.matchEntries(cn, remote, mt, m) })
-				return true
+				ui.Row().Style(s.Gap(6), s.Padding(0, 6), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.MinHeight(22*z)).OnMenuPress(choose).Children(func() {
+					fileImage(entryIcon(mt.Entry), 14*z)
+					ui.Text(mt.Entry.Name).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+					ui.Text(val(func() string { return searchPlace(remote, sr.root, mt.Dir, sr.scope == searchWhole) })).Style(s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(theme.Caption*z), s.Dynamic(val(func() s.Attr {
+						if sr.sel == p {
+							return s.TextColor(tok.AccentText) // readable on the choice
+						}
+						return s.TextColor(tok.TextMuted)
+					})))
+				})
 			})
-		}).Grow(1).FillWidth().MinHeight(0).Label(m.FileSearchResults())
-		if mt, ok := selectedMatch(sr.sel, rs); list.Submitted() && ok {
-			a.openMatch(cn, remote, mt)
-		}
+		}).Select(bind(&sr.sel)).KeepAccent().RowLabel(func(mt sftpsvc.Match) string { return mt.Entry.Name }).OnActivate(partOf(func(mt sftpsvc.Match) { a.openMatch(cn, remote, mt) }))
+		list.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(m.FileSearchResults())
+		a.rowsMenu(list.Element, list.Element, list.ContentHeight, func() { sr.sel = "" }, func() {}, func() []menuEntry {
+			i := slices.IndexFunc(sr.results, func(mt sftpsvc.Match) bool { return at(mt) == sr.sel })
+			if i < 0 {
+				return nil
+			}
+			return a.matchEntries(cn, remote, sr.results[i], m)
+		})
 	})
-	return false
-}
-
-// selectedMatch is the match of row sel of ms, if any.
-func selectedMatch(sel int, ms []sftpsvc.Match) (sftpsvc.Match, bool) {
-	if sel < 0 || sel >= len(ms) {
-		return sftpsvc.Match{}, false
-	}
-	return ms[sel], true
 }

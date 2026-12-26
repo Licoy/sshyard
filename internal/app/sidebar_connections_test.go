@@ -24,17 +24,17 @@ func TestSidebarLiveConnections(t *testing.T) {
 	first := a.focused()
 	assertSidebarConnections(t, a, 1)
 	a.SplitFocused(layout.Right)
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "shared connection", func() bool { return a.focused().s.Client() != nil })
 	if first.s.Client() != a.focused().s.Client() {
 		t.Fatal("split did not share the SSH client")
 	}
 	assertSidebarConnections(t, a, 1)
 	a.CloseFocused()
-	tt.Frame()
+	frame(tt)
 	assertSidebarConnections(t, a, 1)
 	a.CloseFocused()
-	tt.Frame()
+	frame(tt)
 	assertSidebarConnections(t, a, 0)
 }
 

@@ -67,11 +67,11 @@ func newSuggestRig(mode string) *suggestRig {
 }
 
 func (r *suggestRig) text(s string) {
-	r.tv.input(ui.InputEvent{Kind: ui.InputText, Text: s}, nil)
+	r.tv.input(inputEvent{Kind: inputText, Text: s}, nil)
 }
 
 func (r *suggestRig) key(k ui.Key, mods ui.Modifiers) {
-	r.tv.input(ui.InputEvent{Kind: ui.InputKeyDown, Key: k, Mods: mods}, nil)
+	r.tv.input(inputEvent{Kind: inputKeyDown, Key: k, Mods: mods}, nil)
 }
 
 // frame does what a frame does for the focused terminal.

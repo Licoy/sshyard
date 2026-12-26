@@ -18,6 +18,7 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // decisionServer answers every Decisions request with body, keeping the
@@ -107,7 +108,7 @@ func TestReviewNoteText(t *testing.T) {
 // model shows the strictness, and that the custom fields set the model.
 func TestAIReviewSettingsPresets(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 3200)
+	tt.Resize(1200, 3200)
 	s := a.Settings()
 	s.AIProviders = []settings.AIProvider{
 		{ID: "oai", Name: "OpenAI", BaseURL: "https://api.openai.com/v1", Model: "gpt-x"},
@@ -127,20 +128,20 @@ func TestAIReviewSettingsPresets(t *testing.T) {
 		t.Fatalf("presets %q", labels)
 	}
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("Strictness") {
 		t.Fatal("strictness shown with no review model")
 	}
 	// The select opens on its value, as its label also names the row.
 	mustClick(t, tt, "None")
-	tt.Frame()
+	frame(tt)
 	for _, l := range append(labels, "None", "Custom…") {
 		if !tt.HasText(l) {
 			t.Fatalf("menu lacks %q: %q", l, tt.Texts())
 		}
 	}
 	mustClick(t, tt, "TS · Jev jev-preview")
-	tt.Frame()
+	frame(tt)
 	got := a.Settings()
 	if got.AIReviewProvider != "ts" || got.AIReviewKind != settings.AIReviewJev || got.AIReviewModel != "jev-preview" {
 		t.Fatalf("preset saved %q %q %q", got.AIReviewProvider, got.AIReviewKind, got.AIReviewModel)
@@ -149,7 +150,7 @@ func TestAIReviewSettingsPresets(t *testing.T) {
 		t.Fatalf("texts %q", tt.Texts())
 	}
 	mustClick(t, tt, "Strict")
-	tt.Frame()
+	frame(tt)
 	if a.Settings().AIReviewStrictness != settings.AIReviewStrict {
 		t.Fatalf("strictness %q", a.Settings().AIReviewStrictness)
 	}
@@ -157,9 +158,9 @@ func TestAIReviewSettingsPresets(t *testing.T) {
 	// Custom keeps the provider and shows its fields; a chat review hides
 	// the strictness.
 	mustClick(t, tt, "TS · Jev jev-preview")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Custom…")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Review provider") || !tt.HasText("Review model ID") || tt.HasText("Review method") {
 		t.Fatalf("custom texts %q", tt.Texts())
 	}
@@ -168,19 +169,21 @@ func TestAIReviewSettingsPresets(t *testing.T) {
 	if err := a.ApplySettings(s); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Review method") || !tt.HasText("Chat model") || !tt.HasText("OpenAI Decisions") || tt.HasText("Strictness") {
 		t.Fatalf("custom chat texts %q", tt.Texts())
 	}
 	mustClick(t, tt, "OpenAI Decisions")
-	tt.Frame()
+	frame(tt)
 	got = a.Settings()
 	if got.AIReviewKind != settings.AIReviewDecisions || got.AIReviewModel != "" || !tt.HasText("Strictness") {
 		t.Fatalf("kind %q model %q texts %q", got.AIReviewKind, got.AIReviewModel, tt.Texts())
 	}
-	a.review.modelFocus = true
-	a.review.model = "gpt-6-luna-mini"
-	tt.Frame()
+	mustClick(t, tt, m.AiReviewModelName())
+	tt.Command("selectAll")
+	tt.Type("gpt-6-luna-mini")
+	tt.Key(0, ui.KeyEnter)
+	frame(tt)
 	if a.Settings().AIReviewModel != "gpt-6-luna-mini" {
 		t.Fatalf("model not committed: %q", a.Settings().AIReviewModel)
 	}
@@ -220,7 +223,7 @@ func TestTypeSafeProviderOnlyReviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	cn := a.conns[id]
-	tt.Frame()
+	frame(tt)
 	if p := a.paneProvider(cn); p == nil || p.ID != "chat" {
 		t.Fatalf("pane provider %+v", p)
 	}

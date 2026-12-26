@@ -16,7 +16,7 @@ func TestMultiSelectPicks(t *testing.T) {
 	web := addGroupedHost(t, a, "web", "Prod/Web")
 	db := addGroupedHost(t, a, "db", "Prod")
 	dev := addGroupedHost(t, a, "dev", "Dev")
-	tt.Frame()
+	frame(tt)
 
 	mustClick(t, tt, "Select multiple")
 	if !a.multi.on {
@@ -51,7 +51,7 @@ func TestMultiSelectPicks(t *testing.T) {
 		t.Fatal("group of none checked not unchecked")
 	}
 
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "dev")
 	if !a.multi.hosts[dev.ID] {
 		t.Fatal("click did not check the host")

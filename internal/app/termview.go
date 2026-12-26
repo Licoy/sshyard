@@ -18,6 +18,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -316,10 +317,10 @@ func (v *termView) barOffset(y float32) int {
 // there.
 func (v *termView) barPress(x, y float32) bool {
 	track, thumb, ok := v.scrollBar()
-	if !ok || !track.Contains(x, y) {
+	if !ok || !track.Contains(ui.Point{X: x, Y: y}) {
 		return false
 	}
-	if thumb.Contains(x, y) {
+	if thumb.Contains(ui.Point{X: x, Y: y}) {
 		v.barGrab = y - thumb.Y
 	} else {
 		v.barGrab = thumb.H / 2
@@ -724,7 +725,7 @@ func (v *termView) paint(p *ui.Painter, r ui.Rect, pal *theme.Terminal, focused 
 		}
 		switch {
 		case !focused:
-			p.Stroke(cur, pal.Cursor, 0, 1/s)
+			p.Border(cur, pal.Cursor, 1/s, 0)
 		case style == vt.CursorUnderline:
 			p.Fill(ui.Rect{X: cx, Y: cy + ch - 2, W: w, H: 2}, pal.Cursor, 0)
 		case style == vt.CursorBar:
@@ -803,7 +804,7 @@ func (v *termView) paintGutter(p *ui.Painter, r ui.Rect, snap *vt.Snapshot, x, y
 
 // gutterText draws text, ASCII, one character a cell from x, its
 // baseline at y.
-func (v *termView) gutterText(p *ui.Painter, text []byte, x, y float32, c ui.Color) {
+func (v *termView) gutterText(p *ui.Painter, text []byte, x, y float32, c mygostyle.Color) {
 	placed := v.placed[:0]
 	for i := range text {
 		for _, g := range v.shapeBytes(text[i:i+1], 0) {
@@ -1017,8 +1018,8 @@ type clipboard interface {
 // appKey sees a key down before the window's shortcuts take it, which
 // they do before input gets it: the text that follows an app shortcut
 // with Alt, as ⌥1 types ¡ on macOS, goes nowhere.
-func (v *termView) appKey(ev ui.InputEvent) {
-	if ev.Kind == ui.InputKeyDown && ev.Mods&ui.Alt != 0 && typesText(ev.Key) && isAppShortcut(v.shortcuts, ev.Key, ev.Mods) {
+func (v *termView) appKey(ev inputEvent) {
+	if ev.Kind == inputKeyDown && ev.Mods&ui.Alt != 0 && typesText(ev.Key) && isAppShortcut(v.shortcuts, ev.Key, ev.Mods) {
 		v.swallow = true
 	}
 }
@@ -1050,14 +1051,14 @@ func (v *termView) clipboardKey(goos string, k ui.Key, mods ui.Modifiers, cb cli
 }
 
 // input handles an event; it reports whether it took it.
-func (v *termView) input(ev ui.InputEvent, cb clipboard) bool {
+func (v *termView) input(ev inputEvent, cb clipboard) bool {
 	return v.inputFor(runtime.GOOS, ev, cb)
 }
 
-func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
+func (v *termView) inputFor(goos string, ev inputEvent, cb clipboard) bool {
 	t := v.target.Terminal()
 	switch ev.Kind {
-	case ui.InputKeyDown:
+	case inputKeyDown:
 		v.swallow = false
 		mods := ev.Mods
 		if isAppShortcut(v.shortcuts, ev.Key, mods) {
@@ -1096,10 +1097,10 @@ func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
 			return false // the app's shortcuts
 		}
 		return typesText(ev.Key)
-	case ui.InputKeyUp:
+	case inputKeyUp:
 		v.swallow = false
 		return true
-	case ui.InputText:
+	case inputText:
 		if v.swallow {
 			v.swallow = false
 			return true
@@ -1113,11 +1114,11 @@ func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
 		v.send(b)
 		v.fan(func(vt.Modes) []byte { return b })
 		return true
-	case ui.InputCompose:
+	case inputCompose:
 		v.blink.at = time.Time{}
 		v.preedit = ev.Text
 		return true
-	case ui.InputCommand:
+	case inputCommand:
 		switch ev.Text {
 		case "copy", "cut":
 			if s := v.SelectedText(); s != "" {
@@ -1135,7 +1136,7 @@ func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
 			return true
 		}
 		return false
-	case ui.InputPointerDown:
+	case inputPointerDown:
 		if ev.Button == 0 && v.barPress(ev.X, ev.Y) {
 			return true
 		}
@@ -1184,13 +1185,13 @@ func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
 		v.selecting = true
 		v.dragScroll, v.dragAcc, v.dragAt = 0, 0, time.Time{}
 		return true
-	case ui.InputPointerMove:
+	case inputPointerMove:
 		if v.barDrag {
 			v.offset = v.barOffset(ev.Y - v.barGrab)
 			return true
 		}
 		track, _, ok := v.scrollBar()
-		hover := ok && track.Contains(ev.X, ev.Y)
+		hover := ok && track.Contains(ui.Point{X: ev.X, Y: ev.Y})
 		if hover != v.barHover && !v.selecting && !v.held {
 			v.barHover = hover
 			return true
@@ -1242,11 +1243,11 @@ func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
 			return true
 		}
 		return false
-	case ui.InputPointerUp:
+	case inputPointerUp:
 		if v.barDrag {
 			v.barDrag = false
 			track, _, ok := v.scrollBar()
-			v.barHover = ok && track.Contains(ev.X, ev.Y)
+			v.barHover = ok && track.Contains(ui.Point{X: ev.X, Y: ev.Y})
 			return true
 		}
 		if v.held {
@@ -1270,7 +1271,7 @@ func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
 			return true
 		}
 		return false
-	case ui.InputScroll:
+	case inputScroll:
 		if v.cellH == 0 {
 			return false
 		}
@@ -1329,7 +1330,7 @@ func (v *termView) inputFor(goos string, ev ui.InputEvent, cb clipboard) bool {
 		}
 		v.offset = max(v.offset-lines, 0)
 		return true
-	case ui.InputZoom:
+	case inputZoom:
 		if v.zoomFont == nil || ev.Scale <= 0 {
 			return false
 		}
@@ -1356,7 +1357,7 @@ const (
 
 // wheelFont makes the font a point larger for each notch the wheel turns
 // up, smaller down, or for each fontScrollStep a touchpad scrolls.
-func (v *termView) wheelFont(ev ui.InputEvent) {
+func (v *termView) wheelFont(ev inputEvent) {
 	n := 0
 	switch {
 	case ev.Precise && ev.Momentum:

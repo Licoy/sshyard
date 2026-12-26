@@ -88,7 +88,7 @@ func TestEditorsSheetSavesInOrder(t *testing.T) {
 	a.openEditors()
 	a.edForm.list = nil
 	a.edFormOpen = false
-	tt.Frame()
+	frame(tt)
 	if !reflect.DeepEqual(a.Settings().ExternalEditors, got) {
 		t.Fatal("cancel changed the editors")
 	}

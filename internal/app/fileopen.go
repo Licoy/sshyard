@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"github.com/Licoy/sshyard/internal/fileicons"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -175,25 +177,30 @@ func (a *App) openFailed(cn *conn, name string, err error) {
 }
 
 // openAskView confirms opening a large file in the editor.
-func (a *App) openAskView(c *ui.Context, cn *conn, m locales.Messages) {
-	fs := cn.fs
-	ask := fs.open
-	if ask == nil {
-		return
-	}
-	// The name may be the server's: shown as in the skip notice, so that
-	// it cannot break the line or reorder what the question says.
-	name := shownName(sideBase(ask.remote, ask.path))
-	msg := m.OpenLargeMessage(name, humanSize(ask.size))
-	if !ask.remote {
-		msg = m.OpenLargeLocalMessage(name, humanSize(ask.size))
-	}
-	if ui.AlertDialog(c.Key("openask"), &fs.openOpen, m.OpenLargeTitle(), msg, m.Cancel(), m.OpenAnyway()) == 1 {
-		ask.run()
-	}
-	if !fs.openOpen && fs.open == ask {
-		fs.open = nil
-	}
+func (a *App) openAskView(cn *conn, m locales.Messages) {
+	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
+		anew(func() *openAsk { return fs.open }, func(ask *openAsk) {
+			if ask == nil {
+				return
+			}
+			// The name may be the server's: shown as in the skip notice, so that
+			// it cannot break the line or reorder what the question says.
+			name := func() string { return shownName(sideBase(ask.remote, ask.path)) }
+			msg := func() string {
+				msg := m.OpenLargeMessage(name(), humanSize(ask.size))
+				if !ask.remote {
+					msg = m.OpenLargeLocalMessage(name(), humanSize(ask.size))
+				}
+				return msg
+			}
+			confirm(&fs.openOpen, func() string { return m.OpenLargeTitle() }, msg, m.Cancel(), m.OpenAnyway(), func() {
+				ask.run()
+			})
+			when(func() bool { return !fs.openOpen && fs.open == ask }, func() {
+				fs.open = nil
+			})
+		})
+	})
 }
 
 // withAsk asks how to open a file the app does not show: in its default
@@ -221,80 +228,76 @@ func (a *App) openWith(cn *conn, remote bool, p string, size int64, choose bool,
 }
 
 // withView is the sheet asking how to open a file the app does not show.
-func (a *App) withView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	fs := cn.fs
-	w := fs.with
-	if w == nil {
-		return
-	}
-	name := sideBase(w.remote, w.path)
-	sheet(ui.Modal(c.Key("openwith"), &fs.withOpen, func() {
-		ui.Column(c).Gap(14).Width(380).Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				fileImage(c, entryIcon(sftpsvc.Entry{Name: name}), 30)
-				ui.Text(c, m.OpenWithTitle(shownName(name))).FontSize(theme.Title3).FontWeight(600).Shrink(1).MinWidth(0).SingleLine()
-			})
-			ui.Text(c, m.OpenWithMessage()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			if w.remote {
-				ui.Text(c, m.OpenWithCopyNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-				if sftpsvc.Executable(name) {
-					col := tok.Warning
-					ui.Row(c).FillWidth().Padding(6, 10).Gap(theme.Space(2)).AlignItems(ui.Start).
-						Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-						ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(col).Margin(2, 0, 0, 0)
-						ui.Text(c, m.OpenExecMessage(shownName(name))).FontSize(theme.Footnote).Grow(1).Shrink(1)
-					})
-				}
+func (a *App) withView(cn *conn, tok theme.Tokens, m locales.Messages) {
+	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
+		anew(func() *withAsk { return fs.with }, func(w *withAsk) {
+			if w == nil {
+				return
 			}
-			ui.Column(c).Gap(8).FillWidth().Margin(4, 0, 0, 0).Children(func() {
-				choice := func(label string, primary, disabled bool) bool {
-					el, ok := pillEl(c, label, primary, false, disabled)
-					el.FillWidth()
-					return ok
-				}
-				switch {
-				case w.how == nil:
-					if choice(m.OpenWithDefault(), true, a.p.OpenPath == nil) {
-						fs.withOpen = false
-						a.openOutside(cn, w, extHow{system: true})
-					}
-					if choice(m.ChooseApp(), false, a.p.OpenWith == nil) {
-						fs.withOpen = false
-						a.openOutside(cn, w, extHow{choose: true, title: m.ChooseAppTitle(shownName(name))})
-					}
-				default:
-					label := m.OpenWithDefault()
-					if w.how.choose {
-						label = m.ChooseApp()
-					} else if w.how.editor != nil {
-						label = m.OpenAnyway()
-					}
-					if choice(label, true, false) {
-						fs.withOpen = false
-						a.openOutside(cn, w, *w.how)
-					}
-				}
-				if choice(m.OpenAsText(), false, false) {
-					fs.withOpen = false
-					if w.data != nil {
-						a.openFileEditor(cn, w.remote, w.path, w.data, w.ver)
-					} else {
-						a.editFile(cn, w.remote, w.path, w.size, true)
-					}
-				}
-				if w.remote && choice(m.DownloadTo(), false, a.p.PickFolder == nil) {
-					fs.withOpen = false
-					a.downloadTo(cn, []string{w.path}, m)
-				}
-				if choice(m.Cancel(), false, false) {
-					fs.withOpen = false
-				}
+			name := func() string { return sideBase(w.remote, w.path) }
+			modal(&fs.withOpen, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(14), style.Width(380)).Children(func() {
+					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+						anew(func() *fileicons.Icon { return entryIcon(sftpsvc.Entry{Name: name()}) }, func(v *fileicons.Icon) {
+							fileImage(v, 30)
+						})
+						ui.Text(val(func() string { return m.OpenWithTitle(shownName(name())) })).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.Shrink(1), style.MinWidth(0), style.SingleLine(true))
+					})
+					ui.Text(m.OpenWithMessage()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+					show(func() bool { return w.remote }, func() {
+						ui.Text(m.OpenWithCopyNote()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+						show(func() bool { return sftpsvc.Executable(name()) }, func() {
+							col := tok.Warning
+							ui.Row().Style(style.Width(style.Fill), style.Padding(6, 10), style.Gap(theme.Space(2)), style.Align(style.Start), style.Radius(theme.RadiusControl), style.Background(col.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.22))).Children(func() {
+								ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col), style.Margin(2, 0, 0, 0))
+								ui.Text(val(func() string { return m.OpenExecMessage(shownName(name())) })).Style(style.FontSize(theme.Footnote), style.Grow(1), style.Shrink(1))
+							})
+						})
+					})
+					ui.Column().Style(style.Gap(8), style.Width(style.Fill), style.Margin(4, 0, 0, 0)).Children(func() {
+						choice := func(label string, primary, disabled bool, do func()) {
+							pill(label, primary, false, disabled, func() {
+								fs.withOpen = false
+								do()
+							}).Style(style.Width(style.Fill))
+						}
+						switch {
+						case w.how == nil:
+							choice(m.OpenWithDefault(), true, a.p.OpenPath == nil, func() {
+								a.openOutside(cn, w, extHow{system: true})
+							})
+							choice(m.ChooseApp(), false, a.p.OpenWith == nil, func() {
+								a.openOutside(cn, w, extHow{choose: true, title: m.ChooseAppTitle(shownName(name()))})
+							})
+						default:
+							label := m.OpenWithDefault()
+							if w.how.choose {
+								label = m.ChooseApp()
+							} else if w.how.editor != nil {
+								label = m.OpenAnyway()
+							}
+							choice(label, true, false, func() { a.openOutside(cn, w, *w.how) })
+						}
+						choice(m.OpenAsText(), false, false, func() {
+							if w.data != nil {
+								a.openFileEditor(cn, w.remote, w.path, w.data, w.ver)
+							} else {
+								a.editFile(cn, w.remote, w.path, w.size, true)
+							}
+						})
+						if w.remote {
+							choice(m.DownloadTo(), false, a.p.PickFolder == nil, func() { a.downloadTo(cn, []string{w.path}, m) })
+						}
+						choice(m.Cancel(), false, false, func() {})
+					})
+				})
+			})
+			when(func() bool { return !fs.withOpen && fs.with == w }, func() {
+				fs.with = nil
 			})
 		})
-	}), tok)
-	if !fs.withOpen && fs.with == w {
-		fs.with = nil
-	}
+	})
 }
 
 // localCopies are the copies of remote files a files pane opened in

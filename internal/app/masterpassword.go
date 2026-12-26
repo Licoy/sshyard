@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -154,81 +155,96 @@ func (a *App) masterPasswordDone(m locales.Messages, f *masterPwForm, err error)
 }
 
 // masterPasswordView is the local master password sheet.
-func (a *App) masterPasswordView(c *ui.Context, m locales.Messages) {
-	f := a.masterPw
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	title, note, action := m.MasterPasswordUnlockTitle(), m.MasterPasswordUnlockNote(), m.MasterPasswordUnlock()
-	switch f.mode {
-	case masterPwSetup:
-		title, note, action = m.MasterPasswordSetupTitle(), m.MasterPasswordSetupNote(), m.Save()
-	case masterPwChange:
-		title, note, action = m.MasterPasswordChangeTitle(), "", m.Save()
-	case masterPwSystem:
-		title, note, action = m.MasterPasswordSystemTitle(), m.MasterPasswordSystemNote(), m.MasterPasswordSystemTitle()
-	}
-	sheet(stickyModal(c, &a.masterPwOpen, func() {
-		ui.Column(c).Gap(18).Width(420).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Password, tok.TintAt(6), 36)
-				sheetTitle(c, title)
-			})
-			// Each field submits the sheet; the first one holds the focus.
-			first := true
-			field := func(key, label string, value *string) {
-				ui.Field(c, label, func() {
-					in := formTextInput(c.Key(key), value).Password().Disabled(f.busy)
-					if first {
-						in.AutoFocus()
-						a.masterPwHold.apply(c, f, in)
-						first = false
-					}
-					if in.Submitted() {
-						a.SubmitMasterPassword(m)
-					}
+func (a *App) masterPasswordView(m locales.Messages) {
+	anew(func() *masterPwForm { return a.masterPw }, func(f *masterPwForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		title, note, action := m.MasterPasswordUnlockTitle(), m.MasterPasswordUnlockNote(), m.MasterPasswordUnlock()
+		switch f.mode {
+		case masterPwSetup:
+			title, note, action = m.MasterPasswordSetupTitle(), m.MasterPasswordSetupNote(), m.Save()
+		case masterPwChange:
+			title, note, action = m.MasterPasswordChangeTitle(), "", m.Save()
+		case masterPwSystem:
+			title, note, action = m.MasterPasswordSystemTitle(), m.MasterPasswordSystemNote(), m.MasterPasswordSystemTitle()
+		}
+		stickyModal(&a.masterPwOpen, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(s.Gap(18), s.Width(420)).Children(func() {
+				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+					tile(icons.Password, tok.TintAt(6), 36)
+					sheetTitle(title)
 				})
-			}
-			ui.Form(c, func() {
-				switch f.mode {
-				case masterPwUnlock:
-					field("mp:pw", m.MasterPassword(), &f.password)
-				case masterPwSetup:
-					field("mp:pw", m.MasterPassword(), &f.password)
-					field("mp:confirm", m.ConfirmPassword(), &f.confirm)
-				case masterPwChange:
-					field("mp:current", m.CurrentMasterPassword(), &f.current)
-					field("mp:pw", m.NewMasterPassword(), &f.password)
-					field("mp:confirm", m.ConfirmPassword(), &f.confirm)
-				case masterPwSystem:
-					field("mp:current", m.CurrentMasterPassword(), &f.current)
+				// Each field submits the sheet; the first one holds the focus.
+				first := true
+				field := func(key, label string, value *string) {
+					ui.Field(label, func() {
+						in := formTextInput(value).Password(true).OnSubmit(func() {
+							a.SubmitMasterPassword(m)
+						}).Disabled(val(func() bool { return f.busy }))
+						if first {
+							in.AutoFocus()
+							a.masterPwHold.apply(f, in)
+							first = false
+						}
+					})
 				}
-			})
-			if note != "" {
-				ui.Text(c, note).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.masterPwOpen = false
+				ui.Form(func() {
+					anew(func() int {
+						switch f.mode {
+						case masterPwUnlock:
+							return 1
+						case masterPwSetup:
+							return 2
+						case masterPwChange:
+							return 3
+						case masterPwSystem:
+							return 4
+						}
+						return 0
+					}, func(v int) {
+						switch v {
+						case 1: // masterPwUnlock
+							field("mp:pw", m.MasterPassword(), &f.password)
+						case 2: // masterPwSetup
+							field("mp:pw", m.MasterPassword(), &f.password)
+							field("mp:confirm", m.ConfirmPassword(), &f.confirm)
+						case 3: // masterPwChange
+							field("mp:current", m.CurrentMasterPassword(), &f.current)
+							field("mp:pw", m.NewMasterPassword(), &f.password)
+							field("mp:confirm", m.ConfirmPassword(), &f.confirm)
+						case 4: // masterPwSystem
+							field("mp:current", m.CurrentMasterPassword(), &f.current)
+						}
+					})
+				})
+				if note != "" {
+					ui.Text(note).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
 				}
-				if pill(c, action, true, false, f.busy) {
-					a.SubmitMasterPassword(m)
-				}
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.Danger))
+				})
+				ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(tok.Line))
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.masterPwOpen = false
+					})
+					pill(action, true, false, func() bool { return f.busy }, func() {
+						a.SubmitMasterPassword(m)
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.masterPwOpen && a.masterPw == f {
-		// Cancelled: the action waiting on an unlock is dropped, as the
-		// unlock failure's Cancel does.
-		if f.unlocks() {
-			a.unlock.after = nil
-		}
-		a.closeMasterPassword()
-	}
+		when(func() bool { return !a.masterPwOpen && a.masterPw == f }, func() {
+			// Cancelled: the action waiting on an unlock is dropped, as the
+			// unlock failure's Cancel does.
+			if f.unlocks() {
+				a.unlock.after = nil
+			}
+			a.closeMasterPassword()
+		})
+	})
 }

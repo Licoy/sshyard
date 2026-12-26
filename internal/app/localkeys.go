@@ -14,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 )
@@ -194,53 +195,50 @@ func (a *App) commitAgentSocket() {
 	}
 }
 
-func (a *App) agentSocketField(g *settingsGroup, m locales.Messages, s *settings.Settings) (changed bool) {
-	c, e := g.c, &a.socketEditor
+func (a *App) agentSocketField(g *settingsGroup, m locales.Messages, s *settings.Settings, changed func()) {
+	e := &a.socketEditor
 	g.row(m.LocalKeysAgentSocket(), m.LocalKeysAgentSocketNote(), func() {
-		ui.Column(c).Width(theme.Space(64)).Gap(theme.Space(1)).Children(func() {
-			in := formTextInput(c.Key("localkeys:socket"), &e.input).Label(m.LocalKeysAgentSocket()).FillWidth()
-			if in.Changed() {
-				e.dirty = true
-			}
-			focused := in.Focused()
-			switch {
-			case in.Submitted() || in.FocusLeft() || (e.focused && !focused):
-				changed = a.saveAgentSocket(s)
-			case focused && e.dirty && in.Shortcut(0, ui.KeyEscape):
-				e.input, e.dirty = s.AgentSocket, false
-			}
-			e.focused = focused
-			if !session.ValidAgentSocket(a.agentPath(e.input)) {
-				ui.Text(c, m.LocalKeysAgentSocketInvalid()).FontSize(theme.Caption).TextColor(g.tok.Danger)
-			}
+		ui.Column().Style(style.Width(theme.Space(64)), style.Gap(theme.Space(1))).Children(func() {
+			in := formTextInput(&e.input)
+			settled(in, func() {
+				if a.saveAgentSocket(s) {
+					changed()
+				}
+			}, func() bool { return e.dirty }, func() { e.input, e.dirty = s.AgentSocket, false })
+			in.Label(m.LocalKeysAgentSocket()).Style(style.Width(style.Fill)).OnChange(func() { e.dirty = true })
+			ui.Watch(func() bool { return in.Focused() }, func(on, _ bool) { e.focused = on })
+			show(func() bool { return !session.ValidAgentSocket(a.agentPath(e.input)) }, func() {
+				ui.Text(m.LocalKeysAgentSocketInvalid()).Style(style.FontSize(theme.Caption), style.TextColor(g.tok.Danger))
+			})
 		})
 	})
-	return changed
 }
 
 // localKeysSection: whether hosts asking for their password first try
 // the keys of this computer, whether MCP connections may, and the
 // passphrases remembered for them.
-func (a *App) localKeysSection(c *ui.Context, m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
-	a.settingsSection(c, tok, icons.Key, m.LocalKeysSection(), func(g *settingsGroup) {
-		if session.AgentSocketSupported && a.agentSocketField(g, m, s) {
-			*changed = true
+func (a *App) localKeysSection(m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
+	a.settingsSection(tok, icons.Key, m.LocalKeysSection(), func(g *settingsGroup) {
+		if session.AgentSocketSupported {
+			a.agentSocketField(g, m, s, func() {
+				*changed = true
+			})
 		}
 		g.row(m.LocalKeysTry(), m.LocalKeysTryNote(), func() {
-			a.lkChoice = s.LocalKeys
-			if formSwitch(c.Key("localkeys"), &a.lkChoice).Label(m.LocalKeysTry()).Changed() {
+			linked(&a.lkChoice, func() bool { return s.LocalKeys })
+			formSwitch(&a.lkChoice).Label(m.LocalKeysTry()).OnChange(func() {
 				s.LocalKeys, *changed = a.lkChoice, true
-			}
+			})
 		})
 		g.row(m.LocalKeysMCP(), m.LocalKeysMCPNote(), func() {
-			a.lkMCPChoice = s.LocalKeysMCP && s.LocalKeys
-			if formDisabled(formSwitch(c.Key("localkeys:mcp"), &a.lkMCPChoice).Label(m.LocalKeysMCP()), !s.LocalKeys).Changed() {
+			linked(&a.lkMCPChoice, func() bool { return s.LocalKeysMCP && s.LocalKeys })
+			formDisabled(formSwitch(&a.lkMCPChoice).Label(m.LocalKeysMCP()), val(func() bool { return !s.LocalKeys })).OnChange(func() {
 				s.LocalKeysMCP, *changed = a.lkMCPChoice, true
-			}
+			})
 		})
-		for _, r := range a.lk.Remembered() {
-			g.row(m.RememberedKeyPassphrase(filepath.Base(r.Path)), a.homePath(r.Path)+" · "+r.Fingerprint, func() {
-				if iconButton(c, "localkey:forget:"+r.ID, icons.Delete, m.ForgetKeyPassphrase()) {
+		rows(func() []localkeys.Remembered { return a.lk.Remembered() }, func(_ int, r localkeys.Remembered) {
+			g.liveRow(m.RememberedKeyPassphrase(filepath.Base(r.Path)), func() string { return a.homePath(r.Path) + " · " + r.Fingerprint }, func() {
+				iconButton(icons.Delete, m.ForgetKeyPassphrase(), func() {
 					a.withSecrets(func() {
 						if err := a.forgetLocalKey(r.ID); err != nil {
 							a.toast(func(m locales.Messages) ui.Toast {
@@ -248,8 +246,8 @@ func (a *App) localKeysSection(c *ui.Context, m locales.Messages, tok theme.Toke
 							})
 						}
 					})
-				}
+				})
 			})
-		}
+		})
 	})
 }

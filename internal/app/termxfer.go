@@ -25,6 +25,7 @@ import (
 	"github.com/Licoy/sshyard/internal/zmodem"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -570,13 +571,13 @@ func (a *App) xferEnded(id int, mode xferMode, proto string, ctx context.Context
 
 // xferKey handles a key on a terminal whose transfer asks or runs: Ctrl+C
 // stops it, other keys go nowhere. It reports whether it took ev.
-func (a *App) xferKey(cn *conn, ev ui.InputEvent) bool {
+func (a *App) xferKey(cn *conn, ev inputEvent) bool {
 	// The pane's own lock, not the session's output's, on each key.
 	if cn.xfer == nil || !cn.xfer.active() {
 		return false
 	}
 	switch ev.Kind {
-	case ui.InputKeyDown:
+	case inputKeyDown:
 		if isAppShortcut(a.settings.Shortcuts, ev.Key, ev.Mods) {
 			return false
 		}
@@ -584,122 +585,141 @@ func (a *App) xferKey(cn *conn, ev ui.InputEvent) bool {
 			cn.xfer.cancel()
 		}
 		return true
-	case ui.InputKeyUp, ui.InputText, ui.InputCompose:
+	case inputKeyUp, inputText, inputCompose:
 		return true
 	}
 	return false
 }
 
 // xferAskView is the question of a transfer a terminal's shell started.
-func (a *App) xferAskView(c *ui.Context, m locales.Messages) {
-	ask := a.xfer.ask
-	if ask == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &ask.open, func() {
-		ui.Column(c).Gap(14).Width(440).Children(func() {
-			if ask.mode == xferDownload {
-				sheetTitle(c, m.TermXferReceiveTitle())
-				ui.Text(c, m.TermXferReceiveBody(ask.host, ask.proto)).FontSize(theme.Body)
-			} else {
-				sheetTitle(c, m.TermXferSendTitle())
-				ui.Text(c, m.TermXferSendBody(ask.host, ask.proto)).FontSize(theme.Body)
-			}
-			ui.Text(c, a.oscPaneName(m, ask.pane)).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			var downloadDir string
-			if ask.mode == xferDownload {
-				downloadDir = a.termXferDownloadsDir()
-				if downloadDir != "" {
-					ui.Text(c, m.TermXferSavePath(downloadDir)).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Tooltip(downloadDir)
-				}
-				ui.Text(c, m.TermXferNoOverwrite()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				if pill(c, m.Cancel(), false, false, false) {
-					a.answerXfer(ask, xferReply{})
-				}
-				ui.Spacer(c)
-				switch ask.mode {
-				case xferDownload:
-					if pill(c, m.TermXferChooseFolder(), false, false, a.p.PickFolder == nil) {
-						a.pickXfer(ask, m, true)
+func (a *App) xferAskView(m locales.Messages) {
+	anew(func() *xferAsk { return a.xfer.ask }, func(ask *xferAsk) {
+		if ask == nil {
+			return
+		}
+		tok := currentTokens()
+		modal(&ask.open, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(14), style.Width(440)).Children(func() {
+				show(func() bool { return ask.mode == xferDownload }, func() {
+					sheetTitle(m.TermXferReceiveTitle())
+					ui.Text(val(func() string { return m.TermXferReceiveBody(ask.host, ask.proto) })).Style(style.FontSize(theme.Body))
+				}, func() {
+					sheetTitle(m.TermXferSendTitle())
+					ui.Text(val(func() string { return m.TermXferSendBody(ask.host, ask.proto) })).Style(style.FontSize(theme.Body))
+				})
+				ui.Text(val(func() string { return a.oscPaneName(m, ask.pane) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				var downloadDir string
+				show(func() bool { return ask.mode == xferDownload }, func() {
+					downloadDir = a.termXferDownloadsDir()
+					if downloadDir != "" {
+						ui.Text(m.TermXferSavePath(downloadDir)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true)).Tooltip(downloadDir)
 					}
-					if pill(c, m.TermXferSaveDownloads(), true, false, false) {
-						a.answerXfer(ask, xferReply{dir: downloadDir, m: m})
-					}
-				default:
-					if ask.mode == xferUploadDir {
-						if pill(c, m.TermXferChooseFolder(), false, false, a.p.PickFolder == nil) {
-							a.pickXfer(ask, m, true)
+					ui.Text(m.TermXferNoOverwrite()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+				})
+				ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					pill(m.Cancel(), false, false, false, func() {
+						a.answerXfer(ask, xferReply{})
+					})
+					ui.Spacer()
+					anew(func() int {
+						switch ask.mode {
+						case xferDownload:
+							return 1
+						default:
+							return 2
 						}
-					}
-					if pill(c, m.TermXferChooseFiles(), true, false, a.p.PickFiles == nil) {
-						a.pickXfer(ask, m, false)
-					}
-				}
+					}, func(v int) {
+						switch v {
+						case 1: // xferDownload
+							pill(m.TermXferChooseFolder(), false, false, func() bool { return a.p.PickFolder == nil }, func() {
+								a.pickXfer(ask, m, true)
+							})
+							pill(m.TermXferSaveDownloads(), true, false, false, func() {
+								a.answerXfer(ask, xferReply{dir: downloadDir, m: m})
+							})
+						case 2: //
+							show(func() bool { return ask.mode == xferUploadDir }, func() {
+								pill(m.TermXferChooseFolder(), false, false, func() bool { return a.p.PickFolder == nil }, func() {
+									a.pickXfer(ask, m, true)
+								})
+							})
+							pill(m.TermXferChooseFiles(), true, false, func() bool { return a.p.PickFiles == nil }, func() {
+								a.pickXfer(ask, m, false)
+							})
+						}
+					})
+				})
 			})
 		})
-	}), tok)
-	if !ask.open && !ask.picked && a.xfer.ask == ask {
-		// Closed with Escape or a click outside.
-		a.answerXfer(ask, xferReply{})
-	}
+		when(func() bool { return !ask.open && !ask.picked && a.xfer.ask == ask }, func() {
+			// Closed with Escape or a click outside.
+			a.answerXfer(ask, xferReply{})
+		})
+	})
 }
 
 // xferBanner shows how the transfer of cn's terminal goes, if one does.
-func (a *App) xferBanner(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	if cn.xfer == nil {
-		return
-	}
-	run := cn.xfer.running()
-	if run == nil {
-		return
-	}
-	s := run.shown(c.Now())
-	col := tok.Accent
-	ic := icons.Download
-	if run.upload {
-		ic = icons.Upload
-	}
-	ui.Row(c.Key("xfer")).Margin(0, 8, 8, 8).Padding(6, 8, 6, 12).MinHeight(36).Gap(8).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-		ui.Icon(c, ic.SVG).Size(14, 14).Shrink(0).TextColor(col)
-		ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			title := m.TermXferWaiting(run.proto)
-			switch {
-			case s.name != "" && run.upload:
-				title = m.TermXferSending(shownName(path.Base(s.name)))
-			case s.name != "":
-				title = m.TermXferReceiving(shownName(path.Base(s.name)))
-			}
-			ui.Text(c, title).FontSize(theme.Footnote).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
-			if s.name == "" {
+func (a *App) xferBanner(cn *conn, tok theme.Tokens, m locales.Messages) {
+	c := ui.Current()
+	show(func() bool { return !(cn.xfer == nil) }, func() {
+		anew(func() *xferRun { return cn.xfer.running() }, func(run *xferRun) {
+			if run == nil {
 				return
 			}
-			parts := []string{run.proto}
-			if s.total > 1 {
-				parts = append(parts, m.TermXferCount(strconv.Itoa(s.n), strconv.Itoa(s.total)))
+			s := func() xferShown { return run.shown(c.Now()) }
+			col := tok.Accent
+			ic := func() *icons.Icon {
+				ic := icons.Download
+				if run.upload {
+					ic = icons.Upload
+				}
+				return ic
 			}
-			if s.size >= 0 {
-				parts = append(parts, m.TermXferBytes(humanSize(s.done), humanSize(s.size)))
-			} else {
-				parts = append(parts, humanSize(s.done))
-			}
-			if s.speed > 0 {
-				parts = append(parts, humanSize(int64(s.speed))+"/s")
-			}
-			ui.Text(c, strings.Join(parts, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).MinWidth(0)
-			if s.size > 0 {
-				ui.Progress(c, min(float64(s.done)/float64(s.size), 1)).FillWidth()
-			}
+			ui.Row().Key("xfer").Style(style.Margin(0, 8, 8, 8), style.Padding(6, 8, 6, 12), style.MinHeight(36), style.Gap(8), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(col.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.22))).Children(func() {
+				ui.Icon(val(func() *ui.SVG { return ic().SVG })).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col))
+				ui.Column().Style(style.Gap(4), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+					title := func() string {
+						title := m.TermXferWaiting(run.proto)
+						switch {
+						case s().name != "" && run.upload:
+							title = m.TermXferSending(shownName(path.Base(s().name)))
+						case s().name != "":
+							title = m.TermXferReceiving(shownName(path.Base(s().name)))
+						}
+						return title
+					}
+					ui.Text(val(title)).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+					show(func() bool { return !(s().name == "") }, func() {
+						parts := func() []string {
+							parts := []string{run.proto}
+							if s().total > 1 {
+								parts = append(parts, m.TermXferCount(strconv.Itoa(s().n), strconv.Itoa(s().total)))
+							}
+							if s().size >= 0 {
+								parts = append(parts, m.TermXferBytes(humanSize(s().done), humanSize(s().size)))
+							} else {
+								parts = append(parts, humanSize(s().done))
+							}
+							if s().speed > 0 {
+								parts = append(parts, humanSize(int64(s().speed))+"/s")
+							}
+							return parts
+						}
+						ui.Text(val(func() string { return strings.Join(parts(), " · ") })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+						show(func() bool { return s().size > 0 }, func() {
+							ui.ProgressBar(val(func() float64 { return min(float64(s().done)/float64(s().size), 1) })).Style(style.Width(style.Fill))
+						})
+					})
+				})
+				IconButton{Icon: icons.Close, Label: m.TermXferCancel(), Size: Small, Danger: true}.Show(func() {
+					cn.xfer.cancel()
+				})
+			})
+			tick(func() time.Duration { return 250 * time.Millisecond })
 		})
-		if (IconButton{Icon: icons.Close, Label: m.TermXferCancel(), Size: Small, Danger: true}).Clicked(c, "xfer-cancel") {
-			cn.xfer.cancel()
-		}
 	})
-	c.After(250 * time.Millisecond)
 }
 
 // dropOnRemote sends files dropped on a remote terminal right away when a
@@ -764,69 +784,85 @@ func (a *App) sendDropped(d *xferDrop, proto string) {
 }
 
 // xferDropView asks how files dropped on a remote terminal go.
-func (a *App) xferDropView(c *ui.Context, m locales.Messages) {
-	d := a.xfer.drop
-	if d == nil {
-		return
-	}
-	zOn, tOn := a.settings.ZmodemEnabled(), a.settings.TrzszEnabled()
-	showRz := zOn && !d.dirs
-	showTrz := tOn
-	if !showRz && !showTrz {
-		a.xfer.drop = nil
-		return
-	}
-	tok := currentTokens(c)
-	host := ""
-	if cn := a.conns[d.pane]; cn != nil {
-		host = cn.host.Label()
-	}
-	rzCmd := settings.BuildRzCommand(a.settings.TerminalTransfer.RzArgs)
-	trzCmd := settings.BuildTrzCommand(a.settings.TerminalTransfer.TrzArgs, d.dirs)
-	var preview string
-	switch {
-	case showRz && showTrz:
-		preview = rzCmd + " / " + trzCmd
-	case showRz:
-		preview = rzCmd
-	default:
-		preview = trzCmd
-	}
-	rzPrimary := showRz && (!showTrz || a.settings.EffectiveDropProtocol() == settings.TermDropZmodem)
-	trzPrimary := showTrz && !rzPrimary
-	sheet(ui.Modal(c, &d.open, func() {
-		ui.Column(c).Gap(14).Width(440).Children(func() {
-			sheetTitle(c, m.TermXferDropTitle(strconv.Itoa(len(d.files)), host))
-			ui.Text(c, m.TermXferDropBody()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			ui.Text(c, m.TermXferDropCmd(preview)).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			if d.altScreen {
-				notice(c, "xfer:alt", icons.Warning, tok.Warning, m.TermXferDropAltScreen())
+func (a *App) xferDropView(m locales.Messages) {
+	anew(func() *xferDrop { return a.xfer.drop }, func(d *xferDrop) {
+		if d == nil {
+			return
+		}
+		zOn := func() bool { return a.settings.ZmodemEnabled() }
+		tOn := func() bool { return a.settings.TrzszEnabled() }
+		showRz := func() bool { return zOn() && !d.dirs }
+		showTrz := tOn
+		when(func() bool { return !showRz() && !showTrz() }, func() { a.xfer.drop = nil })
+		show(func() bool { return showRz() || showTrz() }, func() {
+			tok := currentTokens()
+			host := func() string {
+				host := ""
+				if cn := a.conns[d.pane]; cn != nil {
+					host = cn.host.Label()
+				}
+				return host
 			}
-			if d.dirs {
-				ui.Text(c, m.TermXferDropDirs()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			rzCmd := func() string { return settings.BuildRzCommand(a.settings.TerminalTransfer.RzArgs) }
+			trzCmd := func() string { return settings.BuildTrzCommand(a.settings.TerminalTransfer.TrzArgs, d.dirs) }
+			preview := func() string {
+				var preview string
+				switch {
+				case showRz() && showTrz():
+					preview = rzCmd() + " / " + trzCmd()
+				case showRz():
+					preview = rzCmd()
+				default:
+					preview = trzCmd()
+				}
+				return preview
 			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				if pill(c, m.Cancel(), false, false, false) {
-					d.open = false
-				}
-				ui.Spacer(c)
-				if showRz {
-					if pill(c, m.TermXferDropRz(), rzPrimary, false, false) {
-						a.sendDropped(d, protoZmodem)
-					}
-				}
-				if showTrz {
-					if pill(c, m.TermXferDropTrz(), trzPrimary, false, false) {
-						a.sendDropped(d, protoTrzsz)
-					}
-				}
+			rzPrimary := func() bool {
+				return showRz() && (!showTrz() || a.settings.EffectiveDropProtocol() == settings.TermDropZmodem)
+			}
+			trzPrimary := func() bool { return showTrz() && !rzPrimary() }
+			modal(&d.open, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(14), style.Width(440)).Children(func() {
+					anew(func() string { return m.TermXferDropTitle(strconv.Itoa(len(d.files)), host()) }, func(v string) {
+						sheetTitle(v)
+					})
+					ui.Text(m.TermXferDropBody()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+					ui.Text(val(func() string { return m.TermXferDropCmd(preview()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					show(func() bool { return d.altScreen }, func() {
+						notice("xfer:alt", icons.Warning, tok.Warning, m.TermXferDropAltScreen())
+					})
+					show(func() bool { return d.dirs }, func() {
+						ui.Text(m.TermXferDropDirs()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					})
+					ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+					ui.Row().Style(style.Gap(8)).Children(func() {
+						pill(m.Cancel(), false, false, false, func() {
+							d.open = false
+						})
+						ui.Spacer()
+						show(showRz, func() {
+							anew(rzPrimary, func(primary bool) {
+								pill(m.TermXferDropRz(), primary, false, false, func() {
+									a.sendDropped(d, protoZmodem)
+								})
+							})
+						})
+						show(showTrz, func() {
+							anew(trzPrimary, func(primary bool) {
+								pill(m.TermXferDropTrz(), primary, false, false, func() {
+									a.sendDropped(d, protoTrzsz)
+								})
+							})
+						})
+					})
+				})
+			})
+			when(func() bool { return !d.open && a.xfer.drop == d }, func() {
+				a.xfer.drop = nil
 			})
 		})
-	}), tok)
-	if !d.open && a.xfer.drop == d {
-		a.xfer.drop = nil
-	}
+	})
 }
 
 // localSink saves received files below dir, never over what is there: a

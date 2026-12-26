@@ -7,6 +7,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -181,12 +182,6 @@ func (g *clipGate) takeUndo(pane int) (old, wrote string, ok bool) {
 	return old, wrote, true
 }
 
-func (g *clipGate) dropUndo(pane int) {
-	if p := g.peek(pane); p != nil {
-		p.clearUndo()
-	}
-}
-
 // undoLeft is how long the snapshot stays restorable.
 func (g *clipGate) undoLeft(pane int) time.Duration {
 	p := g.peek(pane)
@@ -302,14 +297,21 @@ func (a *App) applyClip(id int, host, data string, eff clipEffect) {
 		// this write: a merged write must not keep a dead Undo.
 		left := a.clip.undoLeft(id)
 		a.toast(func(m locales.Messages) ui.Toast {
+			// The toast closes, ending the snapshot, before its action runs.
+			var old, wrote string
+			var ok bool
 			t := ui.Toast{
 				ID: oscID("write", id), Title: m.Osc52Wrote(host, n),
-				OnClose: func() { a.clip.dropUndo(id) },
+				OnClose: func() { old, wrote, ok = a.clip.takeUndo(id) },
 			}
 			if left > 0 {
 				t.Timeout = left
 				t.Action = m.Osc52Undo()
-				t.OnAction = func() { a.undoOSC52(id) }
+				t.OnAction = func() {
+					if ok {
+						a.undoOSC52(id, old, wrote)
+					}
+				}
 			}
 			return t
 		})
@@ -319,21 +321,18 @@ func (a *App) applyClip(id int, host, data string, eff clipEffect) {
 // wakeUndo closes a write toast when its snapshot is discarded. The
 // toast timer pauses while the pointer rests on it, so this asks for a
 // frame at the absolute deadline.
-func (a *App) wakeUndo(c *ui.Context) {
+func (a *App) wakeUndo() {
+	c := ui.Current()
 	dead, next := a.clip.expireUndo(c.Now())
 	for _, id := range dead {
 		c.CloseToast(oscID("write", id))
 	}
 	if !next.IsZero() {
-		c.After(next.Sub(c.Now()))
+		a.wake(next.Sub(c.Now()))
 	}
 }
 
-func (a *App) undoOSC52(id int) {
-	old, wrote, ok := a.clip.takeUndo(id)
-	if !ok {
-		return
-	}
+func (a *App) undoOSC52(id int, old, wrote string) {
 	if a.svc.ReadClipboard() != wrote {
 		a.toast(func(m locales.Messages) ui.Toast {
 			return ui.Toast{ID: oscID("undone", id), Title: m.Osc52UndoGone()}
@@ -383,36 +382,38 @@ func (a *App) finishAsk(ask *oscAsk, always bool) {
 	a.applyClip(id, host, data, a.clip.allow(id, always))
 }
 
-func (a *App) oscAskView(c *ui.Context, m locales.Messages) {
-	ask := a.clipAsk
-	if ask == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &ask.open, func() {
-		ui.Column(c).Gap(14).Width(440).Children(func() {
-			sheetTitle(c, m.Osc52AskTitle())
-			ui.Text(c, m.Osc52AskFrom(ask.host, a.oscPaneName(m, ask.pane))).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			ui.Text(c, m.Osc52AskBytes(strconv.Itoa(len(ask.data)))).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			ui.Text(c, clipPreview(ask.data)).FontSize(theme.Body)
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				if pill(c, m.Osc52Deny(), false, false, false) {
-					ask.open = false
-				}
-				ui.Spacer(c)
-				if pill(c, m.Osc52AllowSession(), false, false, false) {
-					a.finishAsk(ask, true)
-				}
-				if pill(c, m.Osc52AllowOnce(), true, false, false) {
-					a.finishAsk(ask, false)
-				}
+func (a *App) oscAskView(m locales.Messages) {
+	on(func() *oscAsk { return a.clipAsk }, func(ask *oscAsk) {
+		if ask == nil {
+			return
+		}
+		tok := currentTokens()
+		modal(&ask.open, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(14), style.Width(440)).Children(func() {
+				sheetTitle(m.Osc52AskTitle())
+				ui.Text(val(func() string { return m.Osc52AskFrom(ask.host, a.oscPaneName(m, ask.pane)) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				ui.Text(val(func() string { return m.Osc52AskBytes(strconv.Itoa(len(ask.data))) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				ui.Text(val(func() string { return clipPreview(ask.data) })).Style(style.FontSize(theme.Body))
+				ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					pill(m.Osc52Deny(), false, false, false, func() {
+						ask.open = false
+					})
+					ui.Spacer()
+					pill(m.Osc52AllowSession(), false, false, false, func() {
+						a.finishAsk(ask, true)
+					})
+					pill(m.Osc52AllowOnce(), true, false, false, func() {
+						a.finishAsk(ask, false)
+					})
+				})
 			})
 		})
-	}), tok)
-	if !ask.open && a.clipAsk == ask {
-		a.clipAsk = nil
-	}
+		when(func() bool { return !ask.open && a.clipAsk == ask }, func() {
+			a.clipAsk = nil
+		})
+	})
 }
 
 // clipPreview is the first 200 runes of a paste, made safe to show.

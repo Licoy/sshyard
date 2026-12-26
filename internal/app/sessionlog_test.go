@@ -200,7 +200,7 @@ func TestSessionLogOfHost(t *testing.T) {
 	if !strings.Contains(got, "before\n--- reconnected · ") || !strings.Contains(got, " ---\nafter\n") {
 		t.Fatalf("log %q", got)
 	}
-	tt.Frame()
+	frame(tt)
 	a.watchLogs(locales.In("en"))
 	if c.log != nil {
 		t.Fatal("a log stopped by hand started again")

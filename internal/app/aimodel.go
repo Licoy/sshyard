@@ -7,6 +7,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,21 +53,21 @@ func submittedModel(groups [][]modelChoice, current *settings.AIProvider, query 
 	return first
 }
 
-func (a *App) modelBanner(c *ui.Context, cn *conn, p *settings.AIProvider) {
-	tok, m := currentTokens(c), locales.In(c.Locale())
-	ui.Column(c.Key("modelbar")).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(2)).
-		Radius(theme.RadiusControl).Background(tok.Warning.Alpha(0.12)).Border(1, tok.Warning.Alpha(0.22)).Children(func() {
-		ui.Row(c).FillWidth().Gap(theme.Space(2)).Children(func() {
-			ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(tok.Warning)
-			ui.Text(c, m.AiUnlistedModel(cn.ai.model, p.Model)).FontSize(theme.Footnote).Wrap().Grow(1).Shrink(1)
+func (a *App) modelBanner(cn *conn, p *settings.AIProvider) {
+	c := ui.Current()
+	tok, m := currentTokens(), locales.In(c.Locale())
+	ui.Column().Key("modelbar").Style(style.Width(style.Fill), style.Padding(theme.Space(2)), style.Gap(theme.Space(2)), style.Radius(theme.RadiusControl), style.Background(tok.Warning.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(tok.Warning.Alpha(0.22))).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
+			ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Warning))
+			ui.Text(val(func() string { return m.AiUnlistedModel(cn.ai.model, p.Model) })).Style(style.FontSize(theme.Footnote), style.Grow(1), style.Shrink(1))
 		})
-		ui.Row(c).FillWidth().Wrap().Gap(theme.Space(2)).Children(func() {
-			if pill(c, m.AiUseDefaultModel(), true, false, false) {
+		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(theme.Space(2))).Children(func() {
+			pill(m.AiUseDefaultModel(), true, false, false, func() {
 				a.chooseModel(cn, p, p.Model)
-			}
-			if pill(c, m.AiKeepCustomModel(), false, false, false) {
+			})
+			pill(m.AiKeepCustomModel(), false, false, false, func() {
 				a.chooseModel(cn, p, cn.ai.model)
-			}
+			})
 		})
 	})
 }

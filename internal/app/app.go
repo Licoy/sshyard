@@ -161,7 +161,7 @@ type WindowSpec struct {
 	Width, Height int
 	// StateKey remembers the window's size and place between launches.
 	StateKey string
-	View     func(*ui.Context)
+	View     func()
 	// Closing is asked when the user closes the window; false keeps it
 	// open. It runs on no frame.
 	Closing func() bool
@@ -225,7 +225,7 @@ type conn struct {
 	// wake is how a terminal's session asks for frames, drawn the main
 	// window's frame (App.frame) that last drew it (see paneWake)
 	wake  paneWake
-	drawn uint64
+	drawn int
 	// wid is the id of the workspace window that last drew the pane, whose
 	// frames its session asks for (0 for the main one).
 	wid atomic.Int32
@@ -295,12 +295,10 @@ type conn struct {
 	// metCompact drops the words of the metrics bar, for a pane too
 	// narrow for them (metricsCompact)
 	metCompact bool
+	// metW are the widths of the metrics bar's items by key, as laid out.
+	metW map[string]float32
 	// metW is the width each item of the metrics bar took when last
 	// shown, by key, for laying out the bar before it is shown;
-	// metShown is metCompact as the bar was last shown, the mode of the
-	// widths the last frame measured
-	metW     map[string]float32
-	metShown bool
 	// ai is set for an AI pane. It has no session of its own.
 	ai *aiState
 	// log is a terminal's session log while it is kept (startLog);
@@ -414,8 +412,12 @@ type App struct {
 	queue  []func()
 	posted bool
 	closed bool
-	svc    ui.Services
+	svc    *window
 	live   bool
+	// waking is when what follows the clock is next read again (wake),
+	// and wakeOff calls that off.
+	waking  time.Time
+	wakeOff func()
 
 	attachmentPreview *aiAttachmentPreview
 
@@ -559,7 +561,7 @@ type App struct {
 	fileClip *fileClip
 	// winSvc are the services of the editor windows, by their conn,
 	// which invalidate redraws too. Under mu.
-	winSvc map[int]ui.Services
+	winSvc map[int]*window
 	// wins are the workspace windows, the main one first, which is main;
 	// focusWin is the one last focused, nextWin the number of the last
 	// one opened. wsSvc are the services of the others, by their id,
@@ -570,7 +572,7 @@ type App struct {
 	main            *winState
 	focusWin        *winState
 	nextWin         int
-	wsSvc           map[int]ui.Services
+	wsSvc           map[int]*window
 	quitting        atomic.Bool
 	extQuitApproved bool
 	updateCheck     bool
@@ -637,23 +639,18 @@ type App struct {
 	metMu     sync.Mutex
 	minimized bool
 	// metOn, metEvery and metMount are the settings controls.
-	// metMountFocus is set while the mount field has the keyboard, so
-	// leaving it or the settings page can save what was typed.
-	metOn         bool
-	metEvery      int
-	metMount      string
-	metMountFocus bool
+	metOn    bool
+	metEvery int
+	metMount string
 	// upMode is the uploaded files' permissions field, upModeFocus set
 	// while it has the keyboard; edForm is the external editors' sheet.
 	upMode      string
 	upModeFocus bool
 	// rzArgs and trzArgs are the terminal drag-and-drop upload flag fields.
-	rzArgs       string
-	rzArgsFocus  bool
-	trzArgs      string
-	trzArgsFocus bool
-	edForm       *editorsForm
-	edFormOpen   bool
+	rzArgs     string
+	trzArgs    string
+	edForm     *editorsForm
+	edFormOpen bool
 	// termCustom shows the terminal type setting's custom field, termText
 	// its text; termFocus is set while it has the keyboard (termTypeRow).
 	termCustom bool
@@ -682,9 +679,8 @@ type App struct {
 	// aiWait is the AI request timeout field, in seconds.
 	aiWait float64
 	// aiCalls is the tool-call limit field, empty for the default.
-	aiCalls      string
-	aiCallsFocus bool
-	aiModeIdx    int
+	aiCalls   string
+	aiModeIdx int
 	// review is the review model's settings controls.
 	review   reviewControls
 	aiHold   focusHold
@@ -876,7 +872,8 @@ func (disabledUpdates) OnChange(func()) (off func()) { return func() {} }
 
 // copySecret puts the secret s on the clipboard, marked as confidential
 // where the platform can (Platform.CopySecret), else as any text.
-func (a *App) copySecret(c *ui.Context, s string) {
+func (a *App) copySecret(s string) {
+	c := ui.Current()
 	if a.p.CopySecret == nil || a.p.CopySecret(s) != nil {
 		c.WriteClipboard(s)
 	}
@@ -1132,7 +1129,7 @@ func (a *App) post(fn func()) {
 func (a *App) invalidate() {
 	a.mu.Lock()
 	svc, live := a.svc, a.live
-	wins := make([]ui.Services, 0, len(a.winSvc)+len(a.wsSvc))
+	wins := make([]*window, 0, len(a.winSvc)+len(a.wsSvc))
 	for _, w := range a.winSvc {
 		wins = append(wins, w)
 	}

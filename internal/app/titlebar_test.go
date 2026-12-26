@@ -9,6 +9,7 @@ import (
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // TestTitleBarMultipleShells exercises shell-named tabs on every platform,
@@ -48,7 +49,7 @@ func TestTitleBar(t *testing.T) {
 		t.Errorf("updates: %d checks, page %v", upd.checks, a.page)
 	}
 	a.openSettings(prefAbout)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Close Settings")
 	if a.page == pageSettings {
 		t.Error("the settings button did not close them")
@@ -61,11 +62,11 @@ func TestTitleBar(t *testing.T) {
 		Unmaximize: func() { restores++ },
 		Close:      func() { closes++ },
 	})
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Minimize")
 	mustClick(t, tt, "Maximize")
 	a.SetMaximized(true)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Restore")
 	mustClick(t, tt, "Close Window")
 	if mins != 1 || maxes != 1 || restores != 1 || closes != 1 {
@@ -77,14 +78,14 @@ func TestTitleBarDragKeepsTerminalInput(t *testing.T) {
 	srv, sh := startScript(t, "ready")
 	a, tt := newTestApp(t)
 	connected(t, a, tt, srv)
-	tt.Frame()
+	frame(tt)
 	tt.Type("before drag")
 	expectRead(t, tt, sh, "before drag")
 
 	// Drag the empty part of the title bar, then type without clicking the terminal.
-	tt.Press(600, 8)
-	tt.Move(660, 28)
-	tt.Release(660, 28)
+	tt.Press(ui.Point{X: 600, Y: 8}, 0)
+	tt.MoveTo(ui.Point{X: 660, Y: 28})
+	tt.Release(ui.Point{X: 660, Y: 28})
 	tt.Type("after drag")
 	expectRead(t, tt, sh, "after drag")
 }
@@ -98,8 +99,8 @@ func TestTabs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	if len(a.ws.Tabs) != 2 || a.ws.Active != 1 {
 		t.Fatalf("tabs %d, active %d", len(a.ws.Tabs), a.ws.Active)
 	}
@@ -107,8 +108,8 @@ func TestTabs(t *testing.T) {
 	if !ok {
 		t.Fatalf("no tabs in %q", tt.Texts())
 	}
-	tt.ClickAt(first.X+first.W/2, first.Y+first.H/2)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2})
+	frame(tt)
 	if a.ws.Active != 0 {
 		t.Errorf("active %d after a click on the first tab", a.ws.Active)
 	}
@@ -126,21 +127,21 @@ func TestHostActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.selected = h.ID
-	tt.Move(600, 700) // over nothing
-	tt.Frame()
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: 600, Y: 700}) // over nothing
+	frame(tt)
+	frame(tt)
 	mustClick(t, tt, "More Actions")
 	mustClick(t, tt, "Favorite")
-	tt.Frame()
+	frame(tt)
 	if got, _ := a.Store().Get(h.ID); !got.Favorite {
 		t.Error("not a favorite")
 	}
 	// A favorite is listed twice; the chosen row is the favorites' one.
 	a.selected = "fav:" + h.ID
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "More Actions")
 	mustClick(t, tt, "Edit")
-	tt.Frame()
+	frame(tt)
 	if !a.editing || a.form == nil || a.form.orig.ID != h.ID {
 		t.Error("editor not open")
 	}
@@ -155,9 +156,9 @@ func TestTabsOverflow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt.Frame()
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
+	frame(tt)
 	if k := a.tabRoomShown(); k == 0 || k >= 12 {
 		t.Fatalf("%d tabs shown", k)
 	}
@@ -168,23 +169,23 @@ func TestTabsOverflow(t *testing.T) {
 	// The wheel moves along the tabs, away from the active one, which
 	// stays there until another is chosen.
 	from := a.tabStart
-	tt.Wheel(more.X+more.W/2, more.Y+more.H/2, 0, -40)
-	tt.Frame()
-	tt.Frame()
+	tt.Wheel(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2}, 0, -40, false, 0)
+	frame(tt)
+	frame(tt)
 	if a.tabStart != from-1 || a.ws.Active != 11 {
 		t.Errorf("wheel: from %d to %d, active %d", from, a.tabStart, a.ws.Active)
 	}
 	if err := tt.Click(strconv.Itoa(12-a.tabRoomShown()) + " more tabs"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	// The popover, not a native menu: a row for each tab not shown.
 	if !a.tabsOpen || menuOf(a) != nil {
 		t.Fatalf("no popover: open %v, menu %q", a.tabsOpen, menuOf(a))
 	}
 	// Its first row, under the button and level with its end.
-	tt.ClickAt(more.X+more.W-moreTabWidth/2, more.Y+more.H+6+5+18)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: more.X + more.W - moreTabWidth/2, Y: more.Y + more.H + 6 + 5 + 18})
+	frame(tt)
 	if a.tabsOpen {
 		t.Error("the popover stayed open")
 	}
@@ -262,8 +263,8 @@ func TestTabMenu(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		tt.Frame()
-		tt.Frame()
+		frame(tt)
+		frame(tt)
 	}
 	hosts := func() (s string) {
 		for _, tb := range a.ws.Tabs {
@@ -283,8 +284,8 @@ func TestTabMenu(t *testing.T) {
 		if err := chooseMenu(a, tt, item); err != nil {
 			t.Fatalf("%v: %q", err, menuOf(a))
 		}
-		tt.Frame()
-		tt.Frame()
+		frame(tt)
+		frame(tt)
 	}
 	open(localID, 3)
 	open(h.ID, 2)
@@ -331,17 +332,17 @@ func TestNewTabButton(t *testing.T) {
 	if _, err := a.Store().Add(assets.Host{Name: "web", Address: "10.0.0.5", User: "root"}); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if _, err := a.OpenLocalTerminal(); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "New Tab")
 	if len(a.ws.Tabs) != 1 || a.menu.key != "newtab" {
 		t.Fatalf("%d tabs, menu %q: the + did not open its menu", len(a.ws.Tabs), a.menu.key)
 	}
 	mustClick(t, tt, "Quick Connect…")
-	tt.Frame()
+	frame(tt)
 	if a.quick == nil || a.menu.key != "" || len(a.ws.Tabs) != 1 {
 		t.Fatalf("quick %v, menu %q, %d tabs", a.quick != nil, a.menu.key, len(a.ws.Tabs))
 	}
@@ -359,8 +360,8 @@ func TestNewTabSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt.Frame()
-	labels := func() []string { return menuLabels(a.newTabEntries(nil, m)) }
+	frame(tt)
+	labels := func() []string { return menuLabels(a.newTabEntries(m)) }
 	if got := labels(); len(got) != 7 || got[0] != m.SearchHosts() || got[1] != m.QuickConnectMenu() {
 		t.Fatalf("menu %q", got)
 	}
@@ -373,12 +374,12 @@ func TestNewTabSearch(t *testing.T) {
 		t.Fatalf("no match: %q", got)
 	}
 	a.newTabQuery = "db"
-	a.newTabEntries(nil, m)[0].Do()
+	a.newTabEntries(m)[0].Do()
 	if cn := a.focused(); cn == nil || cn.host.Name != "db" {
 		t.Fatalf("Enter connected to %+v", cn)
 	}
 	a.menu = dropMenu{}
-	tt.Frame()
+	frame(tt)
 	if a.newTabQuery != "" {
 		t.Fatalf("search kept after the menu closed: %q", a.newTabQuery)
 	}
@@ -394,12 +395,12 @@ func TestDuplicateTab(t *testing.T) {
 	}
 	duplicate := func(i int) *conn {
 		t.Helper()
-		a.openContext(10, 10, func() []menuEntry { return a.tabEntries(locales.In("en"), i) })
-		tt.Frame()
+		openContext(a, func() []menuEntry { return a.tabEntries(locales.In("en"), i) })
+		frame(tt)
 		if err := chooseMenu(a, tt, "Duplicate Session"); err != nil {
 			t.Fatalf("%v: %q", err, menuOf(a))
 		}
-		tt.Frame()
+		frame(tt)
 		return a.focused()
 	}
 	if _, err := a.open(localID, layout.Terminal, openAt{}, nil); err != nil {
@@ -408,7 +409,7 @@ func TestDuplicateTab(t *testing.T) {
 	if _, err := a.OpenFiles(h.ID, openAt{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if cn := duplicate(0); len(a.ws.Tabs) != 3 || a.ws.Active != 2 || cn.kind != layout.Terminal || cn.host.ID != localID {
 		t.Fatalf("terminal: %d tabs, active %d, %+v", len(a.ws.Tabs), a.ws.Active, cn)
 	}
@@ -431,16 +432,16 @@ func TestCopyTabHostIP(t *testing.T) {
 	if _, err := a.open(h.ID, layout.Terminal, openAt{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if got := a.tabAddress(a.ws.Tabs[0]); got != "" {
 		t.Errorf("local terminal has address %q", got)
 	}
-	a.openContext(10, 10, func() []menuEntry { return a.tabEntries(locales.In("en"), 1) })
-	tt.Frame()
+	openContext(a, func() []menuEntry { return a.tabEntries(locales.In("en"), 1) })
+	frame(tt)
 	if err := chooseMenu(a, tt, "Copy Host IP"); err != nil {
 		t.Fatalf("%v: %q", err, menuOf(a))
 	}
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "10.0.0.5" {
 		t.Errorf("clipboard %q", tt.Clipboard())
 	}

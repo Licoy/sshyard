@@ -11,7 +11,6 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // Exercise the normal shutdown/startup boundary, including a nested mixed tree;
@@ -130,10 +129,10 @@ func TestLayoutLockedStartupReconnectsOnceWithoutReplay(t *testing.T) {
 	}
 	t.Cleanup(again.Close)
 	again.Start()
-	tt = ui.NewTester(again.View, 1200, 760)
+	tt = newTester(t, again.View, 1200, 760)
 	tt.SetLocale("en")
 	for range 4 {
-		tt.Frame()
+		frame(tt)
 	}
 	if len(again.ws.Tabs) != 1 || len(again.conns) != 1 || again.focused() == nil || again.focused().host.ID != old.host.ID {
 		t.Fatalf("restored remote plus duplicate local: tabs=%d conns=%d", len(again.ws.Tabs), len(again.conns))
@@ -175,7 +174,7 @@ func TestLayoutSilentUnlockStartsSavedConnection(t *testing.T) {
 	}
 	t.Cleanup(again.Close)
 	again.Start()
-	tt = ui.NewTester(again.View, 1200, 760)
+	tt = newTester(t, again.View, 1200, 760)
 	tt.SetLocale("en")
 	waitFor(t, tt, "silent unlock and restored login", func() bool {
 		return again.unlocked() && again.focused() != nil && again.focused().s.Status().State == session.Connected

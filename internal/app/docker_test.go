@@ -86,10 +86,10 @@ func TestDockerPanel(t *testing.T) {
 	ex := &dockerExec{}
 	srv := startMetricSrv(t, ex.run)
 	a, tt := newTestApp(t)
-	tt.SetSize(1400, 900)
+	tt.Resize(1400, 900)
 	connected(t, a, tt, srv)
 	mustClick(t, tt, "Docker")
-	tt.Frame()
+	frame(tt)
 	if !a.toolHere(layout.Docker) {
 		t.Fatal("the pane did not open")
 	}
@@ -103,7 +103,7 @@ func TestDockerPanel(t *testing.T) {
 	if err := tt.RightClick("db"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	want := []string{"Details", "-", "Start", "Restart", "Pause", "-", "Logs", "Open Shell in Container", "Browse Files in Container", "-", "Remove Container"}
 	if got := menuOf(a); !slices.Equal(got, want) || a.docker.detailOpen {
 		t.Fatalf("menu %q (details open %v), want %q", got, a.docker.detailOpen, want)
@@ -115,9 +115,9 @@ func TestDockerPanel(t *testing.T) {
 	waitFor(t, tt, "done", func() bool { return a.docker.busy == "" })
 
 	mustClick(t, tt, "web")
-	tt.Frame()
-	if d := a.docker; !d.detailOpen || d.detailRef != "c0ffee000001" || d.ctrSel != 0 {
-		t.Fatalf("the click opened %q (open %v, row %d)", d.detailRef, d.detailOpen, d.ctrSel)
+	frame(tt)
+	if d := a.docker; !d.detailOpen || d.detailRef != "c0ffee000001" || d.ctrSel != "c0ffee000001" {
+		t.Fatalf("the click opened %q (open %v, row %q)", d.detailRef, d.detailOpen, d.ctrSel)
 	}
 	waitFor(t, tt, "the details", func() bool { return a.docker.detailRead })
 	det := a.docker.detail
@@ -137,10 +137,10 @@ func TestDockerPanel(t *testing.T) {
 	mustClick(t, tt, "Logs")
 	waitFor(t, tt, "the logs", func() bool { return tt.HasText("Logs of web") && tt.HasText("listening on :80\n") })
 	a.docker.logsOpen = false
-	tt.Frame()
+	frame(tt)
 
 	mustClick(t, tt, "Remove Container")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Remove the container “web”? It is stopped first, and its data that is not in a volume is lost.") {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
@@ -150,20 +150,20 @@ func TestDockerPanel(t *testing.T) {
 
 	// Closed, the details leave no row chosen, so a click opens them again.
 	a.docker.detailOpen = false
-	tt.Frame()
-	if a.docker.ctrSel != -1 {
-		t.Errorf("row %d still chosen", a.docker.ctrSel)
+	frame(tt)
+	if a.docker.ctrSel != "" {
+		t.Errorf("row %q still chosen", a.docker.ctrSel)
 	}
 
 	a.docker.view = 1
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("187MB") || !tt.HasText("3 weeks ago") {
 		t.Fatalf("images: %q", tt.Texts())
 	}
 	if err := tt.RightClick("187MB"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if got := menuOf(a); !slices.Equal(got, []string{"Details", "-", "Remove Image"}) {
 		t.Fatalf("image menu %q", got)
 	}
@@ -176,14 +176,14 @@ func TestDockerPanel(t *testing.T) {
 		t.Errorf("image %+v", img)
 	}
 	a.docker.imgOpen = false
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "187MB")
-	tt.Frame()
+	frame(tt)
 	if !a.docker.imgOpen || a.docker.imgRef != "sha256:5ca1ab1e0000" {
 		t.Fatalf("the click opened %q (open %v)", a.docker.imgRef, a.docker.imgOpen)
 	}
 	mustClick(t, tt, "Remove Image")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Delete")
 	waitFor(t, tt, "rmi", func() bool { return ex.did("rmi", "sha256:5ca1ab1e0000") })
 }
@@ -194,13 +194,13 @@ func TestDockerShell(t *testing.T) {
 	ex := &dockerExec{}
 	srv := startMetricSrv(t, ex.run)
 	a, tt := newTestApp(t)
-	tt.SetSize(1400, 900)
+	tt.Resize(1400, 900)
 	connected(t, a, tt, srv)
 	a.ShowTool(layout.Docker)
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "the containers", func() bool { return tt.HasText("web") })
 	a.openContainer(a.docker.info.Containers[0])
-	tt.Frame()
+	frame(tt)
 	tabs := len(a.ws.Tabs)
 	mustClick(t, tt, "Open Shell in Container")
 	if len(a.ws.Tabs) != tabs+1 || a.docker.detailOpen {
@@ -219,6 +219,6 @@ func TestDockerMissing(t *testing.T) {
 	a, tt := newTestApp(t)
 	connected(t, a, tt, srv)
 	a.ShowTool(layout.Docker)
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "the note", func() bool { return tt.HasText("Docker is not installed on this server.") })
 }

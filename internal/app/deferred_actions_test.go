@@ -25,13 +25,13 @@ func TestDeferredCredentialSaveKeepsDraftThroughCancelAndRetry(t *testing.T) {
 		t.Fatal("failed authorization changed the draft or metadata")
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if a.unlock.modal || a.credForm != f || a.unlocked() {
 		t.Fatal("cancel did not leave the credential draft locked")
 	}
 	calls := b.calls.Load()
 	for range 3 {
-		tt.Frame()
+		frame(tt)
 	}
 	if b.calls.Load() != calls {
 		t.Fatal("render retried authorization")

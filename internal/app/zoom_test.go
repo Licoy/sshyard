@@ -54,9 +54,9 @@ func TestParseXftDPI(t *testing.T) {
 // persists, and the appearance settings choose it.
 func TestInterfaceZoom(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 800)
+	tt.Resize(1200, 800)
 	a.openSettings(prefAppearance)
-	tt.Frame()
+	frame(tt)
 	width := func() float32 {
 		t.Helper()
 		r, ok := tt.Find("Interface zoom")
@@ -74,7 +74,7 @@ func TestInterfaceZoom(t *testing.T) {
 	}
 
 	tt.SetPreferences(ui.Preferences{TextScale: 1.25})
-	tt.Frame()
+	frame(tt)
 	if a.zoom.now != 1.25 {
 		t.Errorf("zoom %v with the text at 125%%", a.zoom.now)
 	}
@@ -87,13 +87,13 @@ func TestInterfaceZoom(t *testing.T) {
 	if err := a.ApplySettings(s); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.zoom.now != 1.5 || !tt.HasText("150%") {
 		t.Errorf("zoom %v as chosen 150%%: %q", a.zoom.now, tt.Texts())
 	}
 
 	tt.Key(appMods, ui.KeyEqual)
-	tt.Frame()
+	frame(tt)
 	if a.settings.UIZoom != 175 || a.zoom.now != 1.75 {
 		t.Errorf("zoomed in to %d (%v)", a.settings.UIZoom, a.zoom.now)
 	}
@@ -102,7 +102,7 @@ func TestInterfaceZoom(t *testing.T) {
 	}
 	tt.Key(appMods, ui.KeyMinus)
 	tt.Key(appMods, ui.KeyMinus)
-	tt.Frame()
+	frame(tt)
 	if a.settings.UIZoom != 125 {
 		t.Errorf("zoomed out to %d", a.settings.UIZoom)
 	}
@@ -111,7 +111,7 @@ func TestInterfaceZoom(t *testing.T) {
 		t.Errorf("settings file %s", b)
 	}
 	tt.Key(appMods, ui.Key0)
-	tt.Frame()
+	frame(tt)
 	if a.settings.UIZoom != 0 || a.zoom.now != 1.25 {
 		t.Errorf("reset to %d (%v)", a.settings.UIZoom, a.zoom.now)
 	}
@@ -122,7 +122,7 @@ func TestInterfaceZoom(t *testing.T) {
 	if err := a.ApplySettings(s); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.stepZoom(-1)
 	if a.settings.UIZoom != 80 {
 		t.Errorf("zoomed out past the smallest to %d", a.settings.UIZoom)

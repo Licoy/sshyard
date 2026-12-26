@@ -41,9 +41,9 @@ func appIn(t *testing.T, dir string, secrets keychain.Backend) (*App, *ui.Tester
 	t.Cleanup(a.Close)
 	a.Start()
 	a.withSecrets(nil)
-	tt := ui.NewTester(a.View, 1200, 760)
+	tt := newTester(t, a.View, 1200, 760)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "credential store unlocked", a.unlocked)
 	return a, tt
 }
@@ -145,9 +145,9 @@ func TestOpenAIBesideTerminal(t *testing.T) {
 	defer srv.Close()
 	a, tt := newTestApp(t)
 	term := connected(t, a, tt, srv)
-	tt.Frame()
+	frame(tt)
 	tt.Key(aiMods, ui.KeyA)
-	tt.Frame()
+	frame(tt)
 	ai := a.focused()
 	if ai == nil || ai.kind != layout.AI || ai.s != nil || ai.ai == nil || ai.ai.link != term.id {
 		t.Fatalf("focused %+v", ai)
@@ -179,7 +179,7 @@ func TestTwoAIPanesAreIndependent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id1, "alpha question")
 	a.SendAI(id2, "beta question")
 	waitFor(t, tt, "both answers", func() bool {
@@ -189,7 +189,7 @@ func TestTwoAIPanesAreIndependent(t *testing.T) {
 		t.Fatal("panes share a session")
 	}
 	a.CloseSession(id1)
-	tt.Frame()
+	frame(tt)
 	if aiPaneOf(a, id1) != nil {
 		t.Fatal("first pane still open")
 	}
@@ -226,7 +226,7 @@ func TestStartupRestoresSavedAILayout(t *testing.T) {
 	a, tt := appIn(t, dir, system)
 	term := connected(t, a, tt, srv)
 	tt.Key(aiMods, ui.KeyA)
-	tt.Frame()
+	frame(tt)
 	ai := a.focused()
 	if ai == nil || ai.kind != layout.AI {
 		t.Fatal("AI pane missing")
@@ -271,7 +271,7 @@ func TestAILayoutRestoresEmptySession(t *testing.T) {
 	a, tt := appIn(t, dir, system)
 	term := connected(t, a, tt, srv)
 	tt.Key(aiMods, ui.KeyA)
-	tt.Frame()
+	frame(tt)
 	ai := a.focused()
 	if ai == nil || ai.kind != layout.AI {
 		t.Fatal("no AI pane")
@@ -340,7 +340,7 @@ func TestAILayoutDropsSavedFullMode(t *testing.T) {
 
 	again, tt := appIn(t, dir, system)
 	again.loadLayout()
-	tt.Frame()
+	frame(tt)
 	var dropped, ask *conn
 	for _, c := range again.conns {
 		if c.kind != layout.AI || c.ai == nil {
@@ -383,7 +383,7 @@ func TestLayoutSkipsTempHosts(t *testing.T) {
 	}
 	term := connected(t, a, tt, srv)
 	tt.Key(aiMods, ui.KeyA)
-	tt.Frame()
+	frame(tt)
 	var termNode int
 	for _, p := range a.ws.ActiveTab().Panes() {
 		if p.Item.ID == term.id {
@@ -504,7 +504,7 @@ func TestLayoutRestoreDoesNotDial(t *testing.T) {
 
 	again, tt := appIn(t, dir, kc)
 	again.loadLayout()
-	tt.Frame()
+	frame(tt)
 	if len(again.ws.Tabs) != 0 || len(again.conns) != 0 || again.layoutBlocked {
 		t.Fatal("legacy unversioned layout should not restore or block new recording")
 	}
@@ -552,26 +552,26 @@ func TestCorruptLayoutIgnored(t *testing.T) {
 func TestFullAccessNeedsConfirmation(t *testing.T) {
 	a, tt := newTestApp(t)
 	h := savedHost(t, a, "web", "10.0.0.8")
-	tt.SetSize(1100, 1800)
+	tt.Resize(1100, 1800)
 
 	t.Run("pane", func(t *testing.T) {
 		id, err := a.OpenAI(h.ID, openAt{}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt.Frame()
+		frame(tt)
 		pickFull := func() {
 			mustClick(t, tt, "Permission")
-			tt.Frame()
+			frame(tt)
 			mustClick(t, tt, "Full access")
-			tt.Frame()
+			frame(tt)
 		}
 		pickFull()
 		if a.full == nil || !a.full.open || a.full.kind != "pane" {
 			t.Fatalf("full access confirmation %+v", a.full)
 		}
 		mustClick(t, tt, "Turn On Full Access")
-		tt.Frame()
+		frame(tt)
 		if a.conns[id].ai.mode == "full" {
 			t.Fatal("full access without the checkbox")
 		}
@@ -579,69 +579,69 @@ func TestFullAccessNeedsConfirmation(t *testing.T) {
 			pickFull()
 		}
 		mustClick(t, tt, "I understand all actions will run without confirmation")
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, "Turn On Full Access")
-		tt.Frame()
+		frame(tt)
 		if a.conns[id].ai.mode != "full" || a.modeOf(a.conns[id]) != policy.ModeFull {
 			t.Fatalf("mode %q resolved %q", a.conns[id].ai.mode, a.modeOf(a.conns[id]))
 		}
 		a.CloseSession(id)
-		tt.Frame()
+		frame(tt)
 	})
 
 	t.Run("settings", func(t *testing.T) {
 		a.openSettings(prefAI)
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, "Full access")
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, "Turn On Full Access")
-		tt.Frame()
+		frame(tt)
 		if a.Settings().AIDefaultMode == "full" {
 			t.Fatal("settings full access without the checkbox")
 		}
 		if !tt.HasText("I understand all actions will run without confirmation") {
 			mustClick(t, tt, "Full access")
-			tt.Frame()
+			frame(tt)
 		}
 		mustClick(t, tt, "I understand all actions will run without confirmation")
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, "Turn On Full Access")
-		tt.Frame()
+		frame(tt)
 		if a.Settings().AIDefaultMode != "full" {
 			t.Fatalf("default mode %q", a.Settings().AIDefaultMode)
 		}
 		a.page = pageWorkspace
-		tt.Frame()
+		frame(tt)
 	})
 
 	t.Run("host", func(t *testing.T) {
 		a.openEditor(&h)
 		a.form.aiOpen = true
-		tt.Frame()
+		frame(tt)
 		tt.Advance(300 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, "Full access")
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, "Turn On Full Access")
-		tt.Frame()
+		frame(tt)
 		if a.form == nil || a.form.aiIdx == 3 || a.form.fullOK {
 			t.Fatalf("host form %+v", a.form)
 		}
 		if !tt.HasText("I understand all actions will run without confirmation") {
 			mustClick(t, tt, "Full access")
-			tt.Frame()
+			frame(tt)
 		}
 		mustClick(t, tt, "I understand all actions will run without confirmation")
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, "Turn On Full Access")
-		tt.Frame()
+		frame(tt)
 		if a.form == nil || !a.form.fullOK || a.form.aiIdx != 3 {
 			t.Fatalf("after confirm %+v", a.form)
 		}
 		a.form.roots = "/srv/data\n/tmp"
 		a.form.sens = "/etc/*.pem"
 		mustClick(t, tt, "Save")
-		tt.Frame()
+		frame(tt)
 		got, ok := a.Store().Get(h.ID)
 		if !ok || got.AIPolicy.Mode != "full" || len(got.AIPolicy.WritableRoots) != 2 || got.AIPolicy.Sensitive[0] != "/etc/*.pem" {
 			t.Fatalf("saved %+v", got.AIPolicy)
@@ -673,7 +673,7 @@ func TestFullModeUnknownRunsRed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "run it")
 	waitFor(t, tt, "unknown command ran", func() bool {
 		for _, it := range a.conns[id].ai.items {
@@ -727,7 +727,7 @@ func TestAIConfirmSheetAndStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "run df")
 	c := a.conns[id]
 	waitFor(t, tt, "confirmation", func() bool { return c.ai.pending != nil })
@@ -762,7 +762,7 @@ func TestAIShortcutsAndStopAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id1, "hold")
 	waitFor(t, tt, "running", func() bool { return a.conns[id1].ai.running })
 	tt.Key(stopMods, ui.KeyPeriod)
@@ -772,7 +772,7 @@ func TestAIShortcutsAndStopAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id1, "hold again")
 	a.SendAI(id2, "hold too")
 	waitFor(t, tt, "both running", func() bool {
@@ -808,7 +808,7 @@ func TestInsertDoesNotExecute(t *testing.T) {
 	a, tt := newTestApp(t)
 	term := connected(t, a, tt, srv)
 	tt.Key(aiMods, ui.KeyA)
-	tt.Frame()
+	frame(tt)
 	ai := a.focused()
 	a.InsertAI(ai.id, "echo hi\r\n")
 	waitFor(t, tt, "echo hi", func() bool {
@@ -829,7 +829,7 @@ func TestAskAIUsesRecentPane(t *testing.T) {
 	term := connected(t, a, tt, srv)
 	consentHost(t, a, term.host.ID)
 	a.newModel = func(*conn) agent.Streamer { return echoModel{} }
-	tt.Frame()
+	frame(tt)
 	if err := tt.RightClick("Terminal box"); err != nil {
 		t.Fatal(err)
 	}
@@ -838,7 +838,7 @@ func TestAskAIUsesRecentPane(t *testing.T) {
 	}
 	tt.CloseMenu()
 	tt.Key(aiMods, ui.KeyA)
-	tt.Frame()
+	frame(tt)
 	if len(a.conns) != 2 {
 		t.Fatalf("%d panes", len(a.conns))
 	}
@@ -849,7 +849,7 @@ func TestAskAIUsesRecentPane(t *testing.T) {
 	if strings.TrimSpace(sel) == "" {
 		t.Fatalf("selection %q screen %q", sel, term.s.Term.ScreenText())
 	}
-	tt.Frame()
+	frame(tt)
 	if err := tt.RightClick("Terminal box"); err != nil {
 		t.Fatal(err)
 	}
@@ -887,9 +887,9 @@ func TestFirstUseConsentBlocksSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "hello")
-	tt.Frame()
+	frame(tt)
 	if a.consent == nil || a.consent.host != h.ID {
 		t.Fatalf("consent %+v", a.consent)
 	}
@@ -897,12 +897,12 @@ func TestFirstUseConsentBlocksSend(t *testing.T) {
 		t.Fatalf("sent before consent: requests %d items %d", n.Load(), len(a.conns[id].ai.items))
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if n.Load() != 0 || a.consent != nil || len(a.conns[id].ai.items) != 0 {
 		t.Fatal("cancel sent the question")
 	}
 	a.SendAI(id, "hello")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Continue")
 	waitFor(t, tt, "reply", func() bool { return paneHas(a, id, "pong") })
 	if n.Load() == 0 {
@@ -912,15 +912,15 @@ func TestFirstUseConsentBlocksSend(t *testing.T) {
 
 func TestForgetAIConsent(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1400, 3600)
+	tt.Resize(1400, 3600)
 	h := savedHost(t, a, "web", "10.0.0.8")
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	consentHost(t, a, h.ID)
 	consentHost(t, a, "missing-host")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Forget AI consent for this host")
-	tt.Frame()
+	frame(tt)
 	if hosts := a.Settings().AIConsentHosts; len(hosts) != 1 || hosts[0] != "missing-host" {
 		t.Fatalf("hosts %v", hosts)
 	}
@@ -930,9 +930,9 @@ func TestForgetAIConsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "hello")
-	tt.Frame()
+	frame(tt)
 	if a.consent == nil || a.consent.host != h.ID {
 		t.Fatalf("consent %+v after it was forgotten", a.consent)
 	}
@@ -940,7 +940,7 @@ func TestForgetAIConsent(t *testing.T) {
 		t.Fatal("sent after consent was forgotten")
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 
 	data := a.p.DataDir
 	block := filepath.Join(data, "not-a-dir")
@@ -949,7 +949,7 @@ func TestForgetAIConsent(t *testing.T) {
 	}
 	a.p.DataDir = block
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Forget AI consent for this host")
 	tt.Advance(300 * time.Millisecond)
 	if hosts := a.Settings().AIConsentHosts; len(hosts) != 1 || hosts[0] != "missing-host" {
@@ -1011,7 +1011,7 @@ func TestBuiltinAgentDiskQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "how much disk is used")
 	waitFor(t, tt, "disk answer", func() bool {
 		return paneHas(a, id, "df -h") && paneHas(a, id, "Filesystem") && paneHas(a, id, "4G used")
@@ -1038,11 +1038,11 @@ func TestAISettingsProviderKeychain(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.kc = keychain.New(secrets)
-	tt.SetSize(1200, 3200)
+	tt.Resize(1200, 3200)
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Add Provider")
-	tt.Frame()
+	frame(tt)
 	if a.prov == nil {
 		t.Fatal("provider sheet did not open")
 	}
@@ -1051,7 +1051,7 @@ func TestAISettingsProviderKeychain(t *testing.T) {
 	a.prov.model = "fake-model"
 	a.prov.key = fakeKey
 	mustClick(t, tt, "Save")
-	tt.Frame()
+	frame(tt)
 	if a.prov != nil || len(a.Settings().AIProviders) != 1 {
 		t.Fatalf("saved %+v sheet %v", a.Settings().AIProviders, a.prov != nil)
 	}
@@ -1074,14 +1074,14 @@ func TestAISettingsProviderKeychain(t *testing.T) {
 	}
 	secrets.fail.Store(false)
 
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Delete")
-	tt.Frame()
+	frame(tt)
 	if !a.provDeleting || a.provDeleteID != p.ID {
 		t.Fatalf("delete confirmation %v for %q", a.provDeleting, a.provDeleteID)
 	}
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if a.providerByID(p.ID) != nil || a.kc.Has(keychain.AIKey(p.ID)) {
 		t.Fatal("delete left the provider or the key")
 	}
@@ -1090,28 +1090,28 @@ func TestAISettingsProviderKeychain(t *testing.T) {
 func TestAIProviderRejectsBadURLAndHeader(t *testing.T) {
 	m := locales.In("en")
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 3200)
+	tt.Resize(1200, 3200)
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Add Provider")
-	tt.Frame()
+	frame(tt)
 	a.prov.name, a.prov.base, a.prov.model, a.prov.key = "fake", "ftp://example.test/v1", "m", "test-key-not-real"
 	// The handler: Save may be below the fold of the sheet.
 	a.saveProvider(m)
-	tt.Frame()
+	frame(tt)
 	if a.prov.err != m.AiBadURL() || len(a.Settings().AIProviders) != 0 {
 		t.Fatalf("providers %d error %q", len(a.Settings().AIProviders), a.prov.err)
 	}
 	a.prov.base = "http://example.test/v1"
 	a.prov.headers = "Authorization: Bearer test-key-not-real"
 	a.saveProvider(m)
-	tt.Frame()
+	frame(tt)
 	if a.prov.err != m.AiBadHeader() || len(a.Settings().AIProviders) != 0 {
 		t.Fatalf("header accepted, error %q", a.prov.err)
 	}
 	a.prov.headers = ""
 	a.saveProvider(m)
-	tt.Frame()
+	frame(tt)
 	if len(a.Settings().AIProviders) != 1 || a.prov == nil || a.prov.warn != m.AiHTTPWarn() {
 		t.Fatalf("warn missing, providers %d form %+v", len(a.Settings().AIProviders), a.prov)
 	}
@@ -1232,7 +1232,7 @@ func TestOneAIPanePerTab(t *testing.T) {
 	if err != nil || second == first || a.conns[first] != nil || tab.Count(layout.AI) != 1 || a.conns[second].host.ID != hb.ID {
 		t.Fatalf("other host: pane %d, first left %v, %d AI panes, err %v", second, a.conns[first] != nil, tab.Count(layout.AI), err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.SendAI(second, "hold")
 	waitFor(t, tt, "running", func() bool { return a.conns[second].ai.running })
 	if id, err := a.OpenAI(ha.ID, openAt{pane: a.paneNode(second), edge: layout.Right}, 0); err != errPaneBusy || id != second {
@@ -1241,7 +1241,7 @@ func TestOneAIPanePerTab(t *testing.T) {
 	a.StopAI(second)
 	waitFor(t, tt, "stopped", func() bool { return !a.conns[second].ai.running })
 	mustClick(t, tt, "Close AI")
-	tt.Frame()
+	frame(tt)
 	if a.conns[second] != nil {
 		t.Fatal("the rail did not close the tab's AI pane")
 	}
@@ -1336,7 +1336,7 @@ func TestAIRetryFailedTurn(t *testing.T) {
 	model := &flakyModel{}
 	a.newModel = func(*conn) agent.Streamer { return model }
 	id := openAIPane(t, a, h.ID)
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "disk?")
 	c := a.conns[id]
 	waitFor(t, tt, "the failure", func() bool { return !c.ai.running && len(c.ai.items) == 2 })
@@ -1387,7 +1387,7 @@ func TestAIRequestTimeoutSetting(t *testing.T) {
 func TestAIRequestTimeoutInputClamp(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	// The row title shares the input's accessible label and Find returns the
 	// title first, so derive the input's position from the row and right edge.
@@ -1397,7 +1397,7 @@ func TestAIRequestTimeoutInputClamp(t *testing.T) {
 	inX, inY := edge.X+edge.W-100, (title.Y+note.Y+note.H)/2
 
 	typeTimeout := func(s string) {
-		tt.ClickAt(inX, inY)
+		tt.ClickAt(ui.Point{X: inX, Y: inY})
 		if !tt.Focused(m.AiRequestTimeout()) {
 			t.Fatalf("click at (%v,%v) did not focus timeout input", inX, inY)
 		}

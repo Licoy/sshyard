@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,109 +24,140 @@ var fileEditors = []string{settings.FileEditorBuiltin, settings.FileEditorSystem
 
 // prefExternal is the Files page's section on editing files in other
 // apps: what a text file opens in, the editors, and what a save does.
-func (a *App) prefExternal(c *ui.Context, m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
-	a.settingsSection(c, tok, icons.ExternalEdit, m.ExternalEdits(), func(g *settingsGroup) {
+func (a *App) prefExternal(m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
+	a.settingsSection(tok, icons.ExternalEdit, m.ExternalEdits(), func(g *settingsGroup) {
 		g.row(m.FileEditor(), m.FileEditorNote(), func() {
-			at := max(slices.Index(fileEditors, s.FileEditor), 0)
-			if formSegmented(c.Key("fileeditor"), &at, false, m.FileEditorBuiltin(), m.FileEditorSystem(), m.FileEditorExternal()).Label(m.FileEditor()).Changed() {
+			var at int
+			linked(&at, func() int {
+				at := max(slices.Index(fileEditors, s.FileEditor), 0)
+				return at
+			})
+			formSegmented(&at, false, m.FileEditorBuiltin(), m.FileEditorSystem(), m.FileEditorExternal()).Label(m.FileEditor()).OnChange(func() {
 				if at >= 0 && at < len(fileEditors) {
 					s.FileEditor, *changed = fileEditors[at], true
 				}
-			}
+			})
 		})
 		g.row(m.ExternalEditors(), m.ExternalEditorsNote(), func() {
-			sum := m.ExternalEditorsNone()
-			if len(s.ExternalEditors) > 0 {
-				names := make([]string, len(s.ExternalEditors))
-				for i, ed := range s.ExternalEditors {
-					names[i] = editorLabel(ed)
+			sum := func() string {
+				sum := m.ExternalEditorsNone()
+				if len(s.ExternalEditors) > 0 {
+					names := make([]string, len(s.ExternalEditors))
+					for i, ed := range s.ExternalEditors {
+						names[i] = editorLabel(ed)
+					}
+					sum = strings.Join(names, m.ExtNameSeparator())
 				}
-				sum = strings.Join(names, m.ExtNameSeparator())
+				return sum
 			}
-			ui.Text(c, sum).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().MaxWidth(200).Tooltip(sum)
-			if pill(c, m.ExternalEditorsManage(), false, false, false) {
+			ui.Text(val(sum)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true), style.MaxWidth(200)).Tooltip(val(sum))
+			pill(m.ExternalEditorsManage(), false, false, false, func() {
 				a.openEditors()
-			}
+			})
 		})
 		g.row(m.ExternalUpload(), m.ExternalUploadNote(), func() {
-			at := 0
-			if s.ExternalUpload == settings.ExternalUploadAsk {
-				at = 1
-			}
-			if formSegmented(c.Key("extupload"), &at, false, m.ExternalUploadAuto(), m.ExternalUploadAsk()).Label(m.ExternalUpload()).Changed() {
+			var at int
+			linked(&at, func() int {
+				at := 0
+				if s.ExternalUpload == settings.ExternalUploadAsk {
+					at = 1
+				}
+				return at
+			})
+			formSegmented(&at, false, m.ExternalUploadAuto(), m.ExternalUploadAsk()).Label(m.ExternalUpload()).OnChange(func() {
 				s.ExternalUpload, *changed = settings.ExternalUploadAuto, true
 				if at == 1 {
 					s.ExternalUpload = settings.ExternalUploadAsk
 				}
-			}
+			})
 		})
 		g.row(m.ExternalNotify(), m.ExternalNotifyNote(), func() {
-			on := s.ExternalNotify
-			if formSwitch(c.Key("extnotify"), &on).Label(m.ExternalNotify()).Changed() {
+			var on bool
+			linked(&on, func() bool {
+				on := s.ExternalNotify
+				return on
+			})
+			formSwitch(&on).Label(m.ExternalNotify()).OnChange(func() {
 				s.ExternalNotify, *changed = on, true
-			}
+			})
 		})
 	})
-	a.editorsSheet(c, m, tok)
+	a.editorsSheet(m, tok)
 }
 
 // prefFilesMore are the Files page's rows on what the panes list and
 // what an upload's files get.
-func (a *App) prefFilesMore(c *ui.Context, g *settingsGroup, m locales.Messages, s *settings.Settings, changed *bool) {
+func (a *App) prefFilesMore(g *settingsGroup, m locales.Messages, s *settings.Settings, changed *bool) {
 	g.row(m.ShowHiddenLocal(), m.ShowHiddenLocalNote(), func() {
-		on := !s.HideHiddenLocal
-		if formSwitch(c.Key("showhiddenlocal"), &on).Label(m.ShowHiddenLocal()).Changed() {
+		var on bool
+		linked(&on, func() bool {
+			on := !s.HideHiddenLocal
+			return on
+		})
+		formSwitch(&on).Label(m.ShowHiddenLocal()).OnChange(func() {
 			s.HideHiddenLocal, *changed = !on, true
-		}
+		})
 	})
 	g.row(m.ShowHiddenRemote(), m.ShowHiddenRemoteNote(), func() {
-		on := !s.HideHiddenRemote
-		if formSwitch(c.Key("showhiddenremote"), &on).Label(m.ShowHiddenRemote()).Changed() {
+		var on bool
+		linked(&on, func() bool {
+			on := !s.HideHiddenRemote
+			return on
+		})
+		formSwitch(&on).Label(m.ShowHiddenRemote()).OnChange(func() {
 			s.HideHiddenRemote, *changed = !on, true
-		}
+		})
 	})
 	g.row(m.UploadFileMode(), m.UploadFileModeNote(), func() {
-		in := formTextInput(c.Key("upmode"), &a.upMode).Label(m.UploadFileMode()).Placeholder(m.UploadFileModeKeep()).Width(96)
-		focused := in.Focused()
-		focusLeft := in.FocusLeft()
+		in := formTextInput(&a.upMode).Placeholder(m.UploadFileModeKeep())
 		// Enter, or the caret leaving the field: a half-typed mode is
 		// not applied to the uploads queued meanwhile.
-		switch {
-		case in.Submitted() || focusLeft || (a.upModeFocus && !focused):
-			if mode, ok := uploadModeText(a.upMode); !ok {
+		settled(in, func() {
+			mode, ok := uploadModeText(a.upMode)
+			if !ok {
 				a.upMode = s.UploadFileMode
 				a.toast(func(m locales.Messages) ui.Toast { return ui.Toast{Title: m.UploadFileModeInvalid(), Type: "error"} })
-			} else {
-				a.upMode = mode
-				if mode != s.UploadFileMode {
-					s.UploadFileMode, *changed = mode, true
-				}
+				return
 			}
-		case focused && a.upMode != s.UploadFileMode && in.Shortcut(0, ui.KeyEscape):
-			a.upMode = s.UploadFileMode
-		}
-		a.upModeFocus = focused
+			a.upMode = mode
+			if mode != s.UploadFileMode {
+				s.UploadFileMode, *changed = mode, true
+			}
+		}, func() bool { return a.upMode != s.UploadFileMode }, func() { a.upMode = s.UploadFileMode })
+		in.Label(m.UploadFileMode()).Style(style.Width(96))
 	})
 	g.row(m.IgnoreSystemFiles(), m.IgnoreSystemFilesNote(), func() {
-		on := !s.UploadSystemFiles
-		if formSwitch(c.Key("ignoresystem"), &on).Label(m.IgnoreSystemFiles()).Changed() {
+		var on bool
+		linked(&on, func() bool {
+			on := !s.UploadSystemFiles
+			return on
+		})
+		formSwitch(&on).Label(m.IgnoreSystemFiles()).OnChange(func() {
 			s.UploadSystemFiles, *changed = !on, true
-		}
+		})
 	})
 	g.row(m.UploadGitignore(), m.UploadGitignoreNote(), func() {
-		on := s.UseGitignore
-		if formSwitch(c.Key("uploadgitignore"), &on).Label(m.UploadGitignore()).Changed() {
+		var on bool
+		linked(&on, func() bool {
+			on := s.UseGitignore
+			return on
+		})
+		formSwitch(&on).Label(m.UploadGitignore()).OnChange(func() {
 			s.UseGitignore, *changed = on, true
-		}
+		})
 	})
 	g.row(m.UnsafeUploadDir(), m.UnsafeUploadDirNote(), func() {
 		policies := []string{settings.UnsafeUploadAsk, settings.UnsafeUploadAllow, settings.UnsafeUploadDeny}
-		at := max(slices.Index(policies, s.EffectiveUnsafeUploadDir()), 0)
-		if formSegmented(c.Key("unsafeupload"), &at, false, m.UnsafeUploadAsk(), m.UnsafeUploadAllow(), m.UnsafeUploadDeny()).Label(m.UnsafeUploadDir()).Changed() {
+		var at int
+		linked(&at, func() int {
+			at := max(slices.Index(policies, s.EffectiveUnsafeUploadDir()), 0)
+			return at
+		})
+		formSegmented(&at, false, m.UnsafeUploadAsk(), m.UnsafeUploadAllow(), m.UnsafeUploadDeny()).Label(m.UnsafeUploadDir()).OnChange(func() {
 			if at >= 0 && at < len(policies) {
 				s.UnsafeUploadDir, *changed = policies[at], true
 			}
-		}
+		})
 	})
 }
 
@@ -246,71 +278,85 @@ func (a *App) chooseEditorProgram(f *editorsForm, m locales.Messages) {
 // editorsSheet lists the external editors in the order they match, with
 // those found on this computer to add, and the fields of one to add or
 // change.
-func (a *App) editorsSheet(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	f := a.edForm
-	if f == nil {
-		return
-	}
-	sheet(ui.Modal(c.Key("editors"), &a.edFormOpen, func() {
-		ui.Column(c).Gap(theme.Space(3)).Width(520).Children(func() {
-			sheetTitle(c, m.ExternalEditors())
-			ui.Text(c, m.ExternalEditorsSheetNote()).FontSize(theme.Footnote).FillWidth().TextColor(tok.TextMuted)
-			ui.Text(c, m.ExternalEditorsYours()).FontSize(theme.Footnote).FontWeight(600).TextColor(tok.TextMuted)
-			card(c, tok).FillWidth().Padding(theme.Space(1)).Gap(theme.Space(0.5)).Children(func() {
-				if len(f.list) == 0 {
-					ui.Text(c, m.ExternalEditorsEmpty()).FontSize(theme.Footnote).FillWidth().TextColor(tok.TextMuted).Padding(theme.Space(2))
-				}
-				for i, ed := range f.list {
-					a.editorRow(c, m, tok, f, i, ed)
-				}
-			})
-			if f.draft != nil {
-				a.editorDraft(c, m, tok, f)
-			} else {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					ui.Text(c, m.ExternalEditorsDetected()).FontSize(theme.Footnote).FontWeight(600).TextColor(tok.TextMuted)
-					ui.Spacer(c)
-					if (IconButton{Icon: icons.Refresh, Label: m.ExternalEditorsDetectAgain(), Disabled: f.scanning, Size: Small}).Clicked(c, "editors:rescan") {
-						a.scanEditorsFor(f)
-					}
+func (a *App) editorsSheet(m locales.Messages, tok theme.Tokens) {
+	anew(func() *editorsForm { return a.edForm }, func(f *editorsForm) {
+		if f == nil {
+			return
+		}
+		modal(&a.edFormOpen, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(theme.Space(3)), style.Width(520)).Children(func() {
+				sheetTitle(m.ExternalEditors())
+				ui.Text(m.ExternalEditorsSheetNote()).Style(style.FontSize(theme.Footnote), style.Width(style.Fill), style.TextColor(tok.TextMuted))
+				ui.Text(m.ExternalEditorsYours()).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.TextColor(tok.TextMuted))
+				card(tok).Style(style.Width(style.Fill), style.Padding(theme.Space(1)), style.Gap(theme.Space(0.5))).Children(func() {
+					show(func() bool { return len(f.list) == 0 }, func() {
+						ui.Text(m.ExternalEditorsEmpty()).Style(style.FontSize(theme.Footnote), style.Width(style.Fill), style.TextColor(tok.TextMuted), style.Padding(theme.Space(2)))
+					})
+					rows(func() []settings.ExternalEditor { return f.list }, func(i int, ed settings.ExternalEditor) {
+						a.editorRow(m, tok, f, i, ed)
+					})
 				})
-				card(c, tok).FillWidth().Padding(theme.Space(1)).Gap(theme.Space(0.5)).Children(func() {
-					switch {
-					case f.scanning && len(f.found) == 0:
-						ui.Row(c).Padding(theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-							ui.Spinner(c).Size(14, 14)
-							ui.Text(c, m.ExternalEditorsDetecting()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+				show(func() bool { return f.draft != nil }, func() {
+					a.editorDraft(m, tok, f)
+				}, func() {
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+						ui.Text(m.ExternalEditorsDetected()).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.TextColor(tok.TextMuted))
+						ui.Spacer()
+						liveIconButton(func() IconButton {
+							return IconButton{Icon: icons.Refresh, Label: m.ExternalEditorsDetectAgain(), Disabled: f.scanning, Size: Small}
+						}, func() {
+							a.scanEditorsFor(f)
 						})
-					case len(f.found) == 0:
-						ui.Text(c, m.ExternalEditorsNoneFound()).FontSize(theme.Footnote).FillWidth().TextColor(tok.TextMuted).Padding(theme.Space(2))
-					}
-					for i, ed := range f.found {
-						a.foundEditorRow(c, m, tok, f, i, ed)
-					}
+					})
+					card(tok).Style(style.Width(style.Fill), style.Padding(theme.Space(1)), style.Gap(theme.Space(0.5))).Children(func() {
+						anew(func() int {
+							switch {
+							case f.scanning && len(f.found) == 0:
+								return 1
+							case len(f.found) == 0:
+								return 2
+							}
+							return 0
+						}, func(v int) {
+							switch v {
+							case 1: // f.scanning && len(f.found) == 0
+								ui.Row().Style(style.Padding(theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+									ui.Spinner().Style(style.Width(14), style.Height(14))
+									ui.Text(m.ExternalEditorsDetecting()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+								})
+							case 2: // len(f.found) == 0
+								ui.Text(m.ExternalEditorsNoneFound()).Style(style.FontSize(theme.Footnote), style.Width(style.Fill), style.TextColor(tok.TextMuted), style.Padding(theme.Space(2)))
+							}
+						})
+						rows(func() []settings.ExternalEditor { return f.found }, func(i int, ed settings.ExternalEditor) {
+							a.foundEditorRow(m, tok, f, i, ed)
+						})
+					})
+					ui.Row().Style(style.Gap(theme.Space(2))).Children(func() {
+						pill(m.ExternalEditorAddCustom(), false, false, false, func() {
+							f.draft, f.at, f.err = &settings.ExternalEditor{}, -1, ""
+						})
+					})
 				})
-				ui.Row(c).Gap(theme.Space(2)).Children(func() {
-					if pill(c, m.ExternalEditorAddCustom(), false, false, false) {
-						f.draft, f.at, f.err = &settings.ExternalEditor{}, -1, ""
-					}
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.Width(style.Fill), style.TextColor(tok.Danger))
 				})
-			}
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).FillWidth().TextColor(tok.Danger)
-			}
-			ui.Row(c).Gap(theme.Space(2)).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.edFormOpen = false
-				}
-				if pill(c, m.Save(), true, false, false) {
-					a.saveEditors(m)
-				}
+				ui.Row().Style(style.Gap(theme.Space(2))).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.edFormOpen = false
+					})
+					pill(m.Save(), true, false, false, func() {
+						a.saveEditors(m)
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.edFormOpen {
-		a.edForm = nil
-	}
+		when(func() bool { return !a.edFormOpen }, func() {
+			a.edForm = nil
+		})
+	})
 }
 
 // editorDetail is the line under an editor: its program and the files
@@ -323,82 +369,96 @@ func editorDetail(m locales.Messages, ed settings.ExternalEditor) string {
 	return ed.Program + " · " + files
 }
 
-func (a *App) editorRow(c *ui.Context, m locales.Messages, tok theme.Tokens, f *editorsForm, i int, ed settings.ExternalEditor) {
+func (a *App) editorRow(m locales.Messages, tok theme.Tokens, f *editorsForm, i int, ed settings.ExternalEditor) {
 	name := editorLabel(ed)
-	ui.Row(c.Key("editor:" + strconv.Itoa(i))).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-		softTile(c, icons.ExternalEdit, tok.TextMuted, 20)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(theme.Space(0.5)).Children(func() {
-			ui.Text(c, name).FontSize(theme.Body).FontWeight(600).SingleLine()
+	ui.Row().Key("editor:"+strconv.Itoa(i)).Style(style.Width(style.Fill), style.Padding(theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+		softTile(icons.ExternalEdit, tok.TextMuted, 20)
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(theme.Space(0.5))).Children(func() {
+			ui.Text(name).Style(style.FontSize(theme.Body), style.FontWeight(600), style.SingleLine(true))
 			detail := editorDetail(m, ed)
-			ui.Text(c, detail).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Tooltip(detail)
+			ui.Text(detail).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true)).Tooltip(detail)
 		})
-		busy := f.draft != nil
-		if (IconButton{Icon: icons.MoveUp, Label: m.ExternalEditorMoveUp(name), Size: Small, Disabled: busy || i == 0}).Clicked(c, "up") {
+		busy := func() bool { return f.draft != nil }
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.MoveUp, Label: m.ExternalEditorMoveUp(name), Size: Small, Disabled: busy() || i == 0}
+		}, func() {
 			f.list[i-1], f.list[i] = f.list[i], f.list[i-1]
-		}
-		if (IconButton{Icon: icons.MoveDown, Label: m.ExternalEditorMoveDown(name), Size: Small, Disabled: busy || i == len(f.list)-1}).Clicked(c, "down") {
+		})
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.MoveDown, Label: m.ExternalEditorMoveDown(name), Size: Small, Disabled: busy() || i == len(f.list)-1}
+		}, func() {
 			f.list[i+1], f.list[i] = f.list[i], f.list[i+1]
-		}
-		if (IconButton{Icon: icons.Edit, Label: m.ExternalEditorEdit(name), Size: Small, Disabled: busy}).Clicked(c, "edit") {
+		})
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.Edit, Label: m.ExternalEditorEdit(name), Size: Small, Disabled: busy()}
+		}, func() {
 			d := ed
 			f.draft, f.at, f.err = &d, i, ""
-		}
-		if (IconButton{Icon: icons.Delete, Label: m.ExternalEditorRemove(name), Size: Small, Danger: true, Disabled: busy}).Clicked(c, "remove") {
+		})
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.Delete, Label: m.ExternalEditorRemove(name), Size: Small, Danger: true, Disabled: busy()}
+		}, func() {
 			f.list = slices.Delete(slices.Clone(f.list), i, i+1)
-		}
+		})
 	})
 }
 
-func (a *App) foundEditorRow(c *ui.Context, m locales.Messages, tok theme.Tokens, f *editorsForm, i int, ed settings.ExternalEditor) {
-	added := f.has(ed.Program)
-	ui.Row(c.Key("found:" + strconv.Itoa(i))).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-		softTile(c, icons.ExternalEdit, tok.TextMuted, 20)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(theme.Space(0.5)).Children(func() {
-			ui.Text(c, ed.Name).FontSize(theme.Body).FontWeight(600).SingleLine()
-			ui.Text(c, ed.Program).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Tooltip(ed.Program)
+func (a *App) foundEditorRow(m locales.Messages, tok theme.Tokens, f *editorsForm, i int, ed settings.ExternalEditor) {
+	added := func() bool { return f.has(ed.Program) }
+	ui.Row().Key("found:"+strconv.Itoa(i)).Style(style.Width(style.Fill), style.Padding(theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+		softTile(icons.ExternalEdit, tok.TextMuted, 20)
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(theme.Space(0.5))).Children(func() {
+			ui.Text(ed.Name).Style(style.FontSize(theme.Body), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(ed.Program).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true)).Tooltip(ed.Program)
 		})
-		if added {
-			ui.Icon(c, icons.Check.SVG).Size(16, 16).Shrink(0).TextColor(tok.Accent)
-			return
-		}
-		if (IconButton{Icon: icons.Add, Label: m.ExternalEditorAddFound(ed.Name), Size: Small}).Clicked(c, "add") {
-			f.list = append(f.list, ed)
-		}
+		show(added, func() {
+			ui.Icon(icons.Check.SVG).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.TextColor(tok.Accent))
+		}, func() {
+			IconButton{Icon: icons.Add, Label: m.ExternalEditorAddFound(ed.Name), Size: Small}.Show(func() {
+				f.list = append(f.list, ed)
+			})
+		})
 	})
 }
 
 // editorDraft are the fields of the editor being added or changed.
-func (a *App) editorDraft(c *ui.Context, m locales.Messages, tok theme.Tokens, f *editorsForm) {
-	d := f.draft
-	ui.Field(c, m.ExternalEditorProgram(), func() {
-		ui.Row(c).FillWidth().Gap(theme.Space(1.5)).AlignItems(ui.Center).Children(func() {
-			in := formTextInput(c.Key("edprogram"), &d.Program).Label(m.ExternalEditorProgram()).Grow(1).AutoFocus()
-			f.hold.apply(c, d, in)
-			if (IconButton{Icon: icons.OpenFile, Label: m.ExternalEditorChoose(), Disabled: a.p.PickFile == nil}).Clicked(c, "edchoose") {
-				a.chooseEditorProgram(f, m)
-			}
+func (a *App) editorDraft(m locales.Messages, tok theme.Tokens, f *editorsForm) {
+	anew(func() *settings.ExternalEditor { return f.draft }, func(d *settings.ExternalEditor) {
+		ui.Field(m.ExternalEditorProgram(), func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(1.5)), style.Align(style.Center)).Children(func() {
+				in := formTextInput(&d.Program).Label(m.ExternalEditorProgram()).Style(style.Grow(1)).AutoFocus()
+				f.hold.apply(d, in)
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.OpenFile, Label: m.ExternalEditorChoose(), Disabled: a.p.PickFile == nil}
+				}, func() {
+					a.chooseEditorProgram(f, m)
+				})
+			})
 		})
-	})
-	ui.Field(c, m.ExternalEditorName(), func() {
-		formTextInput(c.Key("edname"), &d.Name).Label(m.ExternalEditorName()).Placeholder(editorLabel(*d)).FillWidth()
-	})
-	ui.Field(c, m.ExternalEditorArgs(), func() {
-		formTextInput(c.Key("edargs"), &d.Args).Label(m.ExternalEditorArgs()).Placeholder("{file}").FillWidth()
-	})
-	ui.Text(c, m.ExternalEditorArgsNote("{file}")).FontSize(theme.Caption).FillWidth().TextColor(tok.TextMuted)
-	ui.Field(c, m.ExternalEditorPatterns(), func() {
-		formTextInput(c.Key("edpatterns"), &d.Patterns).Label(m.ExternalEditorPatterns()).Placeholder(m.ExternalEditorPatternsHint()).FillWidth()
-	})
-	ui.Row(c).Gap(theme.Space(2)).Children(func() {
-		if pill(c, m.Cancel(), false, false, false) {
-			f.draft, f.err = nil, ""
-		}
-		label := m.ExternalEditorAddDone()
-		if f.at >= 0 {
-			label = m.ExternalEditorApply()
-		}
-		if pill(c, label, false, false, strings.TrimSpace(d.Program) == "") {
-			f.keepDraft(m)
-		}
+		ui.Field(m.ExternalEditorName(), func() {
+			formTextInput(&d.Name).Placeholder(val(func() string { return editorLabel(*d) })).Label(m.ExternalEditorName()).Style(style.Width(style.Fill))
+		})
+		ui.Field(m.ExternalEditorArgs(), func() {
+			formTextInput(&d.Args).Placeholder("{file}").Label(m.ExternalEditorArgs()).Style(style.Width(style.Fill))
+		})
+		ui.Text(m.ExternalEditorArgsNote("{file}")).Style(style.FontSize(theme.Caption), style.Width(style.Fill), style.TextColor(tok.TextMuted))
+		ui.Field(m.ExternalEditorPatterns(), func() {
+			formTextInput(&d.Patterns).Placeholder(m.ExternalEditorPatternsHint()).Label(m.ExternalEditorPatterns()).Style(style.Width(style.Fill))
+		})
+		ui.Row().Style(style.Gap(theme.Space(2))).Children(func() {
+			pill(m.Cancel(), false, false, false, func() {
+				f.draft, f.err = nil, ""
+			})
+			label := func() string {
+				label := m.ExternalEditorAddDone()
+				if f.at >= 0 {
+					label = m.ExternalEditorApply()
+				}
+				return label
+			}
+			pill(label, false, false, func() bool { return strings.TrimSpace(d.Program) == "" }, func() {
+				f.keepDraft(m)
+			})
+		})
 	})
 }

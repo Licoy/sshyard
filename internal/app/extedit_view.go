@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Licoy/sshyard/internal/fileicons"
 	"strconv"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -79,7 +81,7 @@ func (a *App) extEditsAction(cn *conn, m locales.Messages) barAction {
 }
 
 // extStateText is what an edit's row says of it, and its color.
-func extStateText(m locales.Messages, tok theme.Tokens, ed *extEdit) (string, ui.Color) {
+func extStateText(m locales.Messages, tok theme.Tokens, ed *extEdit) (string, s.Color) {
 	switch ed.state {
 	case extOpening:
 		return m.ExtStateOpening(), tok.TextMuted
@@ -96,99 +98,112 @@ func extStateText(m locales.Messages, tok theme.Tokens, ed *extEdit) (string, ui
 }
 
 // extViews draws what a pane asks and shows of its external edits.
-func (a *App) extViews(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	a.extEditsSheet(c, cn, tok, m)
-	a.extPromptView(c, cn, m)
-	a.extStopView(c, cn, m)
-	a.extCloseView(c, cn, m)
+func (a *App) extViews(cn *conn, tok theme.Tokens, m locales.Messages) {
+	a.extEditsSheet(cn, tok, m)
+	a.extPromptView(cn, m)
+	a.extStopView(cn, m)
+	a.extCloseView(cn, m)
 }
 
 // extEditsSheet lists the files of the pane open in other apps: what
 // each is at, and what can be done to it.
-func (a *App) extEditsSheet(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	fs := cn.fs
-	v := &fs.extView
-	if !v.open {
-		return
-	}
-	sheet(ui.Modal(c, &v.open, func() {
-		ui.Column(c.Key("extedits")).Gap(14).Width(600).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).FillWidth().Children(func() {
-				tile(c, icons.ExternalEdit, theme.Brand, 36)
-				ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-					sheetTitle(c, m.ExternalEdits())
-					ui.Text(c, m.ExternalEditsNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-				})
-			})
-			box := ui.Column(c).MinHeight(120).MaxHeight(360).FillWidth().Padding(6).Radius(theme.RadiusCard - 2).Background(tok.Fill)
-			box.Children(func() {
-				if len(fs.edits) == 0 {
-					ui.Column(c).Grow(1).Center().Children(func() {
-						ui.Text(c, m.ExternalEditsEmpty()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+func (a *App) extEditsSheet(cn *conn, tok theme.Tokens, m locales.Messages) {
+	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
+		v := &fs.extView
+		show(func() bool { return v.open }, func() {
+			modal(&v.open, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Key("extedits").Style(s.Gap(14), s.Width(600)).Children(func() {
+					ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
+						tile(icons.ExternalEdit, theme.Brand, 36)
+						ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
+							sheetTitle(m.ExternalEdits())
+							ui.Text(m.ExternalEditsNote()).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+						})
 					})
-					return
-				}
-				ui.Scroll(c.Key("extscroll")).Grow(1).FillWidth().Children(func() {
-					ui.Column(c).FillWidth().Gap(2).Children(func() {
-						for i, ed := range fs.edits {
-							a.extEditRow(c, cn, tok, m, i, ed)
-						}
+					box := ui.Column().Style(s.MinHeight(120), s.MaxHeight(360), s.Width(s.Fill), s.Padding(6), s.Radius(theme.RadiusCard-2), s.Background(tok.Fill))
+					box.Children(func() {
+						show(func() bool { return len(fs.edits) == 0 }, func() {
+							ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+								ui.Text(m.ExternalEditsEmpty()).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+							})
+						}, func() {
+							ui.ScrollView().Key("extscroll").Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+								ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+									rows(func() []*extEdit { return fs.edits }, func(i int, ed *extEdit) {
+										a.extEditRow(cn, tok, m, i, ed)
+									})
+								})
+							})
+						})
+					})
+					ui.Row().Style(s.Gap(8)).Children(func() {
+						ui.Spacer()
+						pill(m.Close(), true, false, false, func() {
+							v.open = false
+						})
 					})
 				})
-			})
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Close(), true, false, false) {
-					v.open = false
-				}
 			})
 		})
-	}), tok)
+	})
 }
 
-func (a *App) extEditRow(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages, i int, ed *extEdit) {
-	name := shownName(ed.name)
-	ui.Column(c.Key("ext:"+strconv.Itoa(i))).FillWidth().Padding(6, 8).Gap(6).Children(func() {
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			fileImage(c, entryIcon(sftpsvc.Entry{Name: ed.name}), 20)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, name).FontSize(theme.Footnote).FontWeight(600).SingleLine()
-				where := a.pv(shownName(ed.remote))
-				ui.Text(c, where).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Tooltip(where)
+func (a *App) extEditRow(cn *conn, tok theme.Tokens, m locales.Messages, i int, ed *extEdit) {
+	name := func() string { return shownName(ed.name) }
+	ui.Column().Key("ext:"+strconv.Itoa(i)).Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+			anew(func() *fileicons.Icon { return entryIcon(sftpsvc.Entry{Name: ed.name}) }, func(v *fileicons.Icon) {
+				fileImage(v, 20)
 			})
-			text, col := extStateText(m, tok, ed)
-			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				if ed.state == extOpening || ed.state == extUploading {
-					ui.Spinner(c).Size(12, 12)
-				}
-				lbl := ui.Text(c, text).FontSize(theme.Caption).TextColor(col).SingleLine()
-				if ed.err != nil {
-					lbl.Tooltip(externalErrorText(m, ed.err))
-				}
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(val(name)).Style(s.FontSize(theme.Footnote), s.FontWeight(600), s.SingleLine(true))
+				where := func() string { return a.pv(shownName(ed.remote)) }
+				ui.Text(val(where)).Style(s.FontSize(theme.Caption), s.TextColor(tok.TextMuted), s.SingleLine(true)).Tooltip(val(where))
 			})
-			ui.Row(c).Shrink(0).Gap(2).Children(func() {
-				canUpload := ed.state == extChanged || ed.state == extFailed
-				if (IconButton{Icon: icons.Upload, Label: m.ExtUploadNow(name), Size: Small, Disabled: !canUpload}).Clicked(c, "upload") {
+			text := func() string { v, _ := extStateText(m, tok, ed); return v }
+			col := func() s.Color { _, v := extStateText(m, tok, ed); return v }
+			ui.Row().Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+				show(func() bool { return ed.state == extOpening || ed.state == extUploading }, func() {
+					ui.Spinner().Style(s.Width(12), s.Height(12))
+				})
+				lbl := ui.Text(val(text)).Style(s.FontSize(theme.Caption), s.SingleLine(true), s.Dynamic(val(func() s.Attr { return s.TextColor(col()) })))
+				lbl.Tooltip(val(func() string {
+					if ed.err == nil {
+						return ""
+					}
+					return externalErrorText(m, ed.err)
+				}))
+			})
+			ui.Row().Style(s.NoShrink(true), s.Gap(2)).Children(func() {
+				canUpload := func() bool { return ed.state == extChanged || ed.state == extFailed }
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Upload, Label: m.ExtUploadNow(name()), Size: Small, Disabled: !canUpload()}
+				}, func() {
 					a.extUploadNow(cn, ed)
-				}
-				if (IconButton{Icon: icons.OpenFile, Label: m.ExtReveal(name), Size: Small, Disabled: ed.state == extOpening || a.p.OpenPath == nil}).Clicked(c, "reveal") {
+				})
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.OpenFile, Label: m.ExtReveal(name()), Size: Small, Disabled: ed.state == extOpening || a.p.OpenPath == nil}
+				}, func() {
 					a.extReveal(cn, ed)
-				}
-				if (IconButton{Icon: icons.Close, Label: m.ExtStop(name), Size: Small, Danger: true, Disabled: ed.state == extUploading}).Clicked(c, "stop") {
+				})
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Close, Label: m.ExtStop(name()), Size: Small, Danger: true, Disabled: ed.state == extUploading}
+				}, func() {
 					a.askExtStop(cn, ed)
-				}
+				})
 			})
 		})
-		if ed.state == extConflict {
-			ui.Row(c).FillWidth().Gap(8).Padding(0, 0, 0, 30).Children(func() {
-				if pill(c, m.ExtTakeServer(), false, false, false) {
+		show(func() bool { return ed.state == extConflict }, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(0, 0, 0, 30)).Children(func() {
+				pill(m.ExtTakeServer(), false, false, false, func() {
 					a.extTakeServer(cn, ed)
-				}
-				if pill(c, m.ExtOverwrite(), false, true, false) {
+				})
+				pill(m.ExtOverwrite(), false, true, false, func() {
 					a.extOverwrite(cn, ed)
-				}
+				})
 			})
-		}
+		})
 	})
 }
 
@@ -204,100 +219,106 @@ func (a *App) askExtStop(cn *conn, ed *extEdit) {
 	a.extStop(cn, ed)
 }
 
-func (a *App) extStopView(c *ui.Context, cn *conn, m locales.Messages) {
+func (a *App) extStopView(cn *conn, m locales.Messages) {
 	v := &cn.fs.extView
-	ed := v.stop
-	if ed == nil {
-		return
-	}
-	if ui.AlertDialog(c.Key("extstop"), &v.stopOpen, m.ExtStopTitle(shownName(ed.name)), m.ExtStopMessage(), m.Cancel(), m.ExtStopConfirm()) == 1 {
-		a.extStop(cn, ed)
-	}
-	if !v.stopOpen {
-		v.stop = nil
-	}
+	anew(func() *extEdit { return v.stop }, func(ed *extEdit) {
+		if ed == nil {
+			return
+		}
+		confirm(&v.stopOpen, func() string { return m.ExtStopTitle(shownName(ed.name)) }, func() string { return m.ExtStopMessage() }, m.Cancel(), m.ExtStopConfirm(), func() {
+			a.extStop(cn, ed)
+		})
+		when(func() bool { return !v.stopOpen }, func() {
+			v.stop = nil
+		})
+	})
 }
 
 // extPromptView asks about the first edit waiting on the user, unless
 // that question was put off and nothing changed since.
-func (a *App) extPromptView(c *ui.Context, cn *conn, m locales.Messages) {
-	fs := cn.fs
-	v := &fs.extView
-	var ed *extEdit
-	for _, e := range fs.edits {
-		if h, ok := v.hushed[e]; ok && h != hushOf(e) {
-			delete(v.hushed, e)
-		}
-		if _, hushed := v.hushed[e]; ed == nil && e.needsAnswer() && !hushed {
-			ed = e
-		}
-	}
-	for e := range v.hushed {
-		if fs.externalEdit(e.remote) != e {
-			delete(v.hushed, e)
-		}
-	}
-	if ed == nil || v.open {
-		// The list, when open, answers there.
-		v.prompt, v.promptOpen = nil, false
-		return
-	}
-	if v.prompt != ed {
-		v.prompt, v.promptOpen = ed, true
-	}
-	name := shownName(ed.name)
-	if ed.state == extConflict {
-		switch ui.AlertDialog(c.Key("extconflict"), &v.promptOpen, m.ExtConflictTitle(name), m.ExtConflictMessage(), m.ExtLater(), m.ExtTakeServer(), m.ExtOverwrite()) {
-		case 1:
-			a.extTakeServer(cn, ed)
-		case 2:
-			a.extOverwrite(cn, ed)
-		}
-	} else {
-		switch ui.AlertDialog(c.Key("extask"), &v.promptOpen, m.ExtAskTitle(name), m.ExtAskMessage(name), m.ExtDontUpload(), m.Upload()) {
-		case 0:
-			a.extSkip(cn, ed)
-		case 1:
-			a.extUploadNow(cn, ed)
-		}
-	}
-	if !v.promptOpen && v.prompt == ed {
-		if ed.needsAnswer() {
-			if v.hushed == nil {
-				v.hushed = map[*extEdit]extHush{}
+func (a *App) extPromptView(cn *conn, m locales.Messages) {
+	on(func() *filesState { return cn.fs }, func(fs *filesState) {
+		v := &fs.extView
+		// next is the first edit that asks, none while the list, when open,
+		// answers there.
+		next := func() *extEdit {
+			if v.open {
+				return nil
 			}
-			v.hushed[ed] = hushOf(ed)
+			for _, e := range fs.edits {
+				if _, hushed := v.hushed[e]; e.needsAnswer() && !hushed {
+					return e
+				}
+			}
+			return nil
 		}
-		v.prompt = nil
-	}
+		always(func() {
+			for e, h := range v.hushed {
+				if fs.externalEdit(e.remote) != e || h != hushOf(e) {
+					delete(v.hushed, e)
+				}
+			}
+			if ed := next(); v.prompt != ed {
+				v.prompt, v.promptOpen = ed, ed != nil
+			}
+		})
+		type asked struct {
+			ed       *extEdit
+			conflict bool
+		}
+		on(func() asked { return asked{v.prompt, v.prompt != nil && v.prompt.state == extConflict} }, func(q asked) {
+			ed := q.ed
+			if ed == nil {
+				return
+			}
+			name := func() string { return shownName(ed.name) }
+			if q.conflict {
+				ask(&v.promptOpen, func() string { return m.ExtConflictTitle(name()) }, m.ExtConflictMessage, ui.AlertButton{Label: m.ExtLater()},
+					ui.AlertButton{Label: m.ExtTakeServer(), OnClick: func() { a.extTakeServer(cn, ed) }},
+					ui.AlertButton{Label: m.ExtOverwrite(), OnClick: func() { a.extOverwrite(cn, ed) }})
+			} else {
+				ask(&v.promptOpen, func() string { return m.ExtAskTitle(name()) }, func() string { return m.ExtAskMessage(name()) },
+					ui.AlertButton{Label: m.ExtDontUpload(), OnClick: func() { a.extSkip(cn, ed) }},
+					ui.AlertButton{Label: m.Upload(), OnClick: func() { a.extUploadNow(cn, ed) }})
+			}
+			when(func() bool { return !v.promptOpen && v.prompt == ed }, func() {
+				if ed.needsAnswer() {
+					if v.hushed == nil {
+						v.hushed = map[*extEdit]extHush{}
+					}
+					v.hushed[ed] = hushOf(ed)
+				}
+				v.prompt = nil
+			})
+		})
+	})
 }
 
 // extCloseView confirms closing a pane whose external edits have changes
 // the server does not have; once none is left it closes without asking.
-func (a *App) extCloseView(c *ui.Context, cn *conn, m locales.Messages) {
-	fs := cn.fs
-	if !fs.extCloseAsk {
-		return
-	}
-	left := fs.extUnsynced()
-	if len(left) == 0 {
-		a.extConfirmClose(cn)
-		return
-	}
-	names := make([]string, 0, 4)
-	for i, ed := range left {
-		if i == 3 {
-			names = append(names, "…")
-			break
-		}
-		names = append(names, shownName(ed.name))
-	}
-	open := true
-	if ui.AlertDialog(c.Key("extclose"), &open, m.ExtCloseTitle(), m.ExtCloseMessage(strings.Join(names, m.ExtNameSeparator())), m.Cancel(), m.ExtCloseAnyway()) == 1 {
-		a.extConfirmClose(cn)
-		return
-	}
-	if !open {
-		fs.extCloseAsk, fs.extCloseDo = false, nil
-	}
+func (a *App) extCloseView(cn *conn, m locales.Messages) {
+	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
+		show(func() bool { return fs.extCloseAsk }, func() {
+			left := func() []*extEdit { return fs.extUnsynced() }
+			when(func() bool { return len(left()) == 0 }, func() { a.extConfirmClose(cn) })
+			show(func() bool { return len(left()) > 0 }, func() {
+				names := func() []string {
+					names := make([]string, 0, 4)
+					for i, ed := range left() {
+						if i == 3 {
+							names = append(names, "…")
+							break
+						}
+						names = append(names, shownName(ed.name))
+					}
+					return names
+				}
+				open := true
+				confirm(&open, func() string { return m.ExtCloseTitle() }, func() string { return m.ExtCloseMessage(strings.Join(names(), m.ExtNameSeparator())) }, m.Cancel(), m.ExtCloseAnyway(), func() {
+					a.extConfirmClose(cn)
+				})
+				when(func() bool { return !open }, func() { fs.extCloseAsk, fs.extCloseDo = false, nil })
+			})
+		})
+	})
 }

@@ -11,11 +11,11 @@ func TestRememberLayoutGeneralSwitch(t *testing.T) {
 	a, _ := newTestApp(t)
 	s, changed := a.Settings(), false
 	m := locales.In("en")
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.prefGeneral(c, m, currentTokens(c), &s, &changed)
+	tt := newTester(t, func() {
+		a.prefGeneral(m, currentTokens(), &s, &changed)
 	}, 900, 1400)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	if a.Settings().RememberLayout {
 		t.Fatal("layout preference must default off")
 	}
@@ -24,14 +24,14 @@ func TestRememberLayoutGeneralSwitch(t *testing.T) {
 	// The switch sits at the right edge of its settings row, vertically
 	// centered across the label and note, while Find returns the row text first.
 	x, y := float32(900-14-18), (label.Y+note.Y+note.H)/2
-	tt.ClickAt(x, y)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	frame(tt)
 	if !s.RememberLayout || !changed {
 		t.Fatal("layout switch did not turn on")
 	}
 	changed = false
-	tt.ClickAt(x, y)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	frame(tt)
 	if s.RememberLayout || !changed {
 		t.Fatal("layout switch did not turn back off")
 	}

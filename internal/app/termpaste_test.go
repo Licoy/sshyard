@@ -21,7 +21,7 @@ func (f formatClipboard) WriteClipboard(string)               {}
 func (f formatClipboard) ClipboardFormats() []transfer.Format { return f.formats }
 
 // The window's clipboard lists its formats, as clipboardHasImage asks.
-var _ interface{ ClipboardFormats() []transfer.Format } = ui.Services{}
+var _ interface{ ClipboardFormats() []transfer.Format } = (*window)(nil)
 
 // TestPasteClipboardImage: pasting text sends it as pasted; a clipboard
 // with an image and no text sends Ctrl+V to a local terminal alone, for
@@ -50,7 +50,7 @@ func TestPasteClipboardImage(t *testing.T) {
 			tv.local = tc.local
 			var fanned []byte
 			tv.fanout = func(encode func(vt.Modes) []byte) { fanned = append(fanned, encode(vt.Modes{})...) }
-			if !tv.input(ui.InputEvent{Kind: ui.InputCommand, Text: "paste"}, tc.cb) {
+			if !tv.input(inputEvent{Kind: inputCommand, Text: "paste"}, tc.cb) {
 				t.Fatal("paste not taken")
 			}
 			if string(out) != tc.want {
@@ -92,7 +92,7 @@ func TestWindowsTerminalClipboardShortcuts(t *testing.T) {
 			tv := newTermView(recordTarget{term: term, out: &sent}, 13)
 			tv.selected, tv.selB = tc.selection, vt.Pos{Col: len(selected) - 1}
 			cb := &keptClipboard{text: tc.clipboard}
-			if !tv.input(ui.InputEvent{Kind: ui.InputKeyDown, Key: tc.key, Mods: tc.mods}, cb) {
+			if !tv.input(inputEvent{Kind: inputKeyDown, Key: tc.key, Mods: tc.mods}, cb) {
 				t.Fatal("terminal did not handle the shortcut")
 			}
 			if cb.text != tc.wantClipboard || string(sent) != tc.wantInput {
@@ -171,14 +171,14 @@ func TestTerminalClipboardShortcuts(t *testing.T) {
 			tv.shortcuts = tc.shortcuts
 			tv.selected, tv.selB = tc.selection, vt.Pos{Col: len(selected) - 1}
 			cb := &keptClipboard{text: copied}
-			if !tv.inputFor(tc.goos, ui.InputEvent{Kind: ui.InputKeyDown, Key: tc.key, Mods: tc.mods}, cb) {
+			if !tv.inputFor(tc.goos, inputEvent{Kind: inputKeyDown, Key: tc.key, Mods: tc.mods}, cb) {
 				t.Fatal("terminal did not handle key")
 			}
 			if tv.swallow != tc.wantSwallow {
 				t.Errorf("swallow = %v, want %v", tv.swallow, tc.wantSwallow)
 			}
 			if tc.followText != "" {
-				tv.inputFor(tc.goos, ui.InputEvent{Kind: ui.InputText, Text: tc.followText}, cb)
+				tv.inputFor(tc.goos, inputEvent{Kind: inputText, Text: tc.followText}, cb)
 			}
 			if cb.text != tc.wantClipboard || string(sent) != tc.wantInput {
 				t.Errorf("clipboard %q, sent %q; want clipboard %q, sent %q", cb.text, sent, tc.wantClipboard, tc.wantInput)

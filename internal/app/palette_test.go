@@ -32,13 +32,13 @@ func TestPaletteScore(t *testing.T) {
 func openPaletteTyped(t *testing.T, a *App, tt *ui.Tester, q string) {
 	t.Helper()
 	tt.Key(aiMods, ui.KeyP)
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	if !a.palette.open || !tt.Focused(locales.In("en").CommandPalette()) {
 		t.Fatalf("palette open %v; texts %q", a.palette.open, tt.Texts())
 	}
 	tt.Type(q)
-	tt.Frame()
+	frame(tt)
 }
 
 func TestCommandPalette(t *testing.T) {
@@ -56,7 +56,7 @@ func TestCommandPalette(t *testing.T) {
 		}
 	}
 	tt.Key(aiMods, ui.KeyP)
-	tt.Frame()
+	frame(tt)
 	if a.palette.open {
 		t.Fatal("the shortcut does not close the palette")
 	}
@@ -67,12 +67,12 @@ func TestCommandPalette(t *testing.T) {
 		t.Fatalf("no setting in %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if a.palette.open || a.page != pageSettings || a.prefNow() != prefTerminal {
 		t.Fatalf("open %v, page %v %q", a.palette.open, a.page, a.prefNow())
 	}
 	a.closeSettings()
-	tt.Frame()
+	frame(tt)
 
 	// Down chooses the next row: "Dark" the theme, then the schemes
 	// with a word "Dark".
@@ -80,9 +80,9 @@ func TestCommandPalette(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyUp)
-	tt.Frame()
+	frame(tt)
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if a.settings.TerminalScheme != "solarized-dark" || a.settings.Theme == "dark" {
 		t.Fatalf("scheme %q, theme %q", a.settings.TerminalScheme, a.settings.Theme)
 	}
@@ -93,19 +93,19 @@ func TestCommandPalette(t *testing.T) {
 		t.Errorf("no host in %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if a.palette.open {
 		t.Fatal("Esc does not close the palette")
 	}
 	openPaletteTyped(t, a, tt, "light")
 	mustClick(t, tt, m.ThemeLight())
-	tt.Frame()
+	frame(tt)
 	if a.palette.open || a.settings.Theme != "light" {
 		t.Fatalf("open %v, theme %q", a.palette.open, a.settings.Theme)
 	}
 	openPaletteTyped(t, a, tt, "privacy")
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if !a.settings.Privacy {
 		t.Fatal("privacy mode stays off")
 	}
@@ -115,11 +115,11 @@ func TestCommandPalette(t *testing.T) {
 		t.Errorf("no empty note in %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 
 	// The status bar opens it too.
 	mustClick(t, tt, m.CommandPalette())
-	tt.Frame()
+	frame(tt)
 	if !a.palette.open || a.palette.query != "" {
 		t.Fatalf("open %v, query %q", a.palette.open, a.palette.query)
 	}

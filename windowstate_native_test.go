@@ -49,7 +49,7 @@ func runNativeLayout(mode, dir string) {
 	mygo.App.SetWindowStateStore(s)
 	mygo.App.WhenReady(func() {
 		prepareWindowState("main")
-		w := mygo.NewWindow(mygo.WindowOptions{Title: "Geometry Test", Width: 820, Height: 520, StateKey: "main", Content: ui.View(func(c *ui.Context) { ui.Text(c, "Geometry acceptance") })})
+		w := mygo.NewWindow(mygo.WindowOptions{Title: "Geometry Test", Width: 820, Height: 520, StateKey: "main", Content: ui.View(func() { ui.Text("Geometry acceptance") })})
 		rememberWindow(w, "main")
 		go func() {
 			// Let native initial placement finish before comparing or resizing.
@@ -72,7 +72,7 @@ func runNativeLayout(mode, dir string) {
 					// Reopening an editor must not reuse captures made while disabled.
 					s.states["editor"] = mygo.WindowState{Width: 1100, Height: 700}
 					prepareWindowState("editor")
-					e := mygo.NewWindow(mygo.WindowOptions{Title: "Editor", Width: 500, Height: 350, StateKey: "editor", Content: ui.View(func(*ui.Context) {})})
+					e := mygo.NewWindow(mygo.WindowOptions{Title: "Editor", Width: 500, Height: 350, StateKey: "editor", Content: ui.View(func() {})})
 					nativeCheck(e.Bounds().Width != 1100, "disabled editor restored cached geometry")
 					e.Destroy()
 				}

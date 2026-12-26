@@ -12,7 +12,6 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // userAfterEnter is how soon after an Enter typed into an assistant's
@@ -203,32 +202,38 @@ func (a *App) readTermUser(ctx context.Context, state *aiState, s *session.Sessi
 // termUserBanner says that the linked terminal of pane cn was switched to
 // another user while the assistant still runs as the login user, with a
 // button to type into the terminal instead.
-func (a *App) termUserBanner(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	user := switchedTo(cn)
-	if user == "" || cn.ai.inTerm || cn.ai.user.seen == user || a.userTerminal(cn) == nil {
-		return
-	}
-	id := cn.id
-	aiBannerWith(c.Key("userbar"), tok.Warning, icons.Warning, m.AiTermUserBar(user, loginName(cn)), func() {
-		if (IconButton{Icon: icons.Terminal, Label: m.AiRunInTerminal(), Size: Tiny, Disabled: cn.ai.running}).Clicked(c, "interm") {
-			a.SetAITerminal(id, true)
-		}
-	}, func() { cn.ai.user.seen = user })
+func (a *App) termUserBanner(cn *conn, tok theme.Tokens, m locales.Messages) {
+	user := func() string { return switchedTo(cn) }
+	show(func() bool {
+		return !(user() == "" || cn.ai.inTerm || cn.ai.user.seen == user() || a.userTerminal(cn) == nil)
+	}, func() {
+		id := cn.id
+		anew(func() string { return m.AiTermUserBar(user(), loginName(cn)) }, func(v string) {
+			aiBannerWith(tok.Warning, icons.Warning, v, func() {
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Terminal, Label: m.AiRunInTerminal(), Size: Tiny, Disabled: cn.ai.running}
+				}, func() {
+					a.SetAITerminal(id, true)
+				})
+			}, func() { cn.ai.user.seen = user() })
+		})
+	})
 }
 
 // aiBastionBanner says that pane cn's SSH host is an interactive bastion
 // that refused the assistant's own channels, with a button to type into
 // the terminal instead.
-func (a *App) aiBastionBanner(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	if !cn.ai.bastion || cn.ai.inTerm || !hasSSH(cn.host) {
-		return
-	}
-	id := cn.id
-	aiBannerWith(c.Key("bastionbar"), tok.Warning, icons.Warning, m.AiBastionBar(), func() {
-		if (IconButton{Icon: icons.Terminal, Label: m.AiRunInTerminal(), Size: Tiny, Disabled: cn.ai.running}).Clicked(c, "interm") {
-			a.SetAITerminal(id, true)
-		}
-	}, func() { cn.ai.bastion = false })
+func (a *App) aiBastionBanner(cn *conn, tok theme.Tokens, m locales.Messages) {
+	show(func() bool { return !(!cn.ai.bastion || cn.ai.inTerm || !hasSSH(cn.host)) }, func() {
+		id := cn.id
+		aiBannerWith(tok.Warning, icons.Warning, m.AiBastionBar(), func() {
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Terminal, Label: m.AiRunInTerminal(), Size: Tiny, Disabled: cn.ai.running}
+			}, func() {
+				a.SetAITerminal(id, true)
+			})
+		}, func() { cn.ai.bastion = false })
+	})
 }
 
 // SetAITerminal has the assistant of SSH host pane id type into its

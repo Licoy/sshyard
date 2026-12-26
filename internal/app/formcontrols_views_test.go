@@ -14,9 +14,9 @@ import (
 
 func TestFormSettingsSelectHitAreaAndPersistence(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 1100)
+	tt.Resize(1200, 1100)
 	a.openSettings(prefGeneral)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	for _, region := range []string{"text", "middle", "arrow"} {
 		current, other := m.CloseToTray(), m.CloseQuit()
@@ -40,7 +40,7 @@ func TestFormSettingsSelectHitAreaAndPersistence(t *testing.T) {
 	label := mustFind(t, tt, m.RememberLayout())
 	note := mustFind(t, tt, m.RememberLayoutNote())
 	y := (label.Y + note.Y + note.H) / 2
-	tt.ClickAt(r.X+140, y)
+	tt.ClickAt(ui.Point{X: r.X + 140, Y: y})
 	if a.settings.RememberLayout == before {
 		t.Fatal("settings switch body did not change the preference")
 	}
@@ -57,21 +57,21 @@ func clickFormSelectRegion(t *testing.T, tt *ui.Tester, value string, width floa
 	} else if region == "arrow" {
 		x = r.X + width - 28
 	}
-	tt.ClickAt(x, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: x, Y: r.Y + r.H/2})
 }
 
 func TestFormHostSelectCreateEditPersistence(t *testing.T) {
 	for _, edit := range []bool{false, true} {
 		t.Run(fmt.Sprintf("edit=%v", edit), func(t *testing.T) {
 			a, tt := hostGroupTestEditor(t, edit)
-			tt.SetSize(1000, 1200)
+			tt.Resize(1000, 1200)
 			m := locales.In("en")
 			proxy, err := a.store.SaveProxy(assets.Proxy{Name: "form proxy", Kind: assets.ProxySOCKS5, Address: "127.0.0.1", Port: 1080})
 			if err != nil {
 				t.Fatal(err)
 			}
 			a.form.netOpen = true
-			tt.Frame()
+			frame(tt)
 			tt.Advance(focusHoldFor)
 			clickFormSelectRegion(t, tt, a.form.auth, 140, "text")
 			mustClick(t, tt, m.AuthAgent())
@@ -83,7 +83,7 @@ func TestFormHostSelectCreateEditPersistence(t *testing.T) {
 				t.Fatalf("select choices not saved: %+v editing=%v", saved, a.editing)
 			}
 			a.openEditor(&saved)
-			tt.Frame()
+			frame(tt)
 			if a.form.auth != m.AuthAgent() || a.form.proxy != proxy.ID {
 				t.Fatal("reopening lost authentication or proxy choice")
 			}
@@ -97,13 +97,13 @@ func TestFormFontComboboxRemainsSearchable(t *testing.T) {
 	t.Cleanup(func() { listFonts = old })
 	a, tt := newTestApp(t)
 	waitFor(t, tt, "font list", func() bool { return a.fonts.loaded })
-	tt.SetSize(1200, 1500)
+	tt.Resize(1200, 1500)
 	a.openSettings(prefAppearance)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	field := mustFind(t, tt, m.InterfaceFont())
 	selectValue := mustFind(t, tt, zoomLabel(m, a.settings.UIZoom))
-	tt.ClickAt(selectValue.X+80, field.Y+field.H/2)
+	tt.ClickAt(ui.Point{X: selectValue.X + 80, Y: field.Y + field.H/2})
 	if !tt.Focused(m.InterfaceFont()) {
 		t.Fatal("font combobox body did not focus its editable input")
 	}

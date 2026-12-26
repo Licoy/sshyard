@@ -51,7 +51,8 @@ func zoomFor(chosen int, textScale, desktop, device float32) float32 {
 }
 
 // applyZoom zooms the content of the window c builds.
-func (a *App) applyZoom(c *ui.Context, main bool) {
+func (a *App) applyZoom(main bool) {
+	c := ui.Current()
 	text := c.Preferences().TextScale
 	if a.zoom.text > 0 {
 		text *= a.zoom.text
@@ -159,9 +160,9 @@ type wheelZoom struct{ scrollAcc, pinchAcc float32 }
 
 // steps is how many steps ev zooms in (out when negative), and whether
 // it is the zoom's and not the list's to scroll.
-func (w *wheelZoom) steps(ev ui.InputEvent) (int, bool) {
+func (w *wheelZoom) steps(ev inputEvent) (int, bool) {
 	switch ev.Kind {
-	case ui.InputScroll:
+	case inputScroll:
 		if ev.Mods&fontMods() == 0 {
 			return 0, false
 		}
@@ -179,7 +180,7 @@ func (w *wheelZoom) steps(ev ui.InputEvent) (int, bool) {
 			return -1, true
 		}
 		return 0, true
-	case ui.InputZoom:
+	case inputZoom:
 		if ev.Scale <= 0 {
 			return 0, false
 		}
@@ -193,8 +194,8 @@ func (w *wheelZoom) steps(ev ui.InputEvent) (int, bool) {
 
 // filesZoomInput is the input handler of a files pane's rows that zooms
 // them with the wheel and pinches (wheelZoom), leaving the rest.
-func (a *App) filesZoomInput(fs *filesState) func(ui.InputEvent) bool {
-	return func(ev ui.InputEvent) bool {
+func (a *App) filesZoomInput(fs *filesState) func(inputEvent) bool {
+	return func(ev inputEvent) bool {
 		n, took := fs.zoomWheel.steps(ev)
 		for ; n > 0; n-- {
 			a.stepFilesZoom(1)

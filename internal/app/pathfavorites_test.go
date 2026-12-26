@@ -141,7 +141,7 @@ func TestPathFavoritesFromFiles(t *testing.T) {
 	n := len(a.conns)
 	for _, label := range []string{m.PathFavoriteAddHere(), m.PathFavoriteRemoveHere(), m.PathFavoriteAddHere(), m.PathFavoritesHide(), m.PathFavoritesShow()} {
 		mustClick(t, tt, label)
-		tt.Frame()
+		frame(tt)
 	}
 	if !slices.Equal(paths(), []string{app}) || fc.fs.remote.typing || len(a.conns) != n || !*a.section(pathSection(fc.host.ID)) {
 		t.Fatalf("clicked: %q, typing %v, %d panes", paths(), fc.fs.remote.typing, len(a.conns))

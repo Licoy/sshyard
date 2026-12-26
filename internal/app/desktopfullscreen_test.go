@@ -97,7 +97,7 @@ func TestDesktopScreenLockCloseAndDisconnect(t *testing.T) {
 			case "lock":
 				a.lock.cfg.Method = applock.Password
 				a.LockApp()
-				tt.Frame() // the window lock gate runs at frame start
+				frame(tt) // the window lock gate runs at frame start
 				if !a.appLocked() || !d.hidden {
 					t.Fatal("desktop still visible while locked")
 				}
@@ -133,7 +133,7 @@ func TestDesktopScreenInput(t *testing.T) {
 	a.fullScreenChanged(true, func(bool) { t.Fatal("unexpected native toggle") })
 	a.enterDesktopScreen(1)
 	d := &desktop{s: rdp.New(rdp.Config{}, rdp.Options{}), focused: true, held: map[rdp.Button]bool{rdp.ButtonLeft: true}}
-	if !a.desktopInput(d, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEscape}, ui.Services{}) {
+	if !a.desktopInput(d, inputEvent{Kind: inputKeyDown, Key: ui.KeyEscape}, nil) {
 		t.Fatal("Escape did not reach desktop input")
 	}
 	d.setShown(false)

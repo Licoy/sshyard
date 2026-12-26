@@ -18,19 +18,19 @@ func TestHiddenFileToggleKeepsOnlyVisibleSelections(t *testing.T) {
 	fs.local.only(1)
 	fs.local.chosen.Add("regular")
 	fs.local.reveal = "pending"
-	fs.local.search = &fileSearch{query: "hidden", results: []sftpsvc.Match{{Entry: es[1]}}, sel: 0}
+	fs.local.search = &fileSearch{query: "hidden", results: []sftpsvc.Match{{Entry: es[1]}}, sel: "/local/.hidden"}
 
 	fs.local.setShowHidden(false)
 	if !slices.Equal(fs.local.entries, []sftpsvc.Entry{es[0], es[2]}) {
 		t.Fatalf("wrong visibility after hiding: %v", fs.local.entries)
 	}
-	if fs.local.sel != -1 || !slices.Equal(fs.local.picked(), []sftpsvc.Entry{es[2]}) {
-		t.Fatalf("wrong selection after hiding: row %d, chosen %v", fs.local.sel, fs.local.picked())
+	if fs.local.sel() != -1 || !slices.Equal(fs.local.picked(), []sftpsvc.Entry{es[2]}) {
+		t.Fatalf("wrong selection after hiding: row %d, chosen %v", fs.local.sel(), fs.local.picked())
 	}
 	if fs.local.reveal != "pending" {
 		t.Fatal("visibility change consumed the pending reveal")
 	}
-	if sr := fs.local.search; sr.query != "hidden" || len(sr.results) != 0 || sr.sel != -1 {
+	if sr := fs.local.search; sr.query != "hidden" || len(sr.results) != 0 || sr.sel != "" {
 		t.Fatalf("search retained old results or dropped its query: %+v", sr)
 	}
 	fs.local.sort = ui.SortOrder{Column: colSize}

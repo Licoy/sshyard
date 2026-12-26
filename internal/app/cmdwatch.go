@@ -204,7 +204,8 @@ func (a *App) paneVisible(id int) bool {
 
 // watchCommands advances command-completion detection for every terminal pane
 // on the current frame.
-func (a *App) watchCommands(c *ui.Context) {
+func (a *App) watchCommands() {
+	c := ui.Current()
 	if !a.ready() || a.lock.locked {
 		return
 	}
@@ -212,7 +213,7 @@ func (a *App) watchCommands(c *ui.Context) {
 	if a.cmdNow != nil {
 		now = a.cmdNow()
 	}
-	a.watchCommandsAt(now, c.After)
+	a.watchCommandsAt(now, a.wake)
 }
 
 // watchCommandsAt advances command-completion detection using clock now and

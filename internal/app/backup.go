@@ -25,6 +25,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vault"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -762,114 +763,129 @@ func (a *App) restoreDone(m locales.Messages, f *backupForm, p backupPayload, er
 }
 
 // backupSection is the settings' backup page.
-func (a *App) backupSection(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	a.defaultPasswordSection(c, m, tok)
-	a.settingsSection(c, tok, nil, "", func(g *settingsGroup) {
+func (a *App) backupSection(m locales.Messages, tok theme.Tokens) {
+	a.defaultPasswordSection(m, tok)
+	a.settingsSection(tok, nil, "", func(g *settingsGroup) {
 		g.row(m.ExportBackup(), m.ExportBackupNote(), func() {
-			if pill(c, m.ExportEllipsis(), false, false, a.p.SaveFile == nil) {
+			pill(m.ExportEllipsis(), false, false, func() bool { return a.p.SaveFile == nil }, func() {
 				a.openExport()
-			}
+			})
 		})
 		g.row(m.RestoreBackup(), m.RestoreBackupNote(), func() {
-			if pill(c, m.KeyChooseFile(), false, false, a.p.PickFile == nil) {
+			pill(m.KeyChooseFile(), false, false, func() bool { return a.p.PickFile == nil }, func() {
 				a.pickBackup(m)
-			}
+			})
 		})
 	})
-	a.cloudSection(c, m, tok)
+	a.cloudSection(m, tok)
 }
 
 // backupView is the export or restore sheet.
-func (a *App) backupView(c *ui.Context, m locales.Messages) {
-	f := a.backup
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(stickyModal(c, &a.backingUp, func() {
-		ui.Column(c).Gap(18).Width(460).Children(func() {
-			title, sub := m.ExportBackup(), ""
-			if f.restore {
-				title, sub = m.RestoreBackup(), f.name
-			}
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Backup, tok.TintAt(6), 36)
-				ui.Column(c).Gap(1).Shrink(1).Children(func() {
-					sheetTitle(c, title)
-					if sub != "" {
-						ui.Text(c, sub).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
-					}
-				})
-			})
-			choose := !f.restore && a.settings.DefaultBackupPassword
-			typed := !choose || f.source == pwCustom
-			ui.Form(c, func() {
-				if choose {
-					passwordSource(c, m, "bk:source", &f.source)
+func (a *App) backupView(m locales.Messages) {
+	anew(func() *backupForm { return a.backup }, func(f *backupForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		stickyModal(&a.backingUp, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(s.Gap(18), s.Width(460)).Children(func() {
+				title, sub := m.ExportBackup(), ""
+				if f.restore {
+					title, sub = m.RestoreBackup(), f.name
 				}
-				if !typed {
-					return
-				}
-				ui.Field(c, m.BackupPassword(), func() {
-					in := formTextInput(c.Key("bk:pw"), &f.password).Password().AutoFocus().Disabled(f.busy)
-					a.backupHold.apply(c, f, in)
-					if in.Submitted() && f.restore {
-						a.RestoreBackup(m)
-					}
-				})
-				if !f.restore {
-					ui.Field(c, m.ConfirmPassword(), func() {
-						if formTextInput(c.Key("bk:confirm"), &f.confirm).Password().Disabled(f.busy).Submitted() {
-							a.ExportBackup(m)
+				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+					tile(icons.Backup, tok.TintAt(6), 36)
+					ui.Column().Style(s.Gap(1), s.Shrink(1)).Children(func() {
+						sheetTitle(title)
+						if sub != "" {
+							ui.Text(sub).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted), s.SingleLine(true))
 						}
 					})
-				}
-			})
-			if !typed {
-				ui.Text(c, m.DefaultBackupPasswordUsed()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
-			if f.restore {
-				if !f.created.IsZero() {
-					ui.Text(c, m.BackupMadeOn(f.created.Local().Format("2006-01-02 15:04"))).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-				}
-				ui.Text(c, m.BackupRestoreNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			} else {
-				ui.Row(c).Gap(16).AlignItems(ui.Center).FillWidth().Children(func() {
-					ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
-						ui.Text(c, m.BackupIncludeSecrets()).FontSize(theme.Body).FontWeight(500)
-						ui.Text(c, m.BackupIncludeSecretsNote()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-					})
-					formDisabled(formSwitch(c.Key("bk:secrets"), &f.secrets).Label(m.BackupIncludeSecrets()), f.busy)
 				})
-				ui.Text(c, m.BackupExportWarning()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.backingUp = false
-				}
-				switch {
-				case f.restore && f.busy:
-					pill(c, m.BackupRestoring(), true, false, true)
-				case f.restore:
-					if pill(c, m.Restore(), true, false, false) {
-						a.RestoreBackup(m)
-					}
-				case f.busy:
-					pill(c, m.BackupExporting(), true, false, true)
-				default:
-					if pill(c, m.ExportEllipsis(), true, false, false) {
-						a.ExportBackup(m)
-					}
-				}
+				choose := func() bool { return !f.restore && a.settings.DefaultBackupPassword }
+				typed := func() bool { return !choose() || f.source == pwCustom }
+				ui.Form(func() {
+					show(choose, func() {
+						passwordSource(m, "bk:source", &f.source)
+					})
+					show(typed, func() {
+						ui.Field(m.BackupPassword(), func() {
+							in := formTextInput(&f.password).Password(true).OnSubmit(func() {
+								if f.restore {
+									a.RestoreBackup(m)
+								}
+							})
+							a.backupHold.apply(f, in.AutoFocus().Disabled(val(func() bool { return f.busy })))
+						})
+						show(func() bool { return !f.restore }, func() {
+							ui.Field(m.ConfirmPassword(), func() {
+								formTextInput(&f.confirm).Password(true).OnSubmit(func() {
+									a.ExportBackup(m)
+								}).Disabled(val(func() bool { return f.busy }))
+							})
+						})
+					})
+				})
+				show(func() bool { return !typed() }, func() {
+					ui.Text(m.DefaultBackupPasswordUsed()).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+				})
+				show(func() bool { return f.restore }, func() {
+					show(func() bool { return !f.created.IsZero() }, func() {
+						ui.Text(val(func() string { return m.BackupMadeOn(f.created.Local().Format("2006-01-02 15:04")) })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+					})
+					ui.Text(m.BackupRestoreNote()).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+				}, func() {
+					ui.Row().Style(s.Gap(16), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(2)).Children(func() {
+							ui.Text(m.BackupIncludeSecrets()).Style(s.FontSize(theme.Body), s.FontWeight(500))
+							ui.Text(m.BackupIncludeSecretsNote()).Style(s.FontSize(theme.Caption), s.TextColor(tok.TextMuted))
+						})
+						formDisabled(formSwitch(&f.secrets).Label(m.BackupIncludeSecrets()), val(func() bool { return f.busy }))
+					})
+					ui.Text(m.BackupExportWarning()).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+				})
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.Danger))
+				})
+				ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(tok.Line))
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.backingUp = false
+					})
+					anew(func() int {
+						switch {
+						case f.restore && f.busy:
+							return 1
+						case f.restore:
+							return 2
+						case f.busy:
+							return 3
+						default:
+							return 4
+						}
+					}, func(v int) {
+						switch v {
+						case 1: // f.restore && f.busy
+							pill(m.BackupRestoring(), true, false, true, func() {})
+						case 2: // f.restore
+							pill(m.Restore(), true, false, false, func() {
+								a.RestoreBackup(m)
+							})
+						case 3: // f.busy
+							pill(m.BackupExporting(), true, false, true, func() {})
+						case 4: //
+							pill(m.ExportEllipsis(), true, false, false, func() {
+								a.ExportBackup(m)
+							})
+						}
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.backingUp && a.backup == f {
-		a.closeBackup()
-	}
+		when(func() bool { return !a.backingUp && a.backup == f }, func() {
+			a.closeBackup()
+		})
+	})
 }

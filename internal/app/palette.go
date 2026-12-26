@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -248,101 +249,103 @@ func (a *App) paletteSnippet(m locales.Messages, id string, enter bool) {
 
 // paletteView is the command palette: a field, and the rows matching
 // what it holds. Up and Down choose a row, Enter or a click runs it.
-func (a *App) paletteView(c *ui.Context, m locales.Messages) {
+func (a *App) paletteView(m locales.Messages) {
 	p := &a.palette
-	if !p.open {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &p.open, func() {
-		if k := a.keyOf(actCommandPalette); c.Shortcut(k.Mods, k.Key) {
-			p.open = false
-		}
-		ui.Column(c).Gap(10).Width(560).Children(func() {
-			var items []paletteItem
-			ui.Row(c).Gap(10).AlignItems(ui.Center).FillWidth().Children(func() {
-				ui.Icon(c, icons.Search.SVG).Size(16, 16).Shrink(0).TextColor(tok.TextMuted)
-				in := formTextInput(c.Key("palette:q"), &p.query).Placeholder(m.PalettePlaceholder()).Label(m.CommandPalette()).
-					AutoFocus().Grow(1)
-				p.hold.apply(c, p.gen, in)
-				in.OnTextKey(func(k ui.TextKey) bool {
-					if k.Mods != 0 {
-						return false
-					}
-					switch k.Key {
-					case ui.KeyDown:
-						p.sel++
-					case ui.KeyUp:
-						p.sel--
-					default:
-						return false
-					}
-					p.reveal = true
-					return true
-				})
-				items = paletteMatches(a.paletteItems(m, tok), p.query)
-				if in.Changed() {
-					p.sel = 0
+	show(func() bool { return p.open }, func() {
+		tok := currentTokens()
+		modal(&p.open, func(panel ui.Element) {
+			sheet(panel, tok)
+			panel.OnKey(func(ev ui.KeyEvent) bool {
+				k := a.keyOf(actCommandPalette)
+				if ev.Mods != k.Mods || ev.Key != k.Key {
+					return false
 				}
-				p.sel = max(0, min(p.sel, len(items)-1))
-				if in.Submitted() && len(items) > 0 {
-					a.runPalette(items[p.sel])
-				}
+				p.open = false
+				return true
 			})
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			if len(items) == 0 {
-				ui.Text(c, m.PaletteNoResults()).FontSize(theme.Body).TextColor(tok.TextMuted).Padding(theme.Space(2))
-				return
-			}
-			gutterScroll(c, ui.Scroll(c.Key("palette:list")).MaxHeight(420).FillWidth()).Children(func() {
-				ui.Column(c).Gap(2).FillWidth().Children(func() {
-					for i, it := range items {
-						if a.paletteRow(c, tok, it, i == p.sel) {
-							a.runPalette(it)
+			items := computed(func() []paletteItem { return paletteMatches(a.paletteItems(m, tok), p.query) })
+			sel := func() int { return max(0, min(p.sel, len(items())-1)) }
+			ui.Column().Style(style.Gap(10), style.Width(560)).Children(func() {
+				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+					ui.Icon(icons.Search.SVG).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.TextColor(tok.TextMuted))
+					in := formTextInput(&p.query).Placeholder(m.PalettePlaceholder()).OnSubmit(func() {
+						if all := items(); len(all) > 0 {
+							a.runPalette(all[sel()])
 						}
-					}
+					}).Label(m.CommandPalette()).AutoFocus().Style(style.Grow(1)).OnChange(func() { p.sel = 0 })
+					p.hold.apply(p.gen, in)
+					in.OnKey(func(k ui.KeyEvent) bool {
+						switch {
+						case k.Mods == 0 && k.Key == ui.KeyDown:
+							p.sel = min(sel()+1, max(0, len(items())-1))
+						case k.Mods == 0 && k.Key == ui.KeyUp:
+							p.sel = max(sel()-1, 0)
+						default:
+							return false
+						}
+						p.reveal = true
+						return true
+					})
+				})
+				ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+				show(func() bool { return len(items()) == 0 }, func() {
+					ui.Text(m.PaletteNoResults()).Style(style.FontSize(theme.Body), style.TextColor(tok.TextMuted), style.Padding(theme.Space(2)))
+				}, func() {
+					gutterScroll(ui.ScrollView().Style(style.MaxHeight(420), style.Width(style.Fill))).Children(func() {
+						ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
+							rows(items, func(i int, it paletteItem) {
+								a.paletteRow(tok, it, func() bool { return i == sel() }, func() { a.runPalette(it) })
+							})
+						})
+					})
 				})
 			})
 		})
-	}), tok)
-	p.reveal = false
+	})
 }
 
-// paletteRow is one row of the palette; it reports a click.
-func (a *App) paletteRow(c *ui.Context, tok theme.Tokens, it paletteItem, chosen bool) bool {
-	row := ui.ButtonBase(c.Key("palette:"+it.key)).Label(it.title).FillWidth().Padding(6, 10).Gap(10).
-		Radius(theme.RadiusControl).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-	ic := tok.TextMuted
-	switch {
-	case chosen:
-		row.Background(tok.Press)
-		ic = tok.Text
-		if a.palette.reveal {
-			row.ScrollIntoView()
+// paletteRow is one row of the palette, which runs run as it is clicked.
+func (a *App) paletteRow(tok theme.Tokens, it paletteItem, chosen func() bool, run func()) {
+	row := ui.ButtonBase().Key("palette:"+it.key).Label(it.title).Style(style.Width(style.Fill), style.Padding(6, 10), style.Gap(10), style.Radius(theme.RadiusControl), style.Align(style.Center), style.Cursor(style.CursorPointer))
+	over := hoverOf(row)
+	row.OnClick(run).Style(style.Background(val(func() style.Color {
+		switch {
+		case chosen():
+			return tok.Press
+		case over():
+			return tok.Hover
 		}
-	case row.Hovered():
-		row.Background(tok.Hover)
+		return style.Transparent
+	})))
+	when(func() bool { return chosen() && a.palette.reveal }, func() {
+		a.palette.reveal = false
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	})
+	ic := func() style.Color {
+		if chosen() {
+			return tok.Text
+		}
+		return tok.TextMuted
 	}
 	row.Children(func() {
-		ui.Icon(c, it.icon.SVG).Size(16, 16).Shrink(0).TextColor(ic)
-		ui.Column(c).Grow(1).Shrink(1).Gap(1).Children(func() {
-			ui.Text(c, it.title).FontSize(theme.Body).FontWeight(500).SingleLine()
+		ui.Icon(it.icon.SVG).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Dynamic(val(func() style.Attr { return style.TextColor(ic()) })))
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.Gap(1)).Children(func() {
+			ui.Text(it.title).Style(style.FontSize(theme.Body), style.FontWeight(500), style.SingleLine(true))
 			if it.sub != "" {
-				ui.Text(c, it.sub).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+				ui.Text(it.sub).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 			}
 		})
 		if it.on {
-			ui.Icon(c, icons.Check.SVG).Size(14, 14).Shrink(0).TextColor(tok.Accent)
+			ui.Icon(icons.Check.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Accent))
 		}
 		if it.combo.Key != 0 {
-			ui.Row(c).Gap(4).Shrink(0).Children(func() {
+			ui.Row().Style(style.Gap(4), style.NoShrink(true)).Children(func() {
 				for _, cap := range keyCaps(runtime.GOOS, it.combo.Mods, it.combo.Key) {
-					keyCap(c, tok, cap)
+					keyCap(tok, cap)
 				}
 			})
 		}
 	})
-	return row.Clicked()
 }
 
 // runPalette closes the palette and does what item it does.

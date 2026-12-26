@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,7 +26,7 @@ func lookSeed(h assets.Host) string {
 }
 
 // hostTint is the host's color: its own, else one picked from its address.
-func hostTint(tok theme.Tokens, h assets.Host) ui.Color {
+func hostTint(tok theme.Tokens, h assets.Host) s.Color {
 	if isLocal(h.ID) {
 		return tok.Accent
 	}
@@ -65,20 +66,20 @@ func hostIcon(h assets.Host) (*icons.Icon, string) {
 
 // hostAvatar is the host's tile: its icon in white on its tint, or its
 // emoji on a light wash of it.
-func hostAvatar(c *ui.Context, tok theme.Tokens, h assets.Host, size float32) ui.Element {
+func hostAvatar(tok theme.Tokens, h assets.Host, size float32) ui.Element {
 	ic, text := hostIcon(h)
 	tint := hostTint(tok, h)
 	if ic != nil {
-		return tile(c, ic, tint, size)
+		return tile(ic, tint, size)
 	}
-	return ui.Box(c).Size(size, size).Shrink(0).Radius(size * 0.28).Background(tint.Alpha(0.2)).Center().Children(func() {
-		ui.Text(c, text).FontSize(size * 0.58).SingleLine().TextAlign(ui.Center)
+	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(size*0.28), s.Background(tint.Alpha(0.2)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Text(text).Style(s.FontSize(size*0.58), s.SingleLine(true), s.TextAlign(s.Center))
 	})
 }
 
 // groupGlyph is a group's icon: its own icon or emoji, else the folder,
 // in its color or else muted.
-func groupGlyph(c *ui.Context, tok theme.Tokens, look assets.GroupLook, size float32) ui.Element {
+func groupGlyph(tok theme.Tokens, look assets.GroupLook, size float32) ui.Element {
 	color, tinted := tok.TintNamed(look.Color)
 	if !tinted {
 		color = tok.TextMuted
@@ -92,9 +93,9 @@ func groupGlyph(c *ui.Context, tok theme.Tokens, look assets.GroupLook, size flo
 		if !tinted {
 			color = tok.Text
 		}
-		return ui.Text(c, look.Icon).FontSize(size * 0.85).TextColor(color).SingleLine().Shrink(0)
+		return ui.Text(look.Icon).Style(s.FontSize(size*0.85), s.TextColor(color), s.SingleLine(true), s.NoShrink(true))
 	}
-	return ui.Icon(c, ic.SVG).Size(size, size).Shrink(0).TextColor(color)
+	return ui.Icon(ic.SVG).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.TextColor(color))
 }
 
 // look is the host as the editor shows it so far: where it is and how
@@ -171,49 +172,54 @@ func colorNames(m locales.Messages) []string {
 // lookFields are an appearance in a form: one of the app's icons or an
 // emoji, and a color, each back to the default with the pill autoIcon or
 // autoColor names (a host's are picked from its address).
-func (a *App) lookFields(c *ui.Context, m locales.Messages, tok theme.Tokens, icon, emoji, color *string, autoIcon, autoColor string) {
-	ui.Column(c).Gap(10).FillWidth().Children(func() {
-		ui.Row(c.Key("f:icons")).Wrap().Gap(2).FillWidth().Children(func() {
+func (a *App) lookFields(m locales.Messages, tok theme.Tokens, icon, emoji, color *string, autoIcon, autoColor string) {
+	ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
+		ui.Row().Key("f:icons").Style(s.Wrap(true), s.Gap(2), s.Width(s.Fill)).Children(func() {
 			for _, hi := range icons.HostIcons {
-				on := *icon == assets.IconPrefix+hi.Key
-				if (IconButton{Icon: hi.Icon, Label: iconName(m, hi.Key), Active: on, Toggle: true, Size: Small}).Clicked(c, "f:icon:"+hi.Key) {
+				on := func() bool { return *icon == assets.IconPrefix+hi.Key }
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: hi.Icon, Label: iconName(m, hi.Key), Active: on(), Toggle: true, Size: Small}
+				}, func() {
 					*icon, *emoji = assets.IconPrefix+hi.Key, ""
-				}
+				})
 			}
 		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-			in := formTextInput(c.Key("f:emoji"), emoji).Placeholder(m.EmojiPlaceholder()).Label(m.HostEmoji()).Width(200).MinWidth(120)
-			if in.Changed() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
+			in := formTextInput(emoji).Placeholder(m.EmojiPlaceholder()).Label(m.HostEmoji()).Style(s.Width(200), s.MinWidth(120))
+			in.OnChange(func() {
 				*icon = assets.IconText(*emoji)
-			}
-			ui.Spacer(c)
-			if pill(c, autoIcon, *icon == "", false, false) {
+			})
+			ui.Spacer()
+			pill(autoIcon, *icon == "", false, false, func() {
 				*icon, *emoji = "", ""
-			}
+			})
 		})
 		// The swatches stay on one line; the pill drops below them, still at
 		// the right, when a longer name does not fit beside them.
-		ui.Row(c.Key("f:colors")).Wrap().Gap(8).Justify(ui.End).AlignItems(ui.Center).FillWidth().Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Row().Key("f:colors").Style(s.Wrap(true), s.Gap(8), s.Justify(s.End), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				names := colorNames(m)
 				for i, key := range theme.TintNames {
-					on := *color == key
-					sw := ui.ButtonBase(c.Key("f:color:"+key)).Label(names[i]).Tooltip(names[i]).Size(22, 22).Radius(theme.Capsule).
-						Background(tok.TintAt(i)).Cursor(ui.CursorPointer).Checked(on)
-					if on {
-						sw.Border(2, tok.Text.Alpha(0.75))
-					} else if sw.Hovered() {
-						sw.Border(2, tok.Text.Alpha(0.25))
-					}
-					if sw.Clicked() {
+					on := func() bool { return *color == key }
+					sw := ui.ButtonBase().Key("f:color:"+key).Label(names[i]).Tooltip(names[i]).Style(s.Width(22), s.Height(22), s.Radius(theme.Capsule), s.Background(tok.TintAt(i)), s.Cursor(s.CursorPointer)).Checked(val(on))
+					swOver := hoverOf(sw)
+					sw.Style(s.Dynamic(val(func() s.Attr {
+						if on() {
+							return s.Of(s.BorderWidth(2), s.BorderColor(tok.Text.Alpha(0.75)))
+						} else if swOver() {
+							return s.Of(s.BorderWidth(2), s.BorderColor(tok.Text.Alpha(0.25)))
+						}
+						return s.Of()
+					})))
+					sw.OnClick(func() {
 						*color = key
-					}
+					})
 				}
 			})
-			ui.Spacer(c)
-			if pill(c, autoColor, *color == "", false, false) {
+			ui.Spacer()
+			pill(autoColor, *color == "", false, false, func() {
 				*color = ""
-			}
+			})
 		})
 	})
 }

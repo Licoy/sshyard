@@ -8,6 +8,7 @@ import (
 
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,12 +29,12 @@ func newDragScrollFixture(t *testing.T) *dragScrollFixture {
 	term.WriteString(out.String())
 	f := &dragScrollFixture{v: newTermView(paintTarget{term}, 13)}
 	pal := theme.For(theme.Auto, false).Terminal
-	f.tt = ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).FillWidth().Height(200).
-			HandleInput(func(ev ui.InputEvent) bool { return f.v.input(ev, fakeClipboard{}) }).
+	f.tt = newTester(t, func() {
+		box := onInput(ui.Box().Style(s.Width(s.Fill), s.Height(200)), f.v.caret, func(ev inputEvent) bool { return f.v.input(ev, fakeClipboard{}) }).
 			Draw(func(p *ui.Painter, r ui.Rect) { f.v.paint(p, r, &pal, true) })
+		always(box.Repaint)
 	}, 300, 500)
-	f.tt.Frame()
+	frame(f.tt)
 	return f
 }
 
@@ -48,7 +49,7 @@ func TestTerminalDragScrollsSelection(t *testing.T) {
 		t.Fatalf("no grid: %d rows, cells %vx%v", v.rows, v.cellW, v.cellH)
 	}
 	v.offset = 50
-	tt.Frame()
+	frame(tt)
 	if v.offset != 50 {
 		t.Fatalf("the view starts scrolled to %d", v.offset)
 	}
@@ -56,13 +57,13 @@ func TestTerminalDragScrollsSelection(t *testing.T) {
 	last := termPad + float32(v.rows)*v.cellH
 
 	// Past the bottom: the view follows the pointer down.
-	tt.Press(x, termPad+v.cellH/2)
+	tt.Press(ui.Point{X: x, Y: termPad + v.cellH/2}, 0)
 	before := v.offset
-	tt.Move(x, last+40)
+	tt.MoveTo(ui.Point{X: x, Y: last + 40})
 	if v.dragScroll != 1 {
 		t.Fatalf("a drag past the bottom scrolls the view %d", v.dragScroll)
 	}
-	tt.Frame()
+	frame(tt)
 	if v.offset >= before {
 		t.Fatalf("the drag did not scroll: offset %d, was %d", v.offset, before)
 	}
@@ -74,7 +75,7 @@ func TestTerminalDragScrollsSelection(t *testing.T) {
 	if want := v.first + v.rows - 1; v.selB.Line != want || v.selB.Line <= end {
 		t.Errorf("the selection ends at line %d, want %d (%d before)", v.selB.Line, want, end)
 	}
-	tt.Release(x, last+40)
+	tt.Release(ui.Point{X: x, Y: last + 40})
 	if v.selecting || v.dragScroll != 0 {
 		t.Fatalf("let go: selecting %v, scrolling %d", v.selecting, v.dragScroll)
 	}
@@ -85,13 +86,13 @@ func TestTerminalDragScrollsSelection(t *testing.T) {
 	}
 
 	// Past the top: back through the scrollback, the selection's end with it.
-	tt.Press(x, termPad+float32(v.rows-1)*v.cellH)
+	tt.Press(ui.Point{X: x, Y: termPad + float32(v.rows-1)*v.cellH}, 0)
 	before = v.offset
-	tt.Move(x, 0)
+	tt.MoveTo(ui.Point{X: x, Y: 0})
 	if v.dragScroll != -1 {
 		t.Fatalf("a drag past the top scrolls the view %d", v.dragScroll)
 	}
-	tt.Frame()
+	frame(tt)
 	if v.offset <= before {
 		t.Fatalf("the drag did not scroll back: offset %d, was %d", v.offset, before)
 	}
@@ -99,7 +100,7 @@ func TestTerminalDragScrollsSelection(t *testing.T) {
 	if want := v.first; v.selB.Line != want {
 		t.Errorf("the selection ends at line %d, want the top row %d", v.selB.Line, want)
 	}
-	tt.Release(x, 0)
+	tt.Release(ui.Point{X: x, Y: 0})
 	if v.selecting || v.dragScroll != 0 {
 		t.Fatalf("let go: selecting %v, scrolling %d", v.selecting, v.dragScroll)
 	}
@@ -112,18 +113,19 @@ func TestTerminalEdgeRowClickStaysClick(t *testing.T) {
 	f := newDragScrollFixture(t)
 	v, tt := f.v, f.tt
 	v.offset = 50
-	tt.Frame()
+	frame(tt)
 	x := termPad + 5*v.cellW + v.cellW/2
 	for _, y := range []float32{
 		termPad + v.cellH*0.1,                           // the first row's top
 		termPad + float32(v.rows)*v.cellH - v.cellH*0.1, // the last row's bottom
 	} {
-		tt.Press(x, y)
-		tt.Move(x+1, y)
-		tt.Frame()
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + 1, Y: y})
+		frame(tt)
 		if v.dragScroll != 0 || v.offset != 50 || v.selected {
 			t.Errorf("a click at y %v: scrolling %d, offset %d, selected %v", y, v.dragScroll, v.offset, v.selected)
 		}
-		tt.Release(x+1, y)
+		tt.Release(ui.Point{X: x + 1, Y: y})
+		tt.Advance(time.Second) // the next click is one of its own
 	}
 }

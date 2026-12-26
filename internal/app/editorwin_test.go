@@ -76,10 +76,10 @@ func (ws *testWindows) list() []*testWindow {
 }
 
 // tester shows the window's view.
-func (w *testWindow) tester() *ui.Tester {
-	tt := ui.NewTester(w.spec.View, 900, 640)
+func (w *testWindow) tester(t testing.TB) *ui.Tester {
+	tt := newTester(t, w.spec.View, 900, 640)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	return tt
 }
 
@@ -109,7 +109,7 @@ func openedWindow(t *testing.T, a *App, tt *ui.Tester, ws *testWindows, n int) (
 		}
 		return false
 	})
-	return w, w.tester(), ec
+	return w, w.tester(t), ec
 }
 
 // shown is the tab an editor window shows.

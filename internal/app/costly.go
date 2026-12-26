@@ -14,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vault"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -133,49 +134,56 @@ func (a *App) askKeyCost(err error, data, pass []byte, retry func()) bool {
 }
 
 // costView is the sheet asking whether to derive a costly password.
-func (a *App) costView(c *ui.Context, m locales.Messages) {
-	q := a.cost
-	if q == nil {
-		return
-	}
-	tok := currentTokens(c)
-	memory := humanSize(int64(q.memory) << 10)
-	passes := strconv.FormatUint(q.passes, 10)
-	sheet(stickyModal(c, &a.costOpen, func() {
-		ui.Column(c).Gap(18).Width(440).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Warning, tok.Warning, 36)
-				sheetTitle(c, m.CostlyTitle())
-			})
-			text := m.CostlyKey(memory, passes)
-			if q.backup {
-				text = m.CostlyBackup(memory, passes)
-			}
-			ui.Text(c, text).FontSize(theme.Body)
-			if q.busy {
-				ui.Text(c, m.CostlyBusyNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.costOpen = false
+func (a *App) costView(m locales.Messages) {
+	anew(func() *costAsk { return a.cost }, func(q *costAsk) {
+		if q == nil {
+			return
+		}
+		tok := currentTokens()
+		memory := func() string { return humanSize(int64(q.memory) << 10) }
+		passes := func() string { return strconv.FormatUint(q.passes, 10) }
+		stickyModal(&a.costOpen, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(s.Gap(18), s.Width(440)).Children(func() {
+				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+					tile(icons.Warning, tok.Warning, 36)
+					sheetTitle(m.CostlyTitle())
+				})
+				text := func() string {
+					text := m.CostlyKey(memory(), passes())
+					if q.backup {
+						text = m.CostlyBackup(memory(), passes())
+					}
+					return text
 				}
-				label := m.CostlyContinue()
-				if q.busy {
-					label = m.CostlyOpening()
-				}
-				b, clicked := pillEl(c, label, true, false, q.busy)
-				if !q.busy {
-					a.costHold.apply(c, q, b)
-				}
-				if clicked {
-					q.run()
-				}
+				ui.Text(val(text)).Style(s.FontSize(theme.Body))
+				show(func() bool { return q.busy }, func() {
+					ui.Text(m.CostlyBusyNote()).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+				})
+				ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(tok.Line))
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.costOpen = false
+					})
+					label := func() string {
+						label := m.CostlyContinue()
+						if q.busy {
+							label = m.CostlyOpening()
+						}
+						return label
+					}
+					b := pill(label, true, false, func() bool { return q.busy }, func() {
+						q.run()
+					})
+					when(func() bool { return !q.busy }, func() {
+						a.costHold.apply(q, b)
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.costOpen && a.cost == q {
-		a.cost = nil
-	}
+		when(func() bool { return !a.costOpen && a.cost == q }, func() {
+			a.cost = nil
+		})
+	})
 }

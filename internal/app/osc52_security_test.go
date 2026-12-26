@@ -13,7 +13,7 @@ func TestOSC52DefaultAsksBeforeClipboardWrite(t *testing.T) {
 	c := connectOSC(t, a, "box")
 	tt.SetClipboard("local clipboard")
 	writeOSC(t, c, "remote clipboard")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "local clipboard" {
 		t.Fatalf("remote changed clipboard: %q", tt.Clipboard())
 	}

@@ -217,11 +217,11 @@ func TestLocalDrivesViewSafetyGuards(t *testing.T) {
 	}
 
 	// Context menu in drivesView exposes only safe actions.
-	fs.local.driveSel = -1
+	fs.local.driveSel = ""
 	if got := menuLabels(a.driveContextEntries(cn, m)); !slices.Equal(got, []string{m.Refresh()}) {
 		t.Fatalf("blank drive context menu = %q, want [%q]", got, m.Refresh())
 	}
-	fs.local.driveSel = 0
+	fs.local.driveSel = fs.local.drives[0].Root
 	want := []string{m.OpenFolder(), m.CopyPath(), "-", m.Refresh()}
 	if got := menuLabels(a.driveContextEntries(cn, m)); !slices.Equal(got, want) {
 		t.Fatalf("selected drive context menu = %q, want %q", got, want)
@@ -322,24 +322,24 @@ func TestLocalDrivesViewInteraction(t *testing.T) {
 
 	a, tt, fc, _ := filesPane(t)
 	a.listLocal(&fc.fs.local, dirC)
-	tt.Frame()
+	frame(tt)
 
 	// Switch drive from the path-bar dropdown.
 	mustClick(t, tt, "Switch Drive")
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "drive dropdown", func() bool { return tt.HasText("Data (D:)") })
 	mustClick(t, tt, "Data (D:)")
 	waitFor(t, tt, "switched to D", func() bool { return !fc.fs.local.drivesView && fc.fs.local.dir == dirD })
 
 	// Enter "This PC" from the dropdown, then open C: from the drives table.
 	mustClick(t, tt, "Switch Drive")
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "This PC entry", func() bool { return tt.HasText("This PC") })
 	mustClick(t, tt, "This PC")
 	waitFor(t, tt, "drives view", func() bool { return fc.fs.local.drivesView && tt.HasText("Main (C:)") })
 
 	mustClick(t, tt, "Main (C:)")
-	tt.Frame()
+	frame(tt)
 	tt.Key(0, ui.KeyEnter)
 	waitFor(t, tt, "entered C", func() bool { return !fc.fs.local.drivesView && fc.fs.local.dir == dirC })
 }

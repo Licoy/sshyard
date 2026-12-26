@@ -16,6 +16,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -58,7 +59,6 @@ type hostForm struct {
 	proxy    string
 	jumps    []string
 	jumpPick string
-	jumpList ui.ListState
 	netOpen  bool
 	// termDir, remoteDir and localDir are the host's default folders
 	// (Host.TerminalDir, RemoteDir, LocalDir); dirsOpen shows them.
@@ -600,395 +600,474 @@ func (a *App) inUseText(m locales.Messages, err error) string {
 	return m.InUse(strings.Join(names, ", "))
 }
 
-func (a *App) editorView(c *ui.Context, m locales.Messages) {
-	if a.form != nil {
-		f := a.form
-		tok := currentTokens(c)
-		sheet(ui.Modal(c, &a.editing, func() {
-			// The form scrolls between the title and the buttons when the
-			// window is too short for it.
-			ui.Column(c).Gap(18).Width(560).Shrink(1).MinHeight(0).Children(func() {
-				title := m.EditHost()
-				switch {
-				case f.promote != "":
-					title = m.SaveAsHost()
-				case f.isNew:
-					title = m.NewHost()
-				}
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					name := f.name
-					if name == "" {
-						name = f.address
+func (a *App) editorView(m locales.Messages) {
+	show(func() bool { return a.form != nil }, func() {
+		anew(func() *hostForm { return a.form }, func(f *hostForm) {
+			tok := currentTokens()
+			modal(&a.editing, func(panel ui.Element) {
+				sheet(panel, tok)
+				// The form scrolls between the title and the buttons when the
+				// window is too short for it.
+				ui.Column().Style(style.Gap(18), style.Width(560), style.Shrink(1), style.MinHeight(0)).Children(func() {
+					title := func() string {
+						title := m.EditHost()
+						switch {
+						case f.promote != "":
+							title = m.SaveAsHost()
+						case f.isNew:
+							title = m.NewHost()
+						}
+						return title
 					}
-					hostAvatar(c, tok, f.look(), 36)
-					ui.Column(c).Gap(1).Shrink(1).Children(func() {
-						sheetTitle(c, title)
-						if name != "" {
-							ui.Text(c, name).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
-						}
-					})
-				})
-				sheetScroll(ui.Scroll(c.Key("f:scroll")).Shrink(1).MinHeight(0)).Children(func() {
-					sideForm(c, func() {
-						sideField(c, m.FieldName(), func() {
-							in := formTextInput(c.Key("f:name"), &f.name).Placeholder("web-01").Label(m.FieldName()).AutoFocus()
-							if !f.addingGroup {
-								a.editorHold.apply(c, f, in)
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						name := func() string {
+							name := f.name
+							if name == "" {
+								name = f.address
 							}
+							return name
+						}
+						anewValue(func() assets.Host { return f.look() }, func(v assets.Host) {
+							hostAvatar(tok, v, 36)
 						})
-						a.protocolField(c, m, f)
-						proto := f.protocol()
-						if proto == assets.ProtoTelnet {
-							sideField(c, "", func() { notice(c, "f:plain", icons.Warning, tok.Warning, m.TelnetPlaintext()) })
-						}
-						if proto == assets.ProtoRDP {
-							sideField(c, "", func() { ui.Text(c, m.RdpHostHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
-						}
-						if proto == assets.ProtoADB {
-							sideField(c, "", func() { ui.Text(c, m.AdbHostHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
-						}
-						// An Android device's shell is reached through the adb
-						// server: no user, login or network of its own.
-						isADB := proto == assets.ProtoADB
-						switch proto {
-						case assets.ProtoSerial:
-							a.serialFields(c, m, tok, f)
-						case assets.ProtoADB:
-							a.adbFields(c, m, tok, f)
-						default:
-							sideField(c, m.FieldHost(), func() { formTextInput(c.Key("f:addr"), &f.address).Placeholder("example.com") })
-							sideField(c, m.FieldPort(), func() { formTextInput(c.Key("f:port"), &f.port).Width(90) })
-						}
-						userHint := "root"
-						if proto == assets.ProtoRDP {
-							userHint = "Administrator"
-						}
-						if !isADB {
-							sideField(c, m.FieldUser(), func() { formTextInput(c.Key("f:user"), &f.user).Placeholder(userHint) })
-						}
-						sideField(c, m.FieldGroup(), func() { a.hostGroupField(c, m, f) })
-						sideField(c, m.FieldAppearance(), func() { a.lookFields(c, m, tok, &f.icon, &f.emoji, &f.color, m.AutoIcon(), m.AutoColor()) })
-						if !isADB {
-							a.hostLoginFields(c, m, tok, f, proto)
-						}
-						if proto != assets.ProtoSerial && !isADB {
-							sideField(c, "", func() {
-								ui.Collapsible(c.Key("f:net"), m.Network(), &f.netOpen, func() {
-									a.networkFields(c, m, tok, f)
-								})
+						ui.Column().Style(style.Gap(1), style.Shrink(1)).Children(func() {
+							anew(title, func(v string) {
+								sheetTitle(v)
 							})
-						}
-						if proto == assets.ProtoSSH {
-							sideField(c, "", func() {
-								ui.Collapsible(c.Key("f:dirs"), m.DefaultDirs(), &f.dirsOpen, func() {
-									a.dirFields(c, m, tok, f)
-								})
+							show(func() bool { return name() != "" }, func() {
+								ui.Text(val(name)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true))
 							})
-							sideField(c, "", func() {
-								sec := ui.Collapsible(c.Key("f:paths"), m.PathFavorites(), &f.pathsOpen, func() {
-									a.pathFields(c, m, tok, f)
-								})
-								if f.pathsShow {
-									sec.ScrollIntoView()
-									f.pathsShow = false
+						})
+					})
+					sheetScroll(ui.ScrollView().Key("f:scroll").Style(style.Shrink(1), style.MinHeight(0))).Children(func() {
+						sideForm(func() {
+							sideField(m.FieldName(), func() {
+								in := formTextInput(&f.name).Placeholder("web-01").Label(m.FieldName()).AutoFocus()
+								if !f.addingGroup {
+									a.editorHold.apply(f, in)
 								}
 							})
-							fileProtocolField(c, m, tok, f)
-							if fileProtocols[f.fileProtoIdx] != assets.FileSCP {
-								sftpSudoField(c, m, tok, f)
-							}
-							sideField(c, m.TmuxAutoAttach(), func() {
-								ui.Column(c).Gap(4).FillWidth().Children(func() {
-									formTextInput(c.Key("f:tmux"), &f.tmux).Placeholder(m.TmuxAutoAttachPlaceholder()).Label(m.TmuxAutoAttach()).FillWidth()
-									ui.Text(c, m.TmuxAutoAttachHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+							a.protocolField(m, f)
+							proto := func() assets.Protocol { return f.protocol() }
+							show(func() bool { return proto() == assets.ProtoTelnet }, func() {
+								sideField("", func() {
+									notice("f:plain", icons.Warning, tok.Warning, m.TelnetPlaintext())
 								})
 							})
-							a.startupField(c, m, tok, f)
-							sideField(c, m.MetricsBar(), func() {
-								ui.Column(c).Gap(4).Children(func() {
-									formSegmented(c.Key("f:met"), &f.metricsIdx, !a.settings.MetricsEnabled, m.MetricsFollow(), m.MetricsHostOn(), m.MetricsHostOff()).Label(m.MetricsBar())
-									if !a.settings.MetricsEnabled {
-										ui.Text(c, m.MetricsDisabledGlobally()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-									}
+							show(func() bool { return proto() == assets.ProtoRDP }, func() {
+								sideField("", func() {
+									ui.Text(m.RdpHostHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 								})
 							})
-							exitCloseField(c, m, f)
-							a.antiIdleField(c, m, tok, f)
-						} else if proto == assets.ProtoRDP {
-							a.rdpFields(c, m, tok, f)
-						} else if !isADB {
-							a.streamTermFields(c, m, tok, f)
-							if proto == assets.ProtoTelnet {
-								a.antiIdleField(c, m, tok, f)
-							}
-						}
-						if proto != assets.ProtoRDP {
-							encodingField(c, m, tok, f)
-							if f.protocol() != assets.ProtoSerial {
-								a.termTypeField(c, m, tok, f)
-							}
-							sessionLogField(c, m, tok, f)
-							a.transfersField(c, m, tok, f)
-						}
-						sideField(c, "", func() {
-							ui.Collapsible(c.Key("f:renewal"), m.RenewalSection(), &f.renewOpen, func() {
-								a.renewalFields(c, m, tok, f)
+							show(func() bool { return proto() == assets.ProtoADB }, func() {
+								sideField("", func() {
+									ui.Text(m.AdbHostHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+								})
 							})
-						})
-						if proto != assets.ProtoRDP {
-							sideField(c, "", func() {
-								ui.Collapsible(c.Key("f:adv"), m.Advanced(), &f.advOpen, func() {
-									labels := syncOSC52Label(m, f)
-									ui.Column(c).Gap(6).FillWidth().Margin(8, 0, 0, 0).Children(func() {
-										ui.Text(c, m.Osc52Title()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-										formSelect(c.Key("f:osc52"), &f.osc52, labels).Label(m.Osc52Title()).FillWidth()
+							// An Android device's shell is reached through the adb
+							// server: no user, login or network of its own.
+							isADB := func() bool { return proto() == assets.ProtoADB }
+							anew(func() int {
+								switch proto() {
+								case assets.ProtoSerial:
+									return 1
+								case assets.ProtoADB:
+									return 2
+								default:
+									return 3
+								}
+							}, func(v int) {
+								switch v {
+								case 1: // assets.ProtoSerial
+									a.serialFields(m, tok, f)
+								case 2: // assets.ProtoADB
+									a.adbFields(m, tok, f)
+								case 3: //
+									sideField(m.FieldHost(), func() {
+										formTextInput(&f.address).Placeholder("example.com")
+									})
+									sideField(m.FieldPort(), func() {
+										formTextInput(&f.port).Style(style.Width(90))
+									})
+								}
+							})
+							userHint := func() string {
+								userHint := "root"
+								if proto() == assets.ProtoRDP {
+									userHint = "Administrator"
+								}
+								return userHint
+							}
+							show(func() bool { return !isADB() }, func() {
+								sideField(m.FieldUser(), func() {
+									formTextInput(&f.user).Placeholder(val(userHint))
+								})
+							})
+							sideField(m.FieldGroup(), func() {
+								a.hostGroupField(m, f)
+							})
+							sideField(m.FieldAppearance(), func() {
+								a.lookFields(m, tok, &f.icon, &f.emoji, &f.color, m.AutoIcon(), m.AutoColor())
+							})
+							show(func() bool { return !isADB() }, func() {
+								anew(proto, func(v assets.Protocol) {
+									a.hostLoginFields(m, tok, f, v)
+								})
+							})
+							show(func() bool { return proto() != assets.ProtoSerial && !isADB() }, func() {
+								sideField("", func() {
+									ui.Collapsible(m.Network(), bind(&f.netOpen), func() {
+										a.networkFields(m, tok, f)
+									}).Key("f:net")
+								})
+							})
+							show(func() bool { return proto() == assets.ProtoSSH }, func() {
+								sideField("", func() {
+									ui.Collapsible(m.DefaultDirs(), bind(&f.dirsOpen), func() {
+										a.dirFields(m, tok, f)
+									}).Key("f:dirs")
+								})
+								sideField("", func() {
+									sec := ui.Collapsible(m.PathFavorites(), bind(&f.pathsOpen), func() {
+										a.pathFields(m, tok, f)
+									}).Key("f:paths")
+									when(func() bool { return f.pathsShow }, func() {
+										sec.ScrollIntoView(ui.ScrollIntoViewOptions{})
+										f.pathsShow = false
+									})
+								})
+								fileProtocolField(m, tok, f)
+								show(func() bool { return fileProtocols[f.fileProtoIdx] != assets.FileSCP }, func() {
+									sftpSudoField(m, tok, f)
+								})
+								sideField(m.TmuxAutoAttach(), func() {
+									ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+										formTextInput(&f.tmux).Placeholder(m.TmuxAutoAttachPlaceholder()).Label(m.TmuxAutoAttach()).Style(style.Width(style.Fill))
+										ui.Text(m.TmuxAutoAttachHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+									})
+								})
+								a.startupField(m, tok, f)
+								sideField(m.MetricsBar(), func() {
+									ui.Column().Style(style.Gap(4)).Children(func() {
+										formSegmented(&f.metricsIdx, val(func() bool { return !a.settings.MetricsEnabled }), m.MetricsFollow(), m.MetricsHostOn(), m.MetricsHostOff()).Label(m.MetricsBar())
+										show(func() bool { return !a.settings.MetricsEnabled }, func() {
+											ui.Text(m.MetricsDisabledGlobally()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+										})
+									})
+								})
+								exitCloseField(m, f)
+								a.antiIdleField(m, tok, f)
+							}, func() {
+								show(func() bool { return proto() == assets.ProtoRDP }, func() {
+									a.rdpFields(m, tok, f)
+								}, func() {
+									show(func() bool { return !isADB() }, func() {
+										a.streamTermFields(m, tok, f)
+										show(func() bool { return proto() == assets.ProtoTelnet }, func() {
+											a.antiIdleField(m, tok, f)
+										})
 									})
 								})
 							})
-							sideField(c, "", func() {
-								a.aiHostFields(c, m, tok, f, proto == assets.ProtoSSH)
+							show(func() bool { return proto() != assets.ProtoRDP }, func() {
+								encodingField(m, tok, f)
+								show(func() bool { return f.protocol() != assets.ProtoSerial }, func() {
+									a.termTypeField(m, tok, f)
+								})
+								sessionLogField(m, tok, f)
+								a.transfersField(m, tok, f)
 							})
-						}
-						sideField(c, "", func() {
-							ui.Column(c).Gap(6).Children(func() {
-								if proto == assets.ProtoSSH {
-									formCheckbox(c.Key("f:cwd"), &f.cwdFollow, m.CwdFollow())
-									ui.Text(c, m.HostCwdFollowHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-								}
-								formCheckbox(c.Key("f:fav"), &f.favorite, m.Favorite())
+							sideField("", func() {
+								ui.Collapsible(m.RenewalSection(), bind(&f.renewOpen), func() {
+									a.renewalFields(m, tok, f)
+								}).Key("f:renewal")
+							})
+							show(func() bool { return proto() != assets.ProtoRDP }, func() {
+								sideField("", func() {
+									ui.Collapsible(m.Advanced(), bind(&f.advOpen), func() {
+										labels := func() []string { return syncOSC52Label(m, f) }
+										ui.Column().Style(style.Gap(6), style.Width(style.Fill), style.Margin(8, 0, 0, 0)).Children(func() {
+											ui.Text(m.Osc52Title()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+											anewValue(labels, func(v []string) {
+												formSelect(&f.osc52, labels()).Label(m.Osc52Title()).Style(style.Width(style.Fill))
+											})
+										})
+									}).Key("f:adv")
+								})
+								sideField("", func() {
+									anew(func() bool { return proto() == assets.ProtoSSH }, func(v bool) {
+										a.aiHostFields(m, tok, f, v)
+									})
+								})
+							})
+							sideField("", func() {
+								ui.Column().Style(style.Gap(6)).Children(func() {
+									show(func() bool { return proto() == assets.ProtoSSH }, func() {
+										formCheckbox(&f.cwdFollow, m.CwdFollow())
+										ui.Text(m.HostCwdFollowHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+									})
+									formCheckbox(&f.favorite, m.Favorite())
+								})
 							})
 						})
 					})
-				})
-				if f.err != "" {
-					ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-				}
-				ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-				ui.Row(c).Gap(8).Children(func() {
-					if !f.isNew && pill(c, m.Delete(), false, true, false) {
-						a.deleteID, a.deleting = f.orig.ID, true
-						a.editing = false
-					}
-					ui.Spacer(c)
-					if pill(c, m.Cancel(), false, false, false) {
-						a.editing = false
-					}
-					if pill(c, m.Save(), true, false, false) {
-						a.SaveForm(m)
-					}
+					show(func() bool { return f.err != "" }, func() {
+						ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+					})
+					ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+					ui.Row().Style(style.Gap(8)).Children(func() {
+						show(func() bool { return !f.isNew }, func() {
+							pill(m.Delete(), false, true, false, func() {
+								a.deleteID, a.deleting = f.orig.ID, true
+								a.editing = false
+							})
+						})
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							a.editing = false
+						})
+						pill(m.Save(), true, false, false, func() {
+							a.SaveForm(m)
+						})
+					})
 				})
 			})
-		}), tok)
-		if !a.editing && (a.credForm == nil || a.credForm.back != f) && !a.proxyKeeps(f) && !a.snippetVarsKeep(f) {
-			a.form = nil
+			when(func() bool {
+				return !a.editing && (a.credForm == nil || a.credForm.back != f) && !a.proxyKeeps(f) && !a.snippetVarsKeep(f)
+			}, func() {
+				a.form = nil
+			})
+		})
+	})
+	show(func() bool { return a.deleting }, func() {
+		name := func() string {
+			name := a.deleteID
+			if h, ok := a.store.Get(a.deleteID); ok {
+				name = h.Label()
+			}
+			return name
 		}
-	}
-	if a.deleting {
-		name := a.deleteID
-		if h, ok := a.store.Get(a.deleteID); ok {
-			name = h.Label()
-		}
-		switch ui.AlertDialog(c, &a.deleting, m.DeleteHost(), m.DeleteHostConfirm(name), m.Cancel(), m.Delete()) {
-		case 1:
+		ask(&a.deleting, func() string { return m.DeleteHost() }, func() string { return m.DeleteHostConfirm(name()) }, ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.Delete(), OnClick: func() {
 			id := a.deleteID
 			a.runSecretAction(func() error { return a.DeleteHost(id) }, func(err error) { a.toastError(a.inUseText(m, err)) })
-		}
-	}
+		}})
+	})
 }
 
 // hostLoginFields are the editor's login: how the host of proto logs in,
 // the secrets saved for it and what that login does.
-func (a *App) hostLoginFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm, proto assets.Protocol) {
-	sideField(c, m.FieldAuth(), func() {
-		if f.auth == "" {
+func (a *App) hostLoginFields(m locales.Messages, tok theme.Tokens, f *hostForm, proto assets.Protocol) {
+	sideField(m.FieldAuth(), func() {
+		when(func() bool { return f.auth == "" }, func() {
 			f.auth = a.authLabel(m, f.orig)
-		}
-		var labels []string
-		for _, ch := range a.protoAuthChoices(m, proto) {
-			labels = append(labels, ch.label)
-		}
-		labels = append(labels, m.NewCredentialChoice())
-		prev := f.auth
-		if formSelect(c.Key("f:auth"), &f.auth, labels).Label(m.FieldAuth()).Changed() && f.auth == m.NewCredentialChoice() {
-			// The credential sheet replaces the editor, then
-			// comes back with the new credential chosen.
-			f.auth = prev
+		})
+		formSelectOrNew(&f.auth, func() []string {
+			var labels []string
+			for _, ch := range a.protoAuthChoices(m, proto) {
+				labels = append(labels, ch.label)
+			}
+			return labels
+		}, m.NewCredentialChoice(), func() {
+			// The credential sheet replaces the editor, then comes back
+			// with the new credential chosen.
 			a.openCredForm(nil, f)
 			a.editing = false
-		}
+		}).Label(m.FieldAuth())
 	})
-	a.hostSecretFields(c, m, tok, f)
+	a.hostSecretFields(m, tok, f)
 	if proto == assets.ProtoSSH {
-		sideField(c, m.FieldOTP(), func() {
-			formCheckbox(c.Key("f:otpOn"), &f.otpEnabled, m.OtpEnableAuto())
+		sideField(m.FieldOTP(), func() {
+			formCheckbox(&f.otpEnabled, m.OtpEnableAuto())
 		})
-		if f.otpEnabled {
-			sideField(c, "", func() {
-				otps := a.otpChoices()
-				var labels []string
-				for _, cr := range otps {
-					labels = append(labels, cr.Name)
-				}
-				if f.otp == "" && len(otps) > 0 {
-					f.otp = otps[0].Name
-				}
-				labels = append(labels, m.NewOTPChoice())
-				prev := f.otp
-				if formSelect(c.Key("f:otp"), &f.otp, labels).Label(m.FieldOTP()).Changed() && f.otp == m.NewOTPChoice() {
-					f.otp = prev
+		show(func() bool { return f.otpEnabled }, func() {
+			sideField("", func() {
+				otps := func() []assets.Credential { return a.otpChoices() }
+				when(func() bool { return f.otp == "" && len(otps()) > 0 }, func() {
+					f.otp = otps()[0].Name
+				})
+				formSelectOrNew(&f.otp, func() []string {
+					var labels []string
+					for _, cr := range otps() {
+						labels = append(labels, cr.Name)
+					}
+					return labels
+				}, m.NewOTPChoice(), func() {
 					a.openOTPForm(f)
 					a.editing = false
-				}
+				}).Label(m.FieldOTP())
 			})
-			sideField(c, "", func() { ui.Text(c, m.OtpAutoHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
-		}
+			sideField("", func() {
+				ui.Text(m.OtpAutoHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			})
+		})
 	}
-	if proto == assets.ProtoRDP && f.auth == m.AuthManual() {
-		sideField(c, "", func() { ui.Text(c, m.RdpManualLoginHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
-	} else if proto != assets.ProtoSSH && proto != assets.ProtoRDP && f.auth != m.AuthManual() {
-		sideField(c, "", func() { ui.Text(c, m.AutoLoginHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
-	}
+	show(func() bool { return proto == assets.ProtoRDP && f.auth == m.AuthManual() }, func() {
+		sideField("", func() {
+			ui.Text(m.RdpManualLoginHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+		})
+	}, func() {
+		show(func() bool { return proto != assets.ProtoSSH && proto != assets.ProtoRDP && f.auth != m.AuthManual() }, func() {
+			sideField("", func() {
+				ui.Text(m.AutoLoginHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			})
+		})
+	})
 }
 
 // networkFields are the editor's network section: the proxy of the first
 // hop, and the jump hosts dialed through in order, which drag reorders.
-func (a *App) networkFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	ui.Column(c).Gap(10).FillWidth().Margin(8, 0, 0, 0).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.FieldProxy()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Width(92)
-			a.proxySelect(c.Key("f:proxy"), m, &f.proxy, proxyPick{owner: f,
+func (a *App) networkFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	ui.Column().Style(style.Gap(10), style.Width(style.Fill), style.Margin(8, 0, 0, 0)).Children(func() {
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Text(m.FieldProxy()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Width(92))
+			a.proxySelect(m, &f.proxy, proxyPick{owner: f,
 				leave: func() { a.editing = false },
 				back: func(id string) {
 					a.form, a.editing = f, true
 					if id != "" {
 						f.proxy = id
 					}
-				}}).Grow(1)
+				}}).Style(style.Grow(1))
 		})
-		if p := f.protocol(); p == assets.ProtoSSH || p == assets.ProtoTelnet {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.ConnectTimeout()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Width(92)
-				formTextInput(c.Key("f:conntimeout"), &f.connectTimeout).Label(m.ConnectTimeout()).
-					Placeholder(strconv.Itoa(int(session.DefaultTimeout / time.Second))).Grow(1)
+		show(func() bool {
+			p := f.protocol()
+			return p == assets.ProtoSSH || p == assets.ProtoTelnet
+		}, func() {
+			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+				ui.Text(m.ConnectTimeout()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Width(92))
+				formTextInput(&f.connectTimeout).Placeholder(strconv.Itoa(int(session.DefaultTimeout / time.Second))).Label(m.ConnectTimeout()).Style(style.Grow(1))
 			})
-		}
+		})
 		// Telnet goes through a proxy only: jump hosts are SSH. A remote
 		// desktop is reached through them too.
-		if p := f.protocol(); p != assets.ProtoSSH && p != assets.ProtoRDP {
-			return
-		}
-		ui.Text(c, m.FieldJumpHosts()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-		// Row actions replace f.jumps while List still uses this build's
-		// count, so all row callbacks must read the same stable slice.
-		jumps := f.jumps
-		if len(jumps) == 0 {
-			ui.Text(c, m.NoJumpHosts()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-		} else {
-			f.jumpList.Key = func(i int) any { return jumps[i] }
-			f.jumpList.Label = func(i int) string { return a.hostLabel(jumps[i]) }
-			f.jumpList.Reorder = func(rows []int, to int) { f.jumps = moveRows(jumps, rows, to) }
-			// More than five scroll, the remove buttons clear of the bar.
-			end := float32(4)
-			if len(jumps) > 5 {
-				end += scrollGutter
+		show(func() bool { p := f.protocol(); return p == assets.ProtoSSH || p == assets.ProtoRDP }, func() {
+			ui.Text(m.FieldJumpHosts()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+			show(func() bool { return len(f.jumps) == 0 }, func() {
+				ui.Text(m.NoJumpHosts()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+			}, func() {
+				// More than five scroll, the remove buttons clear of the bar.
+				end := func() float32 {
+					end := float32(4)
+					if len(f.jumps) > 5 {
+						end += scrollGutter
+					}
+					return end
+				}
+				ui.List(val(func() []string { return f.jumps }), func(id string) string { return id }, func(id string, r ui.ListRow) {
+					ui.Row().Style(style.Height(34), style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Dynamic(val(func() style.Attr { return style.Padding(0, end(), 0, 8) }))).Children(func() {
+						ui.Text(func() string { return strconv.Itoa(r.Index() + 1) }).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.Width(14))
+						tile(icons.JumpHost, tok.Tint(id), 20)
+						ui.Text(val(func() string { return a.hostLabel(id) })).Style(style.FontSize(theme.Body), style.SingleLine(true), style.Grow(1), style.Shrink(1))
+						iconButton(icons.Close, m.RemoveJumpHost(), func() {
+							f.jumps = slices.DeleteFunc(slices.Clone(f.jumps), func(s string) bool { return s == id })
+						})
+					})
+				}).RowLabel(func(id string) string { return a.hostLabel(id) }).Reorder(func(rows []int, to int) { f.moveJumps(rows, to); changes.Changed() }).Style(style.Width(style.Fill), style.Radius(theme.RadiusControl), style.BorderWidth(1), style.BorderColor(tok.Line), style.Background(tok.Fill), style.Dynamic(val(func() style.Attr { return style.Height(float32(34 * min(len(f.jumps), 5))) })))
+			})
+			ids := func() []string { _, v := a.hostChoices(); return v }
+			pick := func() []string {
+				pick := []string{""}
+				for _, id := range ids() {
+					if id != f.orig.ID && !slices.Contains(f.jumps, id) {
+						pick = append(pick, id)
+					}
+				}
+				return pick
 			}
-			ui.List(c.Key("f:jumps"), &f.jumpList, len(jumps), func(i int) {
-				id := jumps[i]
-				ui.Row(c.Key("jump:"+id)).Height(34).Gap(8).Padding(0, end, 0, 8).AlignItems(ui.Center).FillWidth().Children(func() {
-					ui.Text(c, strconv.Itoa(i+1)).FontSize(theme.Caption).TextColor(tok.TextMuted).Width(14)
-					tile(c, icons.JumpHost, tok.Tint(id), 20)
-					ui.Text(c, a.hostLabel(id)).FontSize(theme.Body).SingleLine().Grow(1).Shrink(1)
-					if iconButton(c, "jump:rm:"+id, icons.Close, m.RemoveJumpHost()) {
-						f.jumps = slices.DeleteFunc(slices.Clone(f.jumps), func(s string) bool { return s == id })
+			show(func() bool { return len(pick()) > 1 }, func() {
+				// It adds the host chosen, then shows the add prompt again.
+				add := m.AddJumpHost()
+				formSelectContent(&f.jumpPick, pick, a.hostSelectContent(add)).Label(add).Style(style.Width(style.Fill)).OnChange(func() {
+					id := f.jumpPick
+					f.jumpPick = ""
+					if id != "" && slices.Contains(pick(), id) {
+						f.jumps = append(slices.Clone(f.jumps), id)
 					}
 				})
-			}).Height(float32(34*min(len(jumps), 5))).FillWidth().Radius(theme.RadiusControl).Border(1, tok.Line).Background(tok.Fill)
-		}
-		_, ids := a.hostChoices()
-		pick := []string{""}
-		for _, id := range ids {
-			if id != f.orig.ID && !slices.Contains(f.jumps, id) {
-				pick = append(pick, id)
-			}
-		}
-		if len(pick) > 1 {
-			add := m.AddJumpHost()
-			formSelectContent(c.Key("f:jumpadd"), &f.jumpPick, pick, a.hostSelectContent(c, add)).Label(add).FillWidth()
-		}
-		// MyGo writes the picked ID between builds. Consume it once,
-		// provided it is still eligible, then show the add prompt again.
-		if id := f.jumpPick; id != "" {
-			f.jumpPick = ""
-			if slices.Contains(pick, id) {
-				f.jumps = append(slices.Clone(f.jumps), id)
-			}
-		}
-		if f.protocol() == assets.ProtoSSH {
-			a.preConnectFields(c, m, tok, f)
-		}
+			})
+			show(func() bool { return f.protocol() == assets.ProtoSSH }, func() {
+				a.preConnectFields(m, tok, f)
+			})
+		})
 	})
 }
 
 // preConnectFields are the command this computer runs before the host
 // is dialed, and how long it may run.
-func (a *App) preConnectFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	ui.Text(c, m.PreConnectCommand()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-	formTextArea(c.Key("f:preconnect"), &f.preConnect).Label(m.PreConnectCommand()).
-		Placeholder(m.PreConnectPlaceholder()).Font(a.termFamily()).FillWidth().Height(56)
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, m.PreConnectTimeout()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Width(92)
-		formTextInput(c.Key("f:pctimeout"), &f.preConnectTimeout).Label(m.PreConnectTimeout()).
-			Placeholder(strconv.Itoa(int(session.PreConnectDefaultTimeout / time.Second))).Grow(1)
+func (a *App) preConnectFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	ui.Text(m.PreConnectCommand()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+	formTextArea(&f.preConnect).Placeholder(m.PreConnectPlaceholder()).Label(m.PreConnectCommand()).Style(style.Width(style.Fill), style.Height(56), style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) })))
+	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Text(m.PreConnectTimeout()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Width(92))
+		formTextInput(&f.preConnectTimeout).Placeholder(strconv.Itoa(int(session.PreConnectDefaultTimeout / time.Second))).Label(m.PreConnectTimeout()).Style(style.Grow(1))
 	})
-	ui.Text(c, m.PreConnectHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+	ui.Text(m.PreConnectHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 }
 
 // dirFields are the editor's default folders: where the host's terminal
 // and the two sides of its Files panes start.
-func (a *App) dirFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	ui.Column(c).Gap(10).FillWidth().Margin(8, 0, 0, 0).Children(func() {
-		for _, d := range []struct {
-			key, label, hint string
-			value            *string
-		}{
-			{"f:tdir", m.DefaultDirTerminal(), "~", &f.termDir},
-			{"f:rdir", m.DefaultDirRemote(), "~", &f.remoteDir},
-			{"f:ldir", m.DefaultDirLocal(), a.localHome(), &f.localDir},
+func (a *App) dirFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	ui.Column().Style(style.Gap(10), style.Width(style.Fill), style.Margin(8, 0, 0, 0)).Children(func() {
+		rows(func() []struct {
+			key   string
+			label string
+			hint  string
+			value *string
 		} {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, d.label).FontSize(theme.Footnote).TextColor(tok.TextMuted).Width(92)
-				formTextInput(c.Key(d.key), d.value).Placeholder(d.hint).Label(d.label).Grow(1)
+			return []struct {
+				key, label, hint string
+				value            *string
+			}{
+				{"f:tdir", m.DefaultDirTerminal(), "~", &f.termDir},
+				{"f:rdir", m.DefaultDirRemote(), "~", &f.remoteDir},
+				{"f:ldir", m.DefaultDirLocal(), a.localHome(), &f.localDir},
+			}
+		}, func(_ int, d struct {
+			key   string
+			label string
+			hint  string
+			value *string
+		}) {
+			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+				ui.Text(d.label).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Width(92))
+				formTextInput(d.value).Placeholder(d.hint).Label(d.label).Style(style.Grow(1))
 			})
-		}
-		ui.Text(c, m.DefaultDirsHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+		})
+		ui.Text(m.DefaultDirsHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 	})
 }
 
 // startupField is the commands the host's terminals type each time their
 // shell starts, to which a saved snippet's body can be added.
-func (a *App) startupField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	sideField(c, m.StartupCommands(), func() {
-		ui.Column(c).Gap(6).FillWidth().Children(func() {
-			formTextArea(c.Key("f:startup:"+strconv.Itoa(f.startupGen)), &f.startup).Label(m.StartupCommands()).
-				Placeholder("source ~/.venv/bin/activate").Font(a.termFamily()).FillWidth().Height(72)
-			if snippets := a.store.Snippets(); len(snippets) > 0 {
-				labels := []string{m.StartupFromSnippet()}
-				for _, n := range snippets {
-					label := n.Name
-					if n.Group != "" {
-						label = n.Group + " / " + n.Name
+func (a *App) startupField(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(m.StartupCommands(), func() {
+		ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+			formTextArea(&f.startup).Placeholder("source ~/.venv/bin/activate").Label(m.StartupCommands()).Style(style.Width(style.Fill), style.Height(72), style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) })))
+			show(func() bool {
+				snippets := a.store.Snippets()
+				return len(snippets) > 0
+			}, func() {
+				snippets := func() []assets.Snippet { return a.store.Snippets() }
+				labels := func() []string {
+					labels := []string{m.StartupFromSnippet()}
+					for _, n := range snippets() {
+						label := n.Name
+						if n.Group != "" {
+							label = n.Group + " / " + n.Name
+						}
+						labels = append(labels, label)
 					}
-					labels = append(labels, label)
+					return labels
 				}
-				f.startupPick = m.StartupFromSnippet()
-				if formSelect(c.Key("f:startsnip"), &f.startupPick, labels).Label(m.StartupFromSnippet()).FillWidth().Changed() {
-					if i := slices.Index(labels[1:], f.startupPick); i >= 0 {
-						a.addStartupSnippet(m, f, snippets[i].ID)
+				linked(&f.startupPick, func() string { return m.StartupFromSnippet() })
+				formSelect(&f.startupPick, labels()).Label(m.StartupFromSnippet()).Style(style.Width(style.Fill)).OnChange(func() {
+					if i := slices.Index(labels()[1:], f.startupPick); i >= 0 {
+						a.addStartupSnippet(m, f, snippets()[i].ID)
 					}
 					f.startupPick = m.StartupFromSnippet()
-				}
-			}
-			ui.Text(c, m.StartupCommandsHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+				})
+			})
+			ui.Text(m.StartupCommandsHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }
@@ -1062,21 +1141,25 @@ func commandChanges(key string, isNew, now, before bool, text, orig string) []ke
 
 // encodingField is the output encoding the host's new terminals start
 // with; each open terminal still switches its own.
-func encodingField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	sideField(c, m.TerminalEncoding(), func() {
-		ui.Column(c).Gap(4).FillWidth().Children(func() {
+func encodingField(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(m.TerminalEncoding(), func() {
+		ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
 			encodings := vt.OutputEncodings()
 			labels := make([]string, len(encodings))
 			for i, e := range encodings {
 				labels[i] = outputEncodingLabel(m, e)
 			}
-			label := outputEncodingLabel(m, f.encoding)
-			if formSelect(c.Key("f:enc"), &label, labels).Label(m.TerminalEncoding()).FillWidth().Changed() {
+			var label string
+			linked(&label, func() string {
+				label := outputEncodingLabel(m, f.encoding)
+				return label
+			})
+			formSelect(&label, labels).Label(m.TerminalEncoding()).Style(style.Width(style.Fill)).OnChange(func() {
 				if i := slices.Index(labels, label); i >= 0 {
 					f.encoding = encodings[i]
 				}
-			}
-			ui.Text(c, m.TerminalEncodingHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			})
+			ui.Text(m.TerminalEncodingHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }
@@ -1085,52 +1168,60 @@ func encodingField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostF
 var fileProtocols = []assets.FileProtocol{assets.FileAuto, assets.FileSFTP, assets.FileSCP}
 
 // fileProtocolField is how the host's files panes reach its files.
-func fileProtocolField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	sideField(c, m.FileProtocol(), func() {
-		ui.Column(c).Gap(4).FillWidth().Children(func() {
-			formSegmented(c.Key("f:fproto"), &f.fileProtoIdx, false, m.FileProtocolAuto(), "SFTP", "SCP").Label(m.FileProtocol())
-			hint := []string{m.FileProtocolAutoHint(), m.FileProtocolSftpHint(), m.FileProtocolScpHint()}[f.fileProtoIdx]
-			ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)
+func fileProtocolField(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(m.FileProtocol(), func() {
+		ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+			formSegmented(&f.fileProtoIdx, false, m.FileProtocolAuto(), "SFTP", "SCP").Label(m.FileProtocol())
+			hint := func() string {
+				return []string{m.FileProtocolAutoHint(), m.FileProtocolSftpHint(), m.FileProtocolScpHint()}[f.fileProtoIdx]
+			}
+			ui.Text(val(hint)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }
 
 // sftpSudoField is whether the host's files panes open the files as
 // root, through sudo.
-func sftpSudoField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	sideField(c, m.SftpSudo(), func() {
-		ui.Column(c).Gap(4).FillWidth().Children(func() {
-			formCheckbox(c.Key("f:sudo"), &f.sftpSudo, m.SftpSudoOn())
-			ui.Text(c, m.SftpSudoHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+func sftpSudoField(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(m.SftpSudo(), func() {
+		ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+			formCheckbox(&f.sftpSudo, m.SftpSudoOn())
+			ui.Text(m.SftpSudoHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }
 
 // sessionLogField is whether the host's terminals are logged as they
 // connect.
-func sessionLogField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	sideField(c, m.SessionLogs(), func() {
-		ui.Column(c).Gap(4).FillWidth().Children(func() {
-			formCheckbox(c.Key("f:log"), &f.sessionLog, m.LogAuto())
-			ui.Text(c, m.LogAutoHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+func sessionLogField(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(m.SessionLogs(), func() {
+		ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+			formCheckbox(&f.sessionLog, m.LogAuto())
+			ui.Text(m.LogAutoHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }
 
 // transfersField lets the host's terminals take ZMODEM and trzsz
 // transfers, which the global setting turned off turns off for all.
-func (a *App) transfersField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	sideField(c, m.TermXferSection(), func() {
-		ui.Column(c).Gap(4).FillWidth().Children(func() {
-			formCheckbox(c.Key("f:xfer"), &f.transfers, m.TermXferHost())
-			hint := m.TermXferHostHint()
-			if !a.settings.AnyTerminalTransferEnabled() {
-				hint = m.TermXferDisabledGlobally()
+func (a *App) transfersField(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(m.TermXferSection(), func() {
+		ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+			formCheckbox(&f.transfers, m.TermXferHost())
+			hint := func() string {
+				hint := m.TermXferHostHint()
+				if !a.settings.AnyTerminalTransferEnabled() {
+					hint = m.TermXferDisabledGlobally()
+				}
+				return hint
 			}
-			ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			ui.Text(val(hint)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }
+
+// moveJumps moves the jump hosts at rows to before the one at to.
+func (f *hostForm) moveJumps(rows []int, to int) { f.jumps = moveRows(f.jumps, rows, to) }
 
 // moveRows moves the rows of s (in order) to before index to.
 func moveRows[T any](s []T, rows []int, to int) []T {

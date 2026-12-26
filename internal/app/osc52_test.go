@@ -139,7 +139,7 @@ func TestClipPreview(t *testing.T) {
 
 func connectOSC(t *testing.T, a *App, name string) *conn {
 	t.Helper()
-	h, err := a.Store().Add(assets.Host{Name: name, Address: "127.0.0.1", Port: 1, User: "u", Auth: assets.AuthAsk})
+	h, err := a.Store().Add(assets.Host{Name: name, Address: "127.0.0.1", Port: 1, User: "u", Auth: assets.AuthAgent})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestOSC52WriteToast(t *testing.T) {
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, "PAYLOAD-a")
 	writeOSC(t, c, "PAYLOAD-bbbb")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "PAYLOAD-bbbb" {
 		t.Fatalf("clipboard %q", tt.Clipboard())
 	}
@@ -222,14 +222,14 @@ func TestOSC52AskPaneLabel(t *testing.T) {
 	if _, err := a.OpenFiles(c1.host.ID, openAt{pane: c1.id, edge: layout.Right}, c1); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	writeOSC(t, c1, "one")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal" {
 		t.Fatalf("single pane: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 
 	id2, err := a.Connect(c1.host.ID, openAt{pane: c1.id, edge: layout.Right})
 	if err != nil {
@@ -237,19 +237,19 @@ func TestOSC52AskPaneLabel(t *testing.T) {
 	}
 	c2 := a.conns[id2]
 	writeOSC(t, c2, "two")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal 2" {
 		t.Fatalf("second pane: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 	writeOSC(t, c1, "one-b")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal 1" {
 		t.Fatalf("first pane: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 
 	id3, err := a.Connect(c1.host.ID, openAt{pane: id2, edge: layout.Right})
 	if err != nil {
@@ -257,82 +257,82 @@ func TestOSC52AskPaneLabel(t *testing.T) {
 	}
 	c3 := a.conns[id3]
 	a.CloseSession(c1.id)
-	tt.Frame()
+	frame(tt)
 	writeOSC(t, c2, "two-b")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal 2" {
 		t.Fatalf("after pane 1 closed: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 	writeOSC(t, c3, "three")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal 3" {
 		t.Fatalf("pane 3: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 
 	id4, err := a.Connect(c1.host.ID, openAt{pane: id3, edge: layout.Right})
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeOSC(t, a.conns[id4], "four")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal 4" {
 		t.Fatalf("freed number reused: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 
 	// Alone, the number is hidden. It is still 2, so the next pane is 5.
 	a.CloseSession(id3)
 	a.CloseSession(id4)
-	tt.Frame()
+	frame(tt)
 	writeOSC(t, c2, "alone")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal" {
 		t.Fatalf("only pane left: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 	id5, err := a.Connect(c1.host.ID, openAt{pane: id2, edge: layout.Right})
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeOSC(t, c2, "back")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal 2" {
 		t.Fatalf("number was not kept: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 	writeOSC(t, a.conns[id5], "five")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal 5" {
 		t.Fatalf("number reused: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 
 	other := connectOSC(t, a, "other")
 	writeOSC(t, other, "solo")
-	tt.Frame()
+	frame(tt)
 	if asked() != "other · Terminal" {
 		t.Fatalf("other host: %q", asked())
 	}
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 
 	a.CloseSession(id2)
 	a.CloseSession(id5)
-	tt.Frame()
+	frame(tt)
 	fresh, err := a.Connect(c1.host.ID, openAt{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeOSC(t, a.conns[fresh], "again")
-	tt.Frame()
+	frame(tt)
 	if asked() != "box · Terminal" {
 		t.Fatalf("after the last pane closed: %q", asked())
 	}
@@ -360,7 +360,7 @@ func TestOSC52AskIgnoresRemoteTitle(t *testing.T) {
 		t.Fatalf("title %q", c2.s.Term.Title())
 	}
 	writeOSC(t, c2, "two")
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	if a.clipAsk == nil || a.clipAsk.pane != id2 {
 		t.Fatalf("ask %+v", a.clipAsk)
@@ -389,7 +389,7 @@ func TestOSC52Ask(t *testing.T) {
 	c := connectOSC(t, a, "box")
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, "hello-ask")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "OLD" {
 		t.Fatalf("asked write landed: %q", tt.Clipboard())
 	}
@@ -397,22 +397,22 @@ func TestOSC52Ask(t *testing.T) {
 		t.Fatalf("ask %+v", a.clipAsk)
 	}
 	mustClick(t, tt, "Allow once")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "hello-ask" {
 		t.Fatalf("allow once: %q", tt.Clipboard())
 	}
 	writeOSC(t, c, "second")
-	tt.Frame()
+	frame(tt)
 	if a.clipAsk == nil || a.clipAsk.data != "second" {
 		t.Fatal("second write did not ask")
 	}
 	mustClick(t, tt, "Always allow this session")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "second" {
 		t.Fatalf("session: %q", tt.Clipboard())
 	}
 	writeOSC(t, c, "third")
-	tt.Frame()
+	frame(tt)
 	if a.clipAsk != nil {
 		t.Fatal("session still asks")
 	}
@@ -433,7 +433,7 @@ func TestOSC52AskWithAIPane(t *testing.T) {
 	if _, err := a.OpenAI(c.host.ID, openAt{pane: tab.Focus, edge: layout.Right}, c.id); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	var ai *conn
 	for _, cn := range a.conns {
 		if cn.kind == layout.AI {
@@ -445,7 +445,7 @@ func TestOSC52AskWithAIPane(t *testing.T) {
 	}
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, "hello-ask")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "OLD" {
 		t.Fatalf("asked write landed: %q", tt.Clipboard())
 	}
@@ -469,13 +469,13 @@ func TestOSC52Pause(t *testing.T) {
 	for i := 0; i < 11; i++ {
 		writeOSC(t, c, fmt.Sprintf("p%02d", i))
 	}
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "p09" {
 		t.Fatalf("clipboard %q", tt.Clipboard())
 	}
 	mustClick(t, tt, "Resume")
 	writeOSC(t, c, "after")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "after" {
 		t.Fatalf("resumed %q", tt.Clipboard())
 	}
@@ -491,7 +491,7 @@ func TestOSC52WriteQuiet(t *testing.T) {
 	c := connectOSC(t, a, "box")
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, "PAYLOAD-q")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "PAYLOAD-q" {
 		t.Fatalf("clipboard %q", tt.Clipboard())
 	}
@@ -506,7 +506,7 @@ func TestOSC52WriteQuiet(t *testing.T) {
 func TestOSC52Settings(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(prefTerminal)
-	tt.Frame()
+	frame(tt)
 	scrollToSetting(t, tt, "Deny")
 	mustClick(t, tt, "Deny")
 	if a.Settings().OSC52Write != settings.OSC52Deny {
@@ -515,7 +515,7 @@ func TestOSC52Settings(t *testing.T) {
 	c := connectOSC(t, a, "box")
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, "nope")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "OLD" {
 		t.Fatalf("deny wrote %q", tt.Clipboard())
 	}
@@ -531,7 +531,7 @@ func TestOSC52LimitApplies(t *testing.T) {
 	}
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, strings.Repeat("A", 70<<10))
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "OLD" {
 		t.Fatal("over-limit paste was written")
 	}
@@ -542,21 +542,21 @@ func TestOSC52LimitApplies(t *testing.T) {
 
 func TestOSC52HostOverride(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 1400)
+	tt.Resize(1200, 1400)
 	h, err := a.Store().Add(assets.Host{Name: "box", Address: "127.0.0.1", Port: 1, User: "u", Auth: assets.AuthAsk})
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	scrollEditorTo(t, tt, "Advanced")
 	mustClick(t, tt, "Advanced")
 	tt.Advance(250 * time.Millisecond)
 	scrollEditorTo(t, tt, "Follow the global setting")
 	mustClick(t, tt, "Follow the global setting")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Deny")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Save")
 	got, ok := a.Store().Get(h.ID)
 	if !ok || got.OSC52 != settings.OSC52Deny {
@@ -568,7 +568,7 @@ func TestOSC52HostOverride(t *testing.T) {
 	}
 	tt.SetClipboard("OLD")
 	writeOSC(t, a.conns[id], "secret-override")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "OLD" {
 		t.Fatalf("override wrote %q", tt.Clipboard())
 	}
@@ -592,7 +592,7 @@ func TestOSC52AllowOverride(t *testing.T) {
 	}
 	tt.SetClipboard("OLD")
 	writeOSC(t, a.conns[id], "hello")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "hello" {
 		t.Fatalf("host allow did not beat global deny: %q", tt.Clipboard())
 	}
@@ -608,7 +608,7 @@ func TestOSC52UndoExpiryAndLocalCopy(t *testing.T) {
 	c := connectOSC(t, a, "box")
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, "hello")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "hello" || !tt.HasText("Undo") {
 		t.Fatalf("clipboard %q texts %q", tt.Clipboard(), tt.Texts())
 	}
@@ -616,7 +616,7 @@ func TestOSC52UndoExpiryAndLocalCopy(t *testing.T) {
 	// ends 30s after the first write, not 30s after this one.
 	tt.Advance(500 * time.Millisecond)
 	writeOSC(t, c, "hello2")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "hello2" || !tt.HasText("Undo") {
 		t.Fatalf("merged clipboard %q texts %q", tt.Clipboard(), tt.Texts())
 	}
@@ -630,20 +630,20 @@ func TestOSC52UndoExpiryAndLocalCopy(t *testing.T) {
 
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, "hello")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Undo")
 	if tt.Clipboard() != "OLD" {
 		t.Fatalf("undo %q", tt.Clipboard())
 	}
 
 	writeOSC(t, c, "remote")
-	tt.Frame()
+	frame(tt)
 	tt.SetClipboard("MINE")
 	mustClick(t, tt, "Undo")
 	if tt.Clipboard() != "MINE" {
 		t.Fatalf("undo overwrote a local copy: %q", tt.Clipboard())
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("The clipboard changed, so undo is no longer available") {
 		t.Fatalf("toast: %q", tt.Texts())
 	}
@@ -658,7 +658,7 @@ func TestOSC52OverLimitKeepsOutput(t *testing.T) {
 	if _, err := c.s.Term.Write(b); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "OLD" {
 		t.Fatal("over-limit paste was written")
 	}
@@ -690,9 +690,9 @@ func TestOSC52AllowSessionSurvivesReconnect(t *testing.T) {
 	id, term := c.id, c.s.Term
 	tt.SetClipboard("OLD")
 	writeOSC(t, c, "once")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Always allow this session")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "once" {
 		t.Fatalf("session allow: %q", tt.Clipboard())
 	}
@@ -710,7 +710,7 @@ func TestOSC52AllowSessionSurvivesReconnect(t *testing.T) {
 		t.Fatalf("reconnect replaced the pane: id %d/%d term %p/%p", id, c.id, term, c.s.Term)
 	}
 	writeOSC(t, c, "after")
-	tt.Frame()
+	frame(tt)
 	if a.clipAsk != nil || tt.Clipboard() != "after" {
 		t.Fatalf("session allow after reconnect: clipboard %q ask %+v", tt.Clipboard(), a.clipAsk)
 	}
@@ -724,7 +724,7 @@ func TestOSC52AllowSessionSurvivesReconnect(t *testing.T) {
 	}
 	waitFor(t, tt, "second pane", func() bool { return c2.s.Status().State == session.Connected })
 	writeOSC(t, c2, "other")
-	tt.Frame()
+	frame(tt)
 	if a.clipAsk == nil || a.clipAsk.pane != c2.id || tt.Clipboard() != "after" {
 		t.Fatalf("second pane did not ask: clipboard %q ask %+v", tt.Clipboard(), a.clipAsk)
 	}
@@ -737,7 +737,7 @@ func TestOSC52RefusedRead(t *testing.T) {
 	if _, err := c.s.Term.Write([]byte("\x1b]52;c;?\a")); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("box tried to read the clipboard. Refused.") {
 		t.Fatalf("toast: %q", tt.Texts())
 	}

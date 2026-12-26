@@ -38,7 +38,7 @@ func blockPress(mods ui.Modifiers, clicks int) bool {
 func pastBlockSlop(dx, dy float32) bool { return dx*dx+dy*dy >= blockSlop*blockSlop }
 
 // startBlock sets the selection pressed with ev to a block, or not.
-func (v *termView) startBlock(ev ui.InputEvent) {
+func (v *termView) startBlock(ev inputEvent) {
 	on := blockPress(ev.Mods, ev.Clicks)
 	v.block = blockSel{on: on, pending: on, x: ev.X, y: ev.Y}
 }

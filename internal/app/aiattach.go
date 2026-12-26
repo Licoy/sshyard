@@ -196,7 +196,7 @@ func (a *App) attachDraft(cn *conn) func() bool {
 // image copied without text, as a screenshot. It leaves shorter text,
 // which the question takes as typed, and reports whether it took the
 // paste.
-func (a *App) pasteAttach(cn *conn, svc ui.Services, text string) bool {
+func (a *App) pasteAttach(cn *conn, svc *window, text string) bool {
 	formats := svc.ClipboardFormats()
 	if slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList) {
 		if paths, err := svc.ReadClipboardData(transfer.FileList, transfer.URIList).Files(); err == nil && len(paths) > 0 {

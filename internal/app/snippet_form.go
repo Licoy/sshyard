@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -105,32 +106,38 @@ func (a *App) confirmSnippetDelete(m locales.Messages) {
 
 // snippetGroupField chooses the group, the default one for a new entry, or
 // names a new group in place.
-func (a *App) snippetGroupField(c *ui.Context, m locales.Messages, f *snippetForm) {
-	ui.Row(c).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-		if f.adding {
-			in := formTextInput(c.Key("snippet:newGroup"), &f.newGroup).Placeholder(m.SnippetGroupName()).Label(m.SnippetGroupName()).AutoFocus().Grow(1).Shrink(1)
-			add := (IconButton{Icon: icons.Check, Label: m.SnippetAddGroup()}).Clicked(c, "snippet:group:add")
-			if in.Submitted() || add {
-				a.addSnippetGroup(m, f)
-			}
-			if (IconButton{Icon: icons.Close, Label: m.SnippetCancelGroup()}).Clicked(c, "snippet:group:cancel") {
+func (a *App) snippetGroupField(m locales.Messages, f *snippetForm) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(theme.Space(2)), s.Align(s.Center)).Children(func() {
+		show(func() bool { return f.adding }, func() {
+			in := formTextInput(&f.newGroup).Placeholder(m.SnippetGroupName()).OnSubmit(func() { a.addSnippetGroup(m, f) }).Label(m.SnippetGroupName()).AutoFocus().Style(s.Grow(1), s.Shrink(1))
+			a.snippets.hold.apply(&f.newGroup, in)
+			ui.OnCleanup(func() { a.snippets.hold.release(&f.newGroup) })
+			IconButton{Icon: icons.Check, Label: m.SnippetAddGroup()}.Show(func() { a.addSnippetGroup(m, f) })
+			IconButton{Icon: icons.Close, Label: m.SnippetCancelGroup()}.Show(func() {
 				f.adding, f.newGroup, f.err = false, "", ""
+			})
+		}, func() {
+			var g string
+			linked(&g, func() string {
+				g := snippetGroupTitle(m, f.meta.Group)
+				return g
+			})
+			options := func() []string {
+				options := []string{m.SnippetDefaultGroup()}
+				for _, name := range append(a.snippetGroups(), f.meta.Group) {
+					if name != "" && !slices.Contains(options, name) {
+						options = append(options, name)
+					}
+				}
+				return options
 			}
-			return
-		}
-		g := snippetGroupTitle(m, f.meta.Group)
-		options := []string{m.SnippetDefaultGroup()}
-		for _, name := range append(a.snippetGroups(), f.meta.Group) {
-			if name != "" && !slices.Contains(options, name) {
-				options = append(options, name)
-			}
-		}
-		if formCombobox(c.Key("snippet:group"), &g, options).Label(m.FieldGroup()).Grow(1).Shrink(1).Changed() {
-			f.meta.Group = snippetGroupName(g)
-		}
-		if (IconButton{Icon: icons.NewFolder, Label: m.NewGroup()}).Clicked(c, "snippet:group:new") {
-			f.adding, f.newGroup = true, ""
-		}
+			formCombobox(&g, options, s.Grow(1), s.Shrink(1), s.MinWidth(0)).Label(m.FieldGroup()).OnChange(func() {
+				f.meta.Group = snippetGroupName(g)
+			})
+			IconButton{Icon: icons.NewFolder, Label: m.NewGroup()}.Show(func() {
+				f.adding, f.newGroup = true, ""
+			})
+		})
 	})
 }
 
@@ -156,62 +163,73 @@ func (a *App) addSnippetGroup(m locales.Messages, f *snippetForm) bool {
 	return true
 }
 
-func (a *App) snippetSheets(c *ui.Context, m locales.Messages) {
-	if f := a.snippets.form; f != nil {
-		tok := currentTokens(c)
-		sheet(ui.Modal(c, &a.snippets.showing, func() {
-			ui.Column(c).Width(440).Gap(theme.Space(3)).Children(func() {
-				title := m.SnippetNew()
-				if f.meta.ID != "" {
-					title = m.SnippetEdit()
-				}
-				sheetTitle(c, title)
-				ui.Form(c, func() {
-					ui.Field(c, m.FieldName(), func() {
-						in := formTextInput(c.Key("snippet:name"), &f.meta.Name).Label(m.FieldName()).AutoFocus()
-						if !f.adding {
-							a.snippets.hold.apply(c, f, in)
+func (a *App) snippetSheets(m locales.Messages) {
+	show(func() bool {
+		f := a.snippets.form
+		return f != nil
+	}, func() {
+		anew(func() *snippetForm { return a.snippets.form }, func(f *snippetForm) {
+			tok := currentTokens()
+			modal(&a.snippets.showing, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(s.Width(440), s.Gap(theme.Space(3))).Children(func() {
+					title := func() string {
+						title := m.SnippetNew()
+						if f.meta.ID != "" {
+							title = m.SnippetEdit()
 						}
+						return title
+					}
+					anew(title, func(v string) {
+						sheetTitle(v)
 					})
-					ui.Field(c, m.FieldGroup(), func() {
-						a.snippetGroupField(c, m, f)
-					})
-					ui.Field(c, m.SnippetContent(), func() {
-						ui.Column(c).FillWidth().Gap(theme.Space(1.5)).Children(func() {
-							formTextArea(c.Key("snippet:content"), &f.content).Label(m.SnippetContent()).Font(a.termFamily()).FillWidth().Height(theme.Space(40))
-							ui.Text(c, snippetVarsNote(m, f.content)).FontSize(theme.Caption).TextColor(tok.TextMuted)
+					ui.Form(func() {
+						ui.Field(m.FieldName(), func() {
+							in := formTextInput(&f.meta.Name).Label(m.FieldName()).AutoFocus()
+							when(func() bool { return !f.adding }, func() {
+								a.snippets.hold.apply(f, in)
+							})
+						})
+						ui.Field(m.FieldGroup(), func() {
+							a.snippetGroupField(m, f)
+						})
+						ui.Field(m.SnippetContent(), func() {
+							ui.Column().Style(s.Width(s.Fill), s.Gap(theme.Space(1.5))).Children(func() {
+								formTextArea(&f.content).Label(m.SnippetContent()).Style(s.Width(s.Fill), s.Height(theme.Space(40)), s.Dynamic(val(func() s.Attr { return s.Font(a.termFamily()) })))
+								ui.Text(val(func() string { return snippetVarsNote(m, f.content) })).Style(s.FontSize(theme.Caption), s.TextColor(tok.TextMuted))
+							})
+						})
+						ui.Row().Style(s.Width(s.Fill), s.Gap(theme.Space(2)), s.Align(s.Center)).Children(func() {
+							formSwitch(&f.meta.SendEnter).Label(m.SnippetImmediate())
+							ui.Text(m.SnippetImmediate()).Style(s.FontSize(theme.Body), s.Grow(1), s.Shrink(1))
 						})
 					})
-					ui.Row(c).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-						formSwitch(c.Key("snippet:enter"), &f.meta.SendEnter).Label(m.SnippetImmediate())
-						ui.Text(c, m.SnippetImmediate()).FontSize(theme.Body).Grow(1).Shrink(1)
+					show(func() bool { return f.err != "" }, func() {
+						ui.Text(val(func() string { return f.err })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.Danger))
+					})
+					ui.Row().Style(s.Gap(theme.Space(2))).Children(func() {
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							a.snippets.showing = false
+						})
+						pill(m.Save(), true, false, false, func() {
+							a.saveSnippetForm(m)
+						})
 					})
 				})
-				if f.err != "" {
-					ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-				}
-				ui.Row(c).Gap(theme.Space(2)).Children(func() {
-					ui.Spacer(c)
-					if pill(c, m.Cancel(), false, false, false) {
-						a.snippets.showing = false
-					}
-					if pill(c, m.Save(), true, false, false) {
-						a.saveSnippetForm(m)
-					}
-				})
 			})
-		}), tok)
-		if !a.snippets.showing {
-			a.snippets.form = nil
-		}
-	}
-	a.snippetVarsSheet(c, m)
-	if a.snippets.deleting {
-		n, _ := a.store.Snippet(a.snippets.deleteID)
-		if ui.AlertDialog(c, &a.snippets.deleting, m.SnippetDelete(), m.SnippetDeleteConfirm(n.Name), m.Cancel(), m.Delete()) == 1 {
+			when(func() bool { return !a.snippets.showing }, func() {
+				a.snippets.form = nil
+			})
+		})
+	})
+	a.snippetVarsSheet(m)
+	show(func() bool { return a.snippets.deleting }, func() {
+		n := func() assets.Snippet { v, _ := a.store.Snippet(a.snippets.deleteID); return v }
+		confirm(&a.snippets.deleting, func() string { return m.SnippetDelete() }, func() string { return m.SnippetDeleteConfirm(n().Name) }, m.Cancel(), m.Delete(), func() {
 			a.confirmSnippetDelete(m)
-		}
-	}
+		})
+	})
 }
 
 // snippetErrorText never exposes backend text, paths, commands or bodies.

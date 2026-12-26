@@ -11,7 +11,6 @@ import (
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestUnlockReloadsMetadataAfterAnotherInstance(t *testing.T) {
@@ -28,7 +27,7 @@ func TestUnlockReloadsMetadataAfterAnotherInstance(t *testing.T) {
 		t.Fatal("metadata opened before acquiring lifetime lock")
 	}
 	second.Start()
-	tt := ui.NewTester(second.View, 1200, 760)
+	tt := newTester(t, second.View, 1200, 760)
 	waitFor(t, tt, "second instance blocked", func() bool { return second.unlock.modal })
 	if !errors.Is(second.unlock.err, keychain.ErrBusy) {
 		t.Fatalf("second launch: %v", second.unlock.err)
@@ -87,7 +86,7 @@ func TestUnlockKeepsWindowControls(t *testing.T) {
 	a.SetWindow(WindowControls{Minimize: func() {}, Maximize: func() {}, Unmaximize: func() {}, Close: func() { closed = true }})
 	waitFor(t, tt, "modal", func() bool { return a.unlock.modal })
 	mustClick(t, tt, locales.In("en").Cancel())
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, locales.In("en").WindowClose())
 	if !closed {
 		t.Fatal("locked page did not retain window close action")

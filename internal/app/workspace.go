@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Licoy/sshyard/internal/assets"
 	"runtime"
 	"strconv"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -81,7 +83,7 @@ func edgeRect(r ui.Rect, e layout.Edge) ui.Rect {
 	return r
 }
 
-func stateColor(tok theme.Tokens, st session.State) ui.Color {
+func stateColor(tok theme.Tokens, st session.State) style.Color {
 	switch st {
 	case session.Connected:
 		return tok.Success
@@ -220,22 +222,22 @@ func (a *App) closeTab(t *layout.Tab) {
 }
 
 // tempBadge marks a tab or pane on a temporary host of quick connect.
-func tempBadge(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	ui.Box(c.Key("temp")).Shrink(0).Padding(1, 6).Radius(theme.Capsule).Background(tok.Accent.Alpha(0.14)).Children(func() {
-		ui.Text(c, m.Temporary()).FontSize(theme.Caption).FontWeight(500).TextColor(tok.Accent).SingleLine()
+func tempBadge(m locales.Messages, tok theme.Tokens) {
+	ui.Box().Key("temp").Style(style.NoShrink(true), style.Padding(1, 6), style.Radius(theme.Capsule), style.Background(tok.Accent.Alpha(0.14))).Children(func() {
+		ui.Text(m.Temporary()).Style(style.FontSize(theme.Caption), style.FontWeight(500), style.TextColor(tok.Accent), style.SingleLine(true))
 	})
 }
 
 // scpBadge marks a files pane whose files move with scp and the server's
 // shell: the server has no SFTP, or chosen when the host was set to scp.
-func scpBadge(c *ui.Context, m locales.Messages, tok theme.Tokens, chosen bool) {
+func scpBadge(m locales.Messages, tok theme.Tokens, chosen bool) {
 	note := m.ScpFallbackNote()
 	if chosen {
 		note = m.ScpChosenNote()
 	}
-	ui.Box(c.Key("scp")).Shrink(0).Padding(1, 6).Radius(theme.Capsule).Background(tok.Warning.Alpha(0.14)).
+	ui.Box().Key("scp").Style(style.NoShrink(true), style.Padding(1, 6), style.Radius(theme.Capsule), style.Background(tok.Warning.Alpha(0.14))).
 		Label(note).Tooltip(note).Children(func() {
-		ui.Text(c, "SCP").FontSize(theme.Caption).FontWeight(500).TextColor(tok.Warning).SingleLine()
+		ui.Text("SCP").Style(style.FontSize(theme.Caption), style.FontWeight(500), style.TextColor(tok.Warning), style.SingleLine(true))
 	})
 }
 
@@ -256,95 +258,129 @@ const (
 	paneHeadIcon   = 16
 )
 
-func (a *App) tabStrip(c *ui.Context, m locales.Messages, tok theme.Tokens) {
+func (a *App) tabStrip(m locales.Messages, tok theme.Tokens) {
 	// The title bar's part over the content: the tabs on its foot, the
 	// app's own buttons at the end, clear of the window buttons. The
 	// settings cover the sessions: no tabs while they show, and the
 	// settings button, lit, closes them.
-	bar := c.TitleBar()
-	ui.Row(c.Key("toolbar")).Grow(1).Shrink(1).MinWidth(0).FillHeight().Padding(0, toolbarTrail(bar), 0, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-		if a.page == pageSettings {
-			ui.Spacer(c)
-		} else {
-			a.tabs(c, m, tok)
-		}
-		barLine(c, "appbtns").Gap(theme.Space(1)).Children(func() {
-			a.appButtons(c, m)
+	bar := ui.Current().TitleBar()
+	ui.Row().Key("toolbar").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(8), style.Align(style.Center), style.Dynamic(func() style.Attr { return style.Padding(0, toolbarTrail(bar.Get()), 0, 0) })).Children(func() {
+		show(func() bool { return a.page == pageSettings }, func() {
+			ui.Spacer()
+		}, func() {
+			a.tabs(m, tok)
+		})
+		barLine("appbtns").Style(style.Gap(theme.Space(1))).Children(func() {
+			a.appButtons(m)
 		})
 	})
 }
 
-func (a *App) terminalPage(c *ui.Context, m locales.Messages, tok theme.Tokens) {
+func (a *App) terminalPage(m locales.Messages, tok theme.Tokens) {
+	on(a.ws.ActiveTab, func(t *layout.Tab) {
+		if t == nil {
+			a.welcomePage(m, tok)
+			return
+		}
+		show(func() bool { return a.findable() != nil }, func() {
+			ui.FindBar(bind(&a.finding), bind(&a.query), val(func() int {
+				if cn := a.findable(); cn != nil {
+					return len(cn.tv.matches)
+				}
+				return 0
+			}), bind(&a.match))
+		})
+		ui.Box().Key("panes").Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(paneGap/2)).Children(func() {
+			on(func() *layout.Node { return t.Root }, func(n *layout.Node) { a.nodeView(t, n, tok, m) })
+		})
+		a.syncPasteDialog(m)
+	})
+}
+
+// findable is the focused pane when the find bar finds in it: a terminal.
+func (a *App) findable() *conn {
+	if cn := a.focused(); cn != nil && cn.kind == layout.Terminal {
+		return cn
+	}
+	return nil
+}
+
+// settleWorkspace keeps the workspace's own state in step with what the
+// window shows: the welcome page's dots, the focus off tool panes, and
+// what the find bar found.
+func (a *App) settleWorkspace() {
+	if a.page != pageWorkspace {
+		return
+	}
 	t := a.ws.ActiveTab()
 	if t == nil {
 		a.finding = false
-		f, still := &a.field, c.Preferences().ReduceMotion
-		page := ui.Column(c.Key("welcome")).Fill().Center().Gap(12)
-		// A background image of the user's own shows without the dots.
-		// The page only watches the pointer: as the innermost handler it
-		// sees the presses on the buttons too, which must stay theirs.
-		if !a.hasBackground() {
-			page.Draw(func(p *ui.Painter, r ui.Rect) { f.draw(p, r, tok, still) }).
-				HandleInput(func(ev ui.InputEvent) bool {
-					if f.handle(ev, still) {
-						c.Invalidate()
-					}
-					return false
-				})
-		}
-		f.pane, f.content, f.controls = page.Bounds(), ui.Rect{}, f.controls[:0]
-		page.Children(func() {
-			f.hold(ui.Image(c, a.logo).Size(64, 64).Shrink(0).Radius(theme.RadiusSheet).Label(m.AppName()), false)
-			f.hold(ui.Text(c, m.WelcomeTitle()).FontWeight(600).FontSize(theme.Title1).MarginY(4), false)
-			f.hold(ui.Text(c, m.WelcomeHint()).FontSize(theme.Body).TextColor(tok.TextMuted), false)
-			ui.Row(c.Key("start")).FillWidth().Wrap().Justify(ui.Center).Gap(theme.Space(2)).MarginY(theme.Space(2)).Children(func() {
-				start := func(label string, primary bool) bool {
-					el, ok := pillEl(c, label, primary, false, false)
-					f.hold(el, true)
-					return ok
-				}
-				if start(m.QuickMigration(), true) {
-					a.openSettings(prefMigration)
-				}
-				if start(m.QuickConnect(), false) {
-					a.OpenQuickConnect()
-				}
-				if start(m.NewHost(), false) {
-					a.openEditor(nil)
-				}
-			})
-		})
 		return
 	}
 	a.field.leave()
 	a.settleFocus(t)
-	cn := a.focused()
-	if cn == nil || cn.kind != layout.Terminal {
+	cn := a.findable()
+	if cn == nil {
 		a.finding = false
-	} else {
-		if a.finding {
-			if wait := cn.tv.updateFind(a.query, true, c.Now()); wait > 0 {
-				c.After(wait)
-			}
-		}
-		n := len(cn.tv.matches)
-		if a.match >= n {
-			a.match = max(n-1, 0)
-		}
-		bar := ui.FindBar(c.Key("find"), &a.finding, &a.query, n, &a.match)
-		if bar.Changed() || (a.finding && cn.tv.current != a.match) {
-			cn.tv.showMatch(a.match)
-		}
-		if !a.finding {
-			cn.tv.updateFind("", false, c.Now())
-		}
+		return
 	}
-	a.dropPreview = nil
-	// Keyed: the find bar above shows only while a terminal has the focus,
-	// and the panes must keep their state, and their fields the keys, as
-	// the focus moves between a terminal and another pane.
-	ui.Box(c.Key("panes")).Fill().Padding(paneGap / 2).Children(func() { a.nodeView(c, t, t.Root, tok, m) })
-	a.syncPasteDialog(c, m)
+	now := ui.Current().Now()
+	if !a.finding {
+		cn.tv.updateFind("", false, now)
+		return
+	}
+	if wait := cn.tv.updateFind(a.query, true, now); wait > 0 {
+		a.wake(wait)
+	}
+	a.match = max(min(a.match, len(cn.tv.matches)-1), 0)
+	if a.found != a.query || cn.tv.current != a.match {
+		a.found = a.query
+		cn.tv.showMatch(a.match)
+	}
+}
+
+// welcomePage is what a window with no tab shows: the ways to start.
+func (a *App) welcomePage(m locales.Messages, tok theme.Tokens) {
+	c, f := ui.Current(), &a.field
+	still := func() bool { return c.Preferences().ReduceMotion }
+	page := ui.Column().Key("welcome").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12))
+	// A background image of the user's own shows without the dots.
+	dots := func() bool { return !a.hasBackground() }
+	var content, controls []ui.Element
+	page.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !dots() {
+			return
+		}
+		f.pane, f.content, f.controls = page.Bounds(), ui.Rect{}, f.controls[:0]
+		for _, el := range content {
+			f.hold(el, false)
+		}
+		for _, el := range controls {
+			f.hold(el, true)
+		}
+		f.draw(p, r, tok, still())
+	})
+	ui.Watch(val(dots), func(_, _ bool) { page.Repaint() })
+	// The page only watches the pointer: the presses on the buttons stay
+	// theirs.
+	seen := func(ev inputEvent) bool {
+		if dots() && f.handle(ev, still()) {
+			page.Repaint()
+		}
+		return false
+	}
+	onMoves(onPresses(page, seen), seen)
+	page.Children(func() {
+		content = append(content, ui.Image(a.logo).Style(style.Width(64), style.Height(64), style.NoShrink(true), style.Radius(theme.RadiusSheet)).Label(m.AppName()),
+			ui.Text(m.WelcomeTitle()).Style(style.FontWeight(600), style.FontSize(theme.Title1), style.Margin(4, 0, 4, 0)),
+			ui.Text(m.WelcomeHint()).Style(style.FontSize(theme.Body), style.TextColor(tok.TextMuted)))
+		ui.Row().Key("start").Style(style.Width(style.Fill), style.Wrap(true), style.Justify(style.Center), style.Gap(theme.Space(2)), style.Margin(theme.Space(2), 0, theme.Space(2), 0)).Children(func() {
+			controls = append(controls,
+				pill(m.QuickMigration(), true, false, false, func() { a.openSettings(prefMigration) }),
+				pill(m.QuickConnect(), false, false, false, a.OpenQuickConnect),
+				pill(m.NewHost(), false, false, false, func() { a.openEditor(nil) }))
+		})
+	})
 }
 
 func (a *App) ratio(n *layout.Node) *float32 {
@@ -360,30 +396,43 @@ func (a *App) ratio(n *layout.Node) *float32 {
 	return p
 }
 
-func (a *App) nodeView(c *ui.Context, t *layout.Tab, n *layout.Node, tok theme.Tokens, m locales.Messages) {
+func (a *App) nodeView(t *layout.Tab, n *layout.Node, tok theme.Tokens, m locales.Messages) {
 	if n == nil {
 		return
 	}
-	if n.Leaf() {
-		a.paneView(c, t, n, tok, m)
-		return
+	type shape struct {
+		leaf bool
+		axis layout.Axis
+		a, b *layout.Node
 	}
-	p := a.ratio(n)
-	first := func() { a.nodeView(c, t, n.A, tok, m) }
-	second := func() { a.nodeView(c, t, n.B, tok, m) }
-	key := c.Key("split:" + strconv.Itoa(n.ID))
-	if n.Axis == layout.Row {
-		ui.SplitPercent(key, p, first, second).Fill()
-	} else {
-		ui.SplitVerticalPercent(key, p, first, second).Fill()
-	}
-	n.Ratio = *p / 100
+	on(func() shape { return shape{n.Leaf(), n.Axis, n.A, n.B} }, func(v shape) {
+		if v.leaf {
+			a.paneView(t, n, tok, m)
+			return
+		}
+		// evenRow drops the ratio kept here for the split.
+		p := bindTo(func() float32 { return *a.ratio(n) }, func(v float32) { *a.ratio(n) = v })
+		w := a.winState
+		ui.Watch(p.Get, func(v, _ float32) {
+			if share := v / 100; n.Ratio != share {
+				n.Ratio = share
+				a.in(w, changes.Changed)
+			}
+		})
+		first := part(func() { a.nodeView(t, v.a, tok, m) })
+		second := part(func() { a.nodeView(t, v.b, tok, m) })
+		split := ui.SplitVerticalPercent
+		if v.axis == layout.Row {
+			split = ui.SplitPercent
+		}
+		split(p, first, second).Style(style.Width(style.Fill), style.Height(style.Fill))
+	})
 }
 
 // onTokens are the tokens for what is drawn on bg: tok, unless the other
 // appearance's text reads better on it (a dark terminal scheme in light
 // mode, or a light one in dark mode).
-func onTokens(tok theme.Tokens, bg ui.Color) theme.Tokens {
+func onTokens(tok theme.Tokens, bg style.Color) theme.Tokens {
 	other := theme.LightTokens()
 	if !tok.Dark {
 		other = theme.DarkTokens()
@@ -398,17 +447,24 @@ func onTokens(tok theme.Tokens, bg ui.Color) theme.Tokens {
 // content: half of it round each pane and half round all.
 const paneGap = 4
 
-func (a *App) paneView(c *ui.Context, t *layout.Tab, n *layout.Node, tok theme.Tokens, m locales.Messages) {
-	cn := a.conns[n.Item.ID]
-	if cn == nil {
-		return
-	}
-	multi := len(t.Panes()) > 1
-	focused := t.Focus == n.ID
-	pal := a.termPalette(tok)
-	bg := pal.Background
-	if cn.kind != layout.Terminal {
-		bg = tok.Inset
+func (a *App) paneView(t *layout.Tab, n *layout.Node, tok theme.Tokens, m locales.Messages) {
+	on(func() *conn { return a.conns[n.Item.ID] }, func(cn *conn) {
+		if cn != nil {
+			a.connPane(t, n, cn, tok, m)
+		}
+	})
+}
+
+// connPane is the pane n of tab t showing cn.
+func (a *App) connPane(t *layout.Tab, n *layout.Node, cn *conn, tok theme.Tokens, m locales.Messages) {
+	c := ui.Current()
+	multi := func() bool { return len(t.Panes()) > 1 }
+	focused := func() bool { return t.Focus == n.ID }
+	bg := func() style.Color {
+		if cn.kind != layout.Terminal {
+			return tok.Inset
+		}
+		return a.termPalette(tok).Background
 	}
 	// Each pane is a card on the canvas: a hairline edge, a soft shadow,
 	// and the same gutter all round, paneGap between two panes and from
@@ -416,127 +472,167 @@ func (a *App) paneView(c *ui.Context, t *layout.Tab, n *layout.Node, tok theme.T
 	// card fills: a margin on a card that fills would push it out on the
 	// right and at the bottom.)
 	var pane ui.Element
-	ui.Box(c.Key("pw:" + strconv.Itoa(n.ID))).Fill().Padding(paneGap / 2).Children(func() {
-		pane = ui.Column(c.Key("pane:" + strconv.Itoa(n.ID))).Grow(1).Shrink(1).MinHeight(0).Radius(theme.RadiusCard).Clip().Background(a.contentFill(bg, paneAlpha))
-		a.paneBackground(c, pane, tok, bg)
-		theme.Shadow(tok.Card).On(pane)
-		// The ask names a pane by number. Outline that pane in the accent
-		// color, wider than the focus hairline, until the question is gone.
-		if a.clipAsk != nil && a.clipAsk.open && a.clipAsk.pane == cn.id {
-			pane.Border(2, tok.Accent)
-		} else if a.bc.synced[cn.id] {
-			// What is typed goes to it too.
-			pane.Border(2, tok.Accent.Alpha(0.7))
-		} else if multi && focused {
-			pane.Border(1, tok.Accent.Alpha(0.7))
-		} else {
-			pane.Border(1, tok.Line)
-		}
-		var st session.Status
-		if cn.s != nil {
-			st = cn.s.Status()
-		}
+	ui.Box().Key("pw:"+strconv.Itoa(n.ID)).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(paneGap/2)).Children(func() {
+		pane = ui.Column().Key("pane:"+strconv.Itoa(n.ID)).Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Radius(theme.RadiusCard), style.Overflow(style.Clip),
+			style.Background(val(func() style.Color {
+				if a.hasBackground() {
+					return style.Transparent // paneBackground's
+				}
+				return a.contentFill(bg(), paneAlpha)
+			})),
+			theme.Shadow(tok.Card).Attr(),
+			style.Dynamic(val(func() style.Attr {
+				edge := func(w float32, col style.Color) style.Attr {
+					return style.Of(style.BorderWidth(w), style.BorderColor(col))
+				}
+				switch {
+				case a.clipAsk != nil && a.clipAsk.open && a.clipAsk.pane == cn.id:
+					// The ask names a pane by number. Outline that pane in the accent
+					// color, wider than the focus hairline, until the question is gone.
+					return edge(2, tok.Accent)
+				case a.bc.synced[cn.id]:
+					// What is typed goes to it too.
+					return edge(2, tok.Accent.Alpha(0.7))
+				case multi() && focused():
+					return edge(1, tok.Accent.Alpha(0.7))
+				}
+				return edge(1, tok.Line)
+			})))
+		a.paneBackground(pane, tok, bg)
+		size := pane.Size()
+		w := a.winState
+		ui.Watch(size.Get, func(_, _ ui.Size) {
+			if b := pane.Bounds(); w.paneBounds[cn.id] != b {
+				w.paneBounds[cn.id] = b
+				changes.Changed()
+			}
+		})
 		pane.Children(func() {
-			if cn.kind == layout.AI {
-				a.aiPane(c, t, n, cn, tok, m)
+			switch {
+			case cn.kind == layout.AI:
+				a.aiPane(t, n, cn, tok, m)
 				return
-			}
-			if isTool(cn.kind) {
-				a.toolPaneView(c, cn, tok, m)
+			case isTool(cn.kind):
+				a.toolPaneView(cn, tok, m)
 				return
-			}
-			if cn.kind == layout.Desktop {
-				a.desktopPane(c, t, n, cn, tok, m)
+			case cn.kind == layout.Desktop:
+				a.desktopPane(t, n, cn, tok, m)
 				return
 			}
 			// The header is drawn on the pane's color: on a terminal scheme
 			// of the other appearance it takes that appearance's tokens, so
 			// its text and buttons keep their contrast.
-			headTok := onTokens(tok, bg)
-			ui.Themed(c.Key("headbar"), headTok.Apply(*c.Theme())).Background(ui.Transparent).Shrink(0).FillWidth().Children(func() {
-				tok := headTok
-				title := a.pv(cn.host.Label())
-				switch cn.kind {
-				case layout.Files:
-					title = m.FilesPane(a.pv(cn.host.Label()))
-				}
-				leadMin := paneHeadIcon + 8 + titleRoom(c, title)
-				if cn.s != nil {
-					leadMin += 7 + 8
-				}
-				head := a.paneHead(c, cn, m, func() {
-					// How its session is first; then a terminal shows its host
-					// as the sidebar does, the others what they are, in its
-					// color.
-					if cn.s != nil {
-						dot(c, stateColor(tok, st.State))
-					}
-					if cn.kind == layout.Terminal {
-						hostAvatar(c, tok, a.liveHost(cn.host), paneHeadIcon)
-					} else {
-						softTile(c, kindIcon(cn.kind, focused), hostTint(tok, a.liveHost(cn.host)), paneHeadIcon)
-					}
-					tt := ui.Text(c, title).FontWeight(600).FontSize(theme.Footnote).SingleLine().Shrink(1).MinWidth(0)
-					if !focused && multi {
-						tt.TextColor(tok.TextMuted)
-					}
-					if cn.kind == layout.Terminal && cn.s != nil && cn.s.Term.Modes().MouseTracking {
-						// The program takes the mouse: say so, and how to select.
-						ui.Row(c.Key("mouse")).Shrink(0).AlignItems(ui.Center).Label(m.MouseReporting()).Tooltip(m.MouseReporting()).Children(func() {
-							ui.Icon(c, icons.Mouse.SVG).Size(Tiny, Tiny).TextColor(tok.Accent)
-						})
-					}
-					if a.bc.synced[cn.id] {
-						ui.Row(c.Key("synced")).Shrink(0).AlignItems(ui.Center).Label(m.BroadcastLiveOn()).Tooltip(m.BroadcastLiveOn()).Children(func() {
-							ui.Icon(c, icons.KeyboardOn.SVG).Size(Tiny, Tiny).TextColor(tok.Accent)
-						})
-					}
-					if isTemp(cn.host.ID) {
-						tempBadge(c, m, tok)
-					}
-					if cn.fs != nil && cn.fs.remote.client != nil && cn.fs.remote.client.SCP() {
-						scpBadge(c, m, tok, cn.fs.remote.client.Protocol() == sftpsvc.SCPOnly)
-					}
-					if cn.kind == layout.Terminal {
-						a.paneForwards(c, m, tok, cn.host.ID)
-					}
-					ui.Text(c, a.pv(cn.host.Target())).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
-				}, leadMin, a.paneActions(c, t, n, cn, focused, m), nil)
-				if head.Clicked() {
-					t.Focus = n.ID
-					a.focusReq = cn.id
-				}
-				ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
+			on(func() bool { return onTokens(tok, bg()).Dark }, func(bool) {
+				head := onTokens(tok, bg())
+				ui.Themed(head.Apply(*c.Theme())).Key("headbar").Style(style.Background(style.Transparent), style.NoShrink(true), style.Width(style.Fill)).Children(func() {
+					a.sessionHead(t, n, cn, head, m, multi, focused)
+				})
 			})
-			switch cn.kind {
-			case layout.Files:
-				a.filesBody(c, t, n, cn, pane.Bounds().W, tok, m)
-			default:
-				a.termElement(c, t, n, cn, &pal, m)
-				a.xferBanner(c, cn, tok, m)
-				if st.State == session.Connected {
-					h := cn.host
-					if cur, ok := a.host(cn.host.ID); ok {
-						h = cur
-					}
-					if a.metricsWanted(h) {
-						a.metricsBar(c, cn, tok, m)
-					}
+			state := func() session.State {
+				if cn.s == nil {
+					return session.Connected
 				}
+				return cn.s.Status().State
 			}
-			if cn.s != nil && st.State != session.Connected {
-				a.banner(c, cn, st, tok, m)
+			if cn.kind == layout.Files {
+				a.filesBody(t, n, cn, func() float32 { return size.Get().Width }, tok, m)
+			} else {
+				a.termElement(t, n, cn, tok, m)
+				a.xferBanner(cn, tok, m)
+				show(func() bool {
+					return cn.s != nil && state() == session.Connected && a.metricsWanted(a.liveHost(cn.host))
+				}, func() {
+					a.metricsBar(cn, tok, m)
+				})
 			}
+			show(func() bool { return state() != session.Connected }, func() { a.banner(cn, tok, m) })
 		})
 	})
 	a.paneDrops(n, cn, pane, tok)
+}
+
+// sessionHead is the header of a terminal or files pane and the line
+// under it, in the tokens tok that read on the pane's color.
+func (a *App) sessionHead(t *layout.Tab, n *layout.Node, cn *conn, tok theme.Tokens, m locales.Messages, multi, focused func() bool) {
+	title := func() string {
+		if cn.kind == layout.Files {
+			return m.FilesPane(a.pv(cn.host.Label()))
+		}
+		return a.pv(cn.host.Label())
+	}
+	mark := func(cond func() bool, ic *icons.Icon, tip string) {
+		show(cond, func() {
+			ui.Row().Style(style.NoShrink(true), style.Align(style.Center)).Label(tip).Tooltip(tip).Children(func() {
+				ui.Icon(ic.SVG).Style(style.Width(Tiny), style.Height(Tiny), style.TextColor(tok.Accent))
+			})
+		})
+	}
+	head := a.paneHead(cn, m, func() {
+		// How its session is first; then a terminal shows its host
+		// as the sidebar does, the others what they are, in its
+		// color.
+		if cn.s != nil {
+			on(func() session.State { return cn.s.Status().State }, func(st session.State) { dot(stateColor(tok, st)) })
+		}
+		if cn.kind == layout.Terminal {
+			rows(func() []assets.Host { return []assets.Host{a.liveHost(cn.host)} }, func(_ int, h assets.Host) { hostAvatar(tok, h, paneHeadIcon) })
+		} else {
+			type look struct {
+				on   bool
+				tint style.Color
+			}
+			on(func() look { return look{focused(), hostTint(tok, a.liveHost(cn.host))} }, func(v look) {
+				softTile(kindIcon(cn.kind, v.on), v.tint, paneHeadIcon)
+			})
+		}
+		ui.Text(val(title)).Style(style.FontWeight(600), style.FontSize(theme.Footnote), style.SingleLine(true), style.Shrink(1), style.MinWidth(0),
+			style.TextColor(val(func() style.Color {
+				if !focused() && multi() {
+					return tok.TextMuted
+				}
+				return tok.Text
+			})))
+		// The program takes the mouse: say so, and how to select.
+		mark(func() bool { return cn.kind == layout.Terminal && cn.s != nil && cn.s.Term.Modes().MouseTracking }, icons.Mouse, m.MouseReporting())
+		mark(func() bool { return a.bc.synced[cn.id] }, icons.KeyboardOn, m.BroadcastLiveOn())
+		show(func() bool { return isTemp(cn.host.ID) }, func() { tempBadge(m, tok) })
+		if cn.fs != nil {
+			type scp struct{ on, chosen bool }
+			on(func() scp {
+				if cl := cn.fs.remote.client; cl != nil && cl.SCP() {
+					return scp{true, cl.Protocol() == sftpsvc.SCPOnly}
+				}
+				return scp{}
+			}, func(v scp) {
+				if v.on {
+					scpBadge(m, tok, v.chosen)
+				}
+			})
+		}
+		if cn.kind == layout.Terminal {
+			on(func() string { return cn.host.ID }, func(id string) { a.paneForwards(m, tok, id) })
+		}
+		ui.Text(val(func() string { return a.pv(cn.host.Target()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1))
+	}, func() float32 {
+		w := paneHeadIcon + 8 + titleRoom(title())
+		if cn.s != nil {
+			w += 7 + 8
+		}
+		return w
+	}, func() []barAction { return a.paneActions(t, n, cn, focused(), m) }, nil)
+	head.OnClick(func() {
+		t.Focus = n.ID
+		a.focusReq = cn.id
+		changes.Changed()
+	})
+	ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
 }
 
 // paneActions are the actions of a session pane's header, as many as fit
 // shown and the others in its More menu: a terminal finds and opens its
 // host's files, a files pane shows this computer's, its transfers, follows
 // the terminal and opens one; both split.
-func (a *App) paneActions(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, focused bool, m locales.Messages) []barAction {
+func (a *App) paneActions(t *layout.Tab, n *layout.Node, cn *conn, focused bool, m locales.Messages) []barAction {
 	// Its action works on the pane it is in.
 	on := func(do func()) func() {
 		return func() {
@@ -560,7 +656,7 @@ func (a *App) paneActions(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn
 		acts = append(acts,
 			barAction{Key: "dual", Button: IconButton{Icon: icons.LocalDisk, On: icons.LocalDiskOn, Label: m.ShowLocalFiles(), Toggle: true, Active: a.settings.FilesDual, Size: Tiny},
 				Do: on(a.toggleDual)},
-			a.transfersAction(c, cn, m))
+			a.transfersAction(cn, m))
 		if len(cn.fs.edits) > 0 {
 			acts = append(acts, a.extEditsAction(cn, m))
 		}
@@ -578,44 +674,76 @@ func (a *App) paneActions(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn
 }
 
 func (a *App) paneDrops(n *layout.Node, cn *conn, pane ui.Element, tok theme.Tokens) {
-	a.paneBounds[cn.id] = pane.Bounds()
-	// Drops: a session from a tab or a pane, a host from the sidebar. An
-	// element takes the one type it last asked for, so both go as one.
-	v, over := ui.DragOver[paneDrop](pane)
-	edge := layout.Center
-	if x, y, ok := pane.PointerPosition(); ok {
-		b := pane.Bounds()
-		edge = edgeFor(x, y, b.W, b.H)
-	}
-	if s, ok := v.(dragSession); ok && (!s.press.canSplit() || s.ID == cn.id || !a.fits(s.ID, n, edge)) {
-		// Disallowed by tab gesture mode, onto itself, or a second files or
-		// AI pane into a tab, which has one at most.
-		over = false
-	}
-	if over {
-		if s, ok := v.(dragSession); ok && s.press != nil {
-			s.press.previewed = true
-		}
-		a.dropPreview = &dropTarget{pane: n.ID, edge: edge}
-		pane.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			dropPreview(p, r, edge, tok)
-		})
-	}
-	if v, ok := ui.Drop[paneDrop](pane); ok {
-		switch v := v.(type) {
-		case dragSession:
-			if !v.press.canSplit() || (v.press != nil && !v.press.previewed) {
+	run := here()
+	show := func(to *dropTarget) {
+		run(func() {
+			if was := a.dropPreview; to == nil && (was == nil || was.pane != n.ID) || to != nil && was != nil && *was == *to {
 				return
 			}
-			if v.ID != cn.id && a.fits(v.ID, n, edge) {
-				a.ws.Move(v.ID, n.ID, edge)
-				a.focusReq = v.ID
-			}
-		case dragHost:
-			a.Connect(v.ID, openAt{pane: n.ID, edge: edge})
-		}
-		a.saveLayout()
+			a.dropPreview = to
+			pane.Repaint()
+		})
 	}
+	pane.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		run(func() {
+			if to := a.dropPreview; to != nil && to.pane == n.ID {
+				dropPreview(p, r, to.edge, tok)
+			}
+		})
+	})
+	edge := func(at ui.Point) layout.Edge {
+		b := pane.Bounds()
+		return edgeFor(at.X-b.X, at.Y-b.Y, b.W, b.H)
+	}
+	// Disallowed by tab gesture mode, onto itself, or a second files or
+	// AI pane into a tab, which has one at most.
+	takes := func(s dragSession, at layout.Edge) bool {
+		return s.press.canSplit() && s.ID != cn.id && a.fits(s.ID, n, at)
+	}
+	// A tab let go before the preview had a frame to show splits nothing.
+	shown := func(p *tabPress) bool {
+		return p == nil || !p.previewed.IsZero() && ui.Current().Now().After(p.previewed)
+	}
+	pane.OnDragMove(func(s dragSession, at ui.Point) {
+		run(func() {
+			if e := edge(at); takes(s, e) {
+				if s.press != nil && s.press.previewed.IsZero() {
+					s.press.previewed = ui.Current().Now()
+				}
+				show(&dropTarget{pane: n.ID, edge: e})
+			} else {
+				show(nil)
+			}
+		})
+	}).OnDragOver(func(_ dragSession, over bool) {
+		if !over {
+			show(nil)
+		}
+	}).OnDrop(func(s dragSession, at ui.Point) {
+		run(func() {
+			show(nil)
+			if e := edge(at); takes(s, e) && shown(s.press) {
+				a.ws.Move(s.ID, n.ID, e)
+				a.focusReq = s.ID
+				a.saveLayout()
+				changes.Changed()
+			}
+		})
+	})
+	pane.OnDragMove(func(_ dragHost, at ui.Point) {
+		show(&dropTarget{pane: n.ID, edge: edge(at)})
+	}).OnDragOver(func(_ dragHost, over bool) {
+		if !over {
+			show(nil)
+		}
+	}).OnDrop(func(h dragHost, at ui.Point) {
+		run(func() {
+			show(nil)
+			a.Connect(h.ID, openAt{pane: n.ID, edge: edge(at)})
+			a.saveLayout()
+			changes.Changed()
+		})
+	})
 }
 
 // dropPreview shows on a pane r the region a drop at edge would give
@@ -627,72 +755,111 @@ func dropPreview(p *ui.Painter, r ui.Rect, edge layout.Edge, tok theme.Tokens) {
 	er = ui.Rect{X: er.X + inset, Y: er.Y + inset, W: er.W - 2*inset, H: er.H - 2*inset}
 	rad := theme.RadiusCard - inset
 	p.Fill(er, tok.Accent.Alpha(0.28), rad)
-	p.Stroke(er, tok.Accent, rad, 2)
+	p.Border(er, tok.Accent, 2, rad)
 }
 
-func (a *App) termElement(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, pal *theme.Terminal, m locales.Messages) {
+func (a *App) termElement(t *layout.Tab, n *layout.Node, cn *conn, tok theme.Tokens, m locales.Messages) {
 	tv := cn.tv
-	cn.drawn = a.frame
-	term := ui.Box(c.Key("term")).Grow(1).FillWidth().Focusable().FocusRing(false).Clip().
-		Cursor(ui.CursorText).Label(m.Terminal() + " " + cn.host.Label())
-	// Let the multiline paste dialog keep the keyboard until it closes.
-	waiting := a.bc.pasteAsk && a.bc.pasteFrom == cn.id
-	if a.focusReq == cn.id && a.page == pageWorkspace && !waiting {
-		tv.blink.at = time.Time{}
-		term.Focus()
-		a.focusReq = 0
-	}
-	tv.local = isLocal(cn.host.ID)
+	a.showing(cn)
+	term := ui.Box().Key("term").Focusable().FocusRing(false).
+		Label(val(func() string { return m.Terminal() + " " + cn.host.Label() })).
+		Style(style.Grow(1), style.Width(style.Fill), style.Overflow(style.Clip), style.Cursor(val(func() style.CursorShape {
+			switch {
+			case tv.barHover || tv.barDrag:
+				return style.CursorDefault // the scrollbar's, not a text's
+			case tv.link.on:
+				return style.CursorPointer
+			case cn.s.Term.Modes().MouseTracking:
+				return style.CursorDefault // the program's, not a text's
+			}
+			return style.CursorText
+		})))
+	run := here()
+	var pal theme.Terminal
+	// What the terminal is told as the app's state changes.
+	n0 := 0
+	ui.WatchFunc(func() int {
+		changes.Track()
+		term.Focused()
+		term.Size().Get()
+		n0++
+		return n0
+	}, func(_, _ int) {
+		run(func() {
+			pal = a.termPalette(tok)
+			// Let the multiline paste dialog keep the keyboard until it closes.
+			waiting := a.bc.pasteAsk && a.bc.pasteFrom == cn.id
+			if a.focusReq == cn.id && a.page == pageWorkspace && !waiting {
+				tv.blink.at = time.Time{}
+				a.focusReq = 0
+				term.Focus()
+			}
+			has := term.Focused()
+			tv.local = isLocal(cn.host.ID)
+			tv.focusChanged(has)
+			tv.cursorBlink = a.settings.TerminalCursorBlink
+			tv.lineNumbers, tv.timestamps = a.settings.TerminalLineNumbers, a.settings.TerminalTimestamps
+			tv.scrollOnKey = a.settings.TerminalScrollOnKey
+			tv.cursorStyle = vt.CursorBlock
+			switch a.settings.TerminalCursorStyle {
+			case settings.CursorBar:
+				tv.cursorStyle = vt.CursorBar
+			case settings.CursorUnderline:
+				tv.cursorStyle = vt.CursorUnderline
+			}
+			tv.clear = a.clearContent
+			tv.hl, tv.hlOverride, tv.hlFullScreen = a.highlighter(), a.settings.Highlight.Override, a.settings.Highlight.FullScreen
+			a.suggestFrame(cn, has)
+			term.Repaint()
+		})
+	}, nil)
+	a.pathListView(cn, term, m)
+	term.OnFocus(func(in bool) {
+		if in && t.Focus != n.ID {
+			t.Focus = n.ID
+			changes.Changed()
+		}
+	})
+	term.OnHover(func(in bool) {
+		if !in && !tv.barDrag && tv.barHover {
+			tv.barHover = false
+			changes.Changed()
+		}
+	})
 	// Files dropped on a local terminal type their paths at its prompt,
 	// as macOS Terminal does; on a remote one they are sent with rz or
 	// trz, as the user chooses.
-	if tv.local {
-		if files := term.DroppedFiles(); len(files) > 0 {
-			// pasteNow writes to this terminal alone, never to those typed
-			// into with it: the paths name this computer's files.
-			if s := dropText(files, runtime.GOOS, a.shell(cn.host.ID).ID); s != "" {
-				tv.pasteNow(s)
+	term.OnFileDrop(func(files []string) {
+		run(func() {
+			if len(files) == 0 {
+				return
 			}
-			t.Focus = n.ID
-			a.focusReq = cn.id
-		}
-	} else if a.settings.AnyTerminalTransferEnabled() && cn.s.Status().State == session.Connected {
-		if files := term.DroppedFiles(); len(files) > 0 {
-			a.dropOnRemote(cn, files)
-			t.Focus = n.ID
-		}
-	}
-	has := term.Focused()
-	tv.focusChanged(has)
-	if cn.s.Term.Modes().MouseTracking {
-		term.Cursor(ui.CursorDefault) // the program's, not a text's
-	}
-	if tv.link.on {
-		term.Cursor(ui.CursorPointer)
-	}
-	if !term.Hovered() && !tv.barDrag {
-		tv.barHover = false
-	}
-	if tv.barHover || tv.barDrag {
-		term.Cursor(ui.CursorDefault) // the scrollbar's, not a text's
-	}
-	if has && t.Focus != n.ID {
-		t.Focus = n.ID
-	}
-	svc := c.Services()
-	tb := term.Bounds()
-	entries := func() []menuEntry { return a.termEntries(t, n, cn, tv, svc, m) }
-	term.ObserveInput(func(ev ui.InputEvent) {
-		tv.shortcuts = a.settings.Shortcuts
-		tv.appKey(ev)
+			if isLocal(cn.host.ID) {
+				// pasteNow writes to this terminal alone, never to those typed
+				// into with it: the paths name this computer's files.
+				if s := dropText(files, runtime.GOOS, a.shell(cn.host.ID).ID); s != "" {
+					tv.pasteNow(s)
+				}
+				t.Focus = n.ID
+				a.focusReq = cn.id
+			} else if a.settings.AnyTerminalTransferEnabled() && cn.s.Status().State == session.Connected {
+				a.dropOnRemote(cn, files)
+				t.Focus = n.ID
+			}
+			changes.Changed()
+		})
 	})
-	term.HandleInput(func(ev ui.InputEvent) bool {
+	win := &window{c: ui.Current()}
+	// A program reading the mouse takes the right click; else it opens the
+	// menu.
+	taken := false
+	input := func(ev inputEvent) bool {
 		// A left click gives the terminal the keyboard back. A right click
-		// must not: focusing here inserts the find bar and the tab dot
-		// before the next frame, which would move the menu's place.
-		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+		// must not: focusing here inserts the find bar and the tab dot,
+		// which would move the menu's place.
+		if ev.Kind == inputPointerDown && ev.Button == 0 {
 			t.Focus = n.ID
-			if !has {
+			if !term.Focused() {
 				a.focusReq = cn.id
 			}
 		}
@@ -703,41 +870,48 @@ func (a *App) termElement(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn
 		tv.fanout = a.fanoutFrom(cn)
 		tv.holdPaste = func(text string) bool { return a.holdPaste(cn, text) }
 		tv.rightClick, tv.copyOnSelect = a.settings.TerminalRightClick, a.settings.CopyOnSelect
-		tv.openLink = svc.OpenURL
+		tv.openLink = win.OpenURL
 		tv.zoomFont = a.stepTermFont
 		// While a transfer has the shell, Ctrl+C stops it and the other
 		// keys go nowhere.
-		if a.xferKey(cn, ev) {
-			return true
+		took := a.xferKey(cn, ev) || a.disconnectedTermKey(cn, ev) || tv.input(ev, win)
+		if ev.Kind == inputPointerDown && ev.Button == 1 {
+			taken = took
 		}
-		if a.disconnectedTermKey(cn, ev) {
-			return true
+		return took
+	}
+	onInput(term, tv.caret, input)
+	// The menu takes the secondary press, and with it its release, before
+	// the terminal's handlers see them, so they are given to it from here,
+	// ahead of the menu.
+	right, run := false, here()
+	term.ObserveInput(func(ev ui.InputEvent) {
+		in := observedInput(ev)
+		if a.menu.key == "" && in.Kind == inputPointerDown && menuPress(in) {
+			in.Button, right = 1, true
+			run(func() { input(in) })
+			return
 		}
-		// A program reading the mouse takes the right click too.
-		return tv.input(ev, svc) || a.contextPress(tb, ev, entries)
+		if in.Kind == inputPointerUp && right {
+			in.Button, right = 1, false
+			run(func() { input(in) })
+			return
+		}
+		tv.shortcuts = a.settings.Shortcuts
+		tv.appKey(in)
 	})
-	if term.Shortcut(ui.Shift, ui.KeyF10) {
-		a.openContext(tb.X, tb.Y, entries)
-	}
-	term.TextCaret(tv.caret())
-	tv.cursorBlink = a.settings.TerminalCursorBlink
-	tv.lineNumbers, tv.timestamps = a.settings.TerminalLineNumbers, a.settings.TerminalTimestamps
-	tv.scrollOnKey = a.settings.TerminalScrollOnKey
-	tv.cursorStyle = vt.CursorBlock
-	switch a.settings.TerminalCursorStyle {
-	case settings.CursorBar:
-		tv.cursorStyle = vt.CursorBar
-	case settings.CursorUnderline:
-		tv.cursorStyle = vt.CursorUnderline
-	}
-	tv.clear = a.clearContent
-	tv.hl, tv.hlOverride, tv.hlFullScreen = a.highlighter(), a.settings.Highlight.Override, a.settings.Highlight.FullScreen
-	a.suggestFrame(c, cn, has, tb, m)
-	term.Draw(func(p *ui.Painter, r ui.Rect) { tv.paint(p, r, pal, has) })
+	a.contextMenu(term, func() []menuEntry {
+		return a.termEntries(t, n, cn, tv, win, m)
+	}, func() bool {
+		was := taken
+		taken = false
+		return !was
+	})
+	term.Draw(func(p *ui.Painter, r ui.Rect) { run(func() { tv.paint(p, r, &pal, term.Focused()) }) })
 }
 
 // termEntries are the context menu of a terminal pane n of tab t.
-func (a *App) termEntries(t *layout.Tab, n *layout.Node, cn *conn, tv *termView, svc ui.Services, m locales.Messages) []menuEntry {
+func (a *App) termEntries(t *layout.Tab, n *layout.Node, cn *conn, tv *termView, svc *window, m locales.Messages) []menuEntry {
 	sel := tv.SelectedText()
 	noFiles, noAI := !remoteOnly(cn), !canAI(cn)
 	edge, other := a.filesEdge(), layout.Bottom
@@ -849,11 +1023,11 @@ func (a *App) reconnectPane(cn *conn) bool {
 // disconnectedTermKey handles Enter on a focused, reconnectable terminal
 // pane so the user can reconnect without reaching for the mouse. It leaves
 // modifiers, app shortcuts, IME composition and live sessions untouched.
-func (a *App) disconnectedTermKey(cn *conn, ev ui.InputEvent) bool {
+func (a *App) disconnectedTermKey(cn *conn, ev inputEvent) bool {
 	if cn == nil || cn.kind != layout.Terminal || cn.tv == nil || cn.tv.preedit != "" {
 		return false
 	}
-	if ev.Kind != ui.InputKeyDown || ev.Mods != 0 || ev.Key != ui.KeyEnter {
+	if ev.Kind != inputKeyDown || ev.Mods != 0 || ev.Key != ui.KeyEnter {
 		return false
 	}
 	if isAppShortcut(a.settings.Shortcuts, ev.Key, ev.Mods) {
@@ -863,91 +1037,128 @@ func (a *App) disconnectedTermKey(cn *conn, ev ui.InputEvent) bool {
 }
 
 // bannerKeyCap draws a compact keycap tinted with a banner's accent color.
-func bannerKeyCap(c *ui.Context, col ui.Color, s string) {
-	ui.Box(c).MinWidth(20).Height(18).Padding(0, 5).Radius(theme.RadiusSmall).
-		Background(col.Alpha(0.14)).Border(1, col.Alpha(0.28)).Center().Children(func() {
-		ui.Text(c, s).FontSize(theme.Caption).FontWeight(600).SingleLine()
+func bannerKeyCap(col style.Color, s string) {
+	ui.Box().Style(style.MinWidth(20), style.Height(18), style.Padding(0, 5), style.Radius(theme.RadiusSmall), style.Background(col.Alpha(0.14)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.28)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Text(s).Style(style.FontSize(theme.Caption), style.FontWeight(600), style.SingleLine(true))
 	})
 }
 
-func (a *App) banner(c *ui.Context, cn *conn, st session.Status, tok theme.Tokens, m locales.Messages) {
-	waiting := st.State == session.Idle && cn.waitingSecrets
+// banner tells how the session of cn is while it is not connected, with
+// what to do about it.
+func (a *App) banner(cn *conn, tok theme.Tokens, m locales.Messages) {
+	type status struct {
+		state      session.State
+		err, hop   string
+		retry      time.Time
+		preConnect bool
+		attempt    int
+	}
+	on(func() status {
+		st := cn.s.Status()
+		v := status{state: st.State, hop: st.Hop, retry: st.Retry, preConnect: st.PreConnect, attempt: st.Attempt}
+		if st.Err != nil {
+			v.err = st.Err.Error()
+		}
+		return v
+	}, func(status) { a.statusBanner(cn, cn.s.Status(), tok, m) })
+}
+
+func (a *App) statusBanner(cn *conn, st session.Status, tok theme.Tokens, m locales.Messages) {
+	c := ui.Current()
+	waiting := func() bool { return st.State == session.Idle && cn.waitingSecrets }
 	col := tok.Warning
 	if st.State == session.Failed {
 		col = tok.Danger
 	}
-	actionLabel := m.Reconnect()
-	if waiting {
-		actionLabel = m.SecretsRetry()
-		if a.unlocked() {
-			actionLabel = m.Connect()
+	actionLabel := func() string {
+		actionLabel := m.Reconnect()
+		if waiting() {
+			actionLabel = m.SecretsRetry()
+			if a.unlocked() {
+				actionLabel = m.Connect()
+			}
 		}
+		return actionLabel
 	}
 	// A rounded notice floating inside the bottom of the pane card.
-	ui.Row(c.Key("banner")).Margin(0, 8, 8, 8).Padding(6, 8, 6, 12).MinHeight(36).Gap(8).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-		if !waiting && (st.State == session.Connecting || st.State == session.Reconnecting || st.State == session.Idle) {
-			ui.Spinner(c)
-		} else {
-			ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(col)
-		}
-		text := a.pv(a.statusText(m, cn.host, st, c.Now()))
-		if waiting {
-			text = m.SecretsLockedTitle()
-			if a.unlocked() {
-				text = m.Connect()
+	ui.Row().Key("banner").Style(style.Margin(0, 8, 8, 8), style.Padding(6, 8, 6, 12), style.MinHeight(36), style.Gap(8), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(col.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.22))).Children(func() {
+		show(func() bool {
+			return !waiting() && (st.State == session.Connecting || st.State == session.Reconnecting || st.State == session.Idle)
+		}, func() {
+			ui.Spinner()
+		}, func() {
+			ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col))
+		})
+		text := func() string {
+			text := a.pv(a.statusText(m, cn.host, st, c.Now()))
+			if waiting() {
+				text = m.SecretsLockedTitle()
+				if a.unlocked() {
+					text = m.Connect()
+				}
 			}
+			return text
 		}
-		ui.Text(c, text).FontSize(theme.Footnote).Grow(1).Shrink(1)
-		if cn.kind == layout.Terminal && a.canReconnect(cn) {
+		ui.Text(val(text)).Style(style.FontSize(theme.Footnote), style.Grow(1), style.Shrink(1))
+		show(func() bool { return cn.kind == layout.Terminal && a.canReconnect(cn) }, func() {
 			enterKey := shortcutText(runtime.GOOS, 0, ui.KeyEnter)
-			tip := actionLabel
-			if !waiting {
-				k := a.keyOf(actReconnect)
-				tip = m.BannerReconnectHint(enterKey, shortcutText(runtime.GOOS, k.Mods, k.Key))
+			tip := func() string {
+				tip := actionLabel()
+				if !waiting() {
+					k := a.keyOf(actReconnect)
+					tip = m.BannerReconnectHint(enterKey, shortcutText(runtime.GOOS, k.Mods, k.Key))
+				}
+				return tip
 			}
-			ui.Row(c.Key("banner-key")).Shrink(0).Gap(theme.Space(1)).AlignItems(ui.Center).Tooltip(tip).Children(func() {
-				bannerKeyCap(c, col, enterKey)
-				ui.Text(c, actionLabel).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+			ui.Row().Key("banner-key").Style(style.NoShrink(true), style.Gap(theme.Space(1)), style.Align(style.Center)).Tooltip(val(tip)).Children(func() {
+				bannerKeyCap(col, enterKey)
+				ui.Text(val(actionLabel)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 			})
-		}
-		if waiting {
-			if (IconButton{Icon: icons.Key, Label: actionLabel, Size: Small, Disabled: a.unlock.busy}).Clicked(c, "unlock-connection") {
+		})
+		show(waiting, func() {
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Key, Label: actionLabel(), Size: Small, Disabled: a.unlock.busy}
+			}, func() {
 				a.reconnectPane(cn)
-			}
-		}
+			})
+		})
 		switch st.State {
 		case session.Failed, session.Disconnected, session.Exited, session.Reconnecting:
 			if cn.kind == layout.Terminal {
-				if (IconButton{Icon: icons.Save, Label: m.LogSaveOutput(), Disabled: a.p.SaveFile == nil, Size: Small}).Clicked(c, "save-output") {
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Save, Label: m.LogSaveOutput(), Disabled: a.p.SaveFile == nil, Size: Small}
+				}, func() {
 					a.saveBuffer(cn, m)
-				}
+				})
 			}
 			// The record of how the login went, for a report: it names no
 			// password, key or answer (session.AuthTrace).
 			if trace := session.AuthTrace(st.Err); trace != "" {
-				if (IconButton{Icon: icons.Copy, Label: m.CopyAuthTrace(), Size: Small}).Clicked(c, "copy-auth-trace") {
+				IconButton{Icon: icons.Copy, Label: m.CopyAuthTrace(), Size: Small}.Show(func() {
 					c.WriteClipboard("SSHYard " + runtime.GOOS + "/" + runtime.GOARCH + "\n" + trace)
 					c.AddToast(ui.Toast{Title: m.Copied(), Type: "success"})
-				}
+				})
 			}
 			if session.Classify(st.Err) == session.KindHostChanged {
-				if (IconButton{Icon: icons.HostKey, Label: m.HostKeyReview(), Size: Small}).Clicked(c, "review-host-key") {
+				IconButton{Icon: icons.HostKey, Label: m.HostKeyReview(), Size: Small}.Show(func() {
 					a.reviewHostKey(cn)
-				}
+				})
 			}
-			if a.canReconnect(cn) {
-				if (IconButton{Icon: icons.Reconnect, Label: m.Reconnect(), Size: Small}).Clicked(c, "reconnect") {
+			show(func() bool { return a.canReconnect(cn) }, func() {
+				IconButton{Icon: icons.Reconnect, Label: m.Reconnect(), Size: Small}.Show(func() {
 					a.reconnectPane(cn)
-				}
-			}
+				})
+			})
 		}
 	})
 	if st.State == session.Reconnecting {
-		d := st.Retry.Sub(c.Now()) % time.Second
-		if d <= 0 {
-			d = time.Second
-		}
-		c.After(d + 50*time.Millisecond)
+		// The seconds left count down.
+		tick(func() time.Duration {
+			d := st.Retry.Sub(c.Now()) % time.Second
+			if d <= 0 {
+				d = time.Second
+			}
+			return d + 50*time.Millisecond
+		})
 	}
 }

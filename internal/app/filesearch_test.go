@@ -109,7 +109,7 @@ func TestFilesSearchRemote(t *testing.T) {
 			a.goTo(fc, true, root)
 			waitFor(t, tt, "listing", func() bool { return s.dir == root && len(s.entries) == 2 })
 
-			sr := &fileSearch{sel: -1}
+			sr := &fileSearch{}
 			a.startSearch(fc, true, sr, "*.log", root, s.client)
 			waitFor(t, tt, "search", func() bool { return !sr.running })
 			var got []string
@@ -166,9 +166,9 @@ func TestFilesSearchYieldsToTerminal(t *testing.T) {
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
 	a.Connect(h.ID, openAt{})
 	tc := a.focused()
-	tt.Frame()
+	frame(tt)
 	a.OpenFilesBeside()
-	tt.Frame()
+	frame(tt)
 	var fc *conn
 	for _, c := range a.conns {
 		if c.kind == layout.Files {
@@ -178,19 +178,19 @@ func TestFilesSearchYieldsToTerminal(t *testing.T) {
 	waitFor(t, tt, "files connected", func() bool { return fc.fs.remote.client != nil })
 	fc.fs.remote.toggleSearch()
 	sr := fc.fs.remote.search
-	tt.Frame()
+	frame(tt)
 	tt.Type("ab")
-	tt.Frame()
+	frame(tt)
 	if sr.query != "ab" {
 		t.Fatalf("typed into the search: %q", sr.query)
 	}
 	tt.Advance(time.Second) // past the search's focus hold
 	mustClick(t, tt, "Terminal box")
-	tt.Frame()
+	frame(tt)
 	tt.Advance(time.Second)
-	tt.Frame()
+	frame(tt)
 	tt.Type("cd")
-	tt.Frame()
+	frame(tt)
 	if sr.query != "ab" || a.focused() != tc {
 		t.Errorf("after the click on the terminal: query %q, focused pane %d (terminal %d)", sr.query, a.focused().id, tc.id)
 	}

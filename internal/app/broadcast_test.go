@@ -233,7 +233,7 @@ func TestBroadcastHistory(t *testing.T) {
 
 // keyIn types into terminal pane c as its view takes keys; paste, when
 // set, pastes it instead.
-func keyIn(a *App, c *conn, ev ui.InputEvent, paste ...string) {
+func keyIn(a *App, c *conn, ev inputEvent, paste ...string) {
 	c.tv.fanout = a.fanoutFrom(c)
 	c.tv.holdPaste = func(text string) bool { return a.holdPaste(c, text) }
 	if len(paste) > 0 {
@@ -252,7 +252,7 @@ func TestSyncKeyboardInput(t *testing.T) {
 	if a.focused() != cs[0] || !a.toolHere(layout.Broadcast) {
 		t.Fatalf("focused %v after opening the broadcast pane", a.focused())
 	}
-	up := ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUp}
+	up := inputEvent{Kind: inputKeyDown, Key: ui.KeyUp}
 	keyIn(a, cs[0], up)
 	readExactly(t, tt, shells[0], "\x1b[A")
 	if got := shells[1].take(); got != "" {
@@ -262,7 +262,7 @@ func TestSyncKeyboardInput(t *testing.T) {
 	// Synced: each target gets the key as its terminal reads it.
 	a.bc.live = true
 	keyIn(a, cs[0], up)
-	keyIn(a, cs[0], ui.InputEvent{Kind: ui.InputText, Text: "ls"})
+	keyIn(a, cs[0], inputEvent{Kind: inputText, Text: "ls"})
 	readExactly(t, tt, shells[0], "\x1b[Als")
 	readExactly(t, tt, shells[1], "\x1bOAls")
 	if got := shells[2].take(); got != "" {
@@ -270,15 +270,15 @@ func TestSyncKeyboardInput(t *testing.T) {
 	}
 	// One left out neither gets nor sends.
 	a.bc.left = map[int]bool{cs[1].id: true}
-	keyIn(a, cs[0], ui.InputEvent{Kind: ui.InputText, Text: "x"})
-	keyIn(a, cs[1], ui.InputEvent{Kind: ui.InputText, Text: "y"})
+	keyIn(a, cs[0], inputEvent{Kind: inputText, Text: "x"})
+	keyIn(a, cs[1], inputEvent{Kind: inputText, Text: "y"})
 	readExactly(t, tt, shells[0], "x")
 	readExactly(t, tt, shells[1], "y")
 	a.bc.left = nil
 
 	// Several lines pasted wait for a yes, then go to each as it takes a
 	// paste.
-	keyIn(a, cs[0], ui.InputEvent{}, "one\ntwo")
+	keyIn(a, cs[0], inputEvent{}, "one\ntwo")
 	if !a.bc.pasteAsk {
 		t.Fatal("several lines pasted without asking")
 	}
@@ -430,8 +430,8 @@ func TestToolPanesStack(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Room for three columns beside the session.
-	tt.SetSize(2400, 900)
-	tt.Frame()
+	tt.Resize(2400, 900)
+	frame(tt)
 	tab := a.ws.ActiveTab()
 	rail := []layout.Kind{layout.Snippets, layout.History, layout.Logs}
 	for _, k := range rail {

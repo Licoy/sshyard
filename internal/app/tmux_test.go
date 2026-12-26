@@ -95,11 +95,11 @@ func TestTmuxPanel(t *testing.T) {
 	x := &tmuxExec{shell: "idle"}
 	srv := startMetricSrv(t, x.run)
 	a, tt := newTestApp(t)
-	tt.SetSize(1400, 900)
+	tt.Resize(1400, 900)
 	m := locales.In("en")
 	cn := connected(t, a, tt, srv)
 	mustClick(t, tt, "tmux Sessions")
-	tt.Frame()
+	frame(tt)
 	if !a.toolHere(layout.Tmux) {
 		t.Fatal("the pane did not open")
 	}
@@ -114,7 +114,7 @@ func TestTmuxPanel(t *testing.T) {
 	}
 
 	mustClick(t, tt, "Show Windows")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("1: vim") || !tt.HasText("2 panes") {
 		t.Fatalf("windows: %q", tt.Texts())
 	}
@@ -129,13 +129,13 @@ func TestTmuxPanel(t *testing.T) {
 
 	// A name tmux would change is refused in the sheet, which stays.
 	mustClick(t, tt, "Rename Session")
-	tt.Frame()
+	frame(tt)
 	if !a.tmux.formOpen || a.tmux.form.name != "dev" {
 		t.Fatalf("rename sheet %v %+v", a.tmux.formOpen, a.tmux.form)
 	}
 	a.tmux.form.name = "a:b"
 	a.submitTmuxForm(m, cn)
-	tt.Frame()
+	frame(tt)
 	if !a.tmux.formOpen || !tt.HasText(m.TmuxNameInvalid()) {
 		t.Fatalf("a bad name: %v %q", a.tmux.formOpen, tt.Texts())
 	}
@@ -145,7 +145,7 @@ func TestTmuxPanel(t *testing.T) {
 	waitFor(t, tt, "done", func() bool { return a.tmux.busy == "" })
 
 	mustClick(t, tt, "End Session")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(m.TmuxKillConfirmAttached("dev")) {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
@@ -156,7 +156,7 @@ func TestTmuxPanel(t *testing.T) {
 	// A new session is named so as not to clash, and created in the
 	// background or opened in a new tab.
 	mustClick(t, tt, "New tmux Session")
-	tt.Frame()
+	frame(tt)
 	if f := a.tmux.form; !a.tmux.formOpen || f.id != "" || f.name != "main" || f.where != tmuxOpenHere {
 		t.Fatalf("new sheet %v %+v", a.tmux.formOpen, f)
 	}
@@ -187,10 +187,10 @@ func TestTmuxPanelMine(t *testing.T) {
 	x := &tmuxExec{mine: true, two: true}
 	srv := startMetricSrv(t, x.run)
 	a, tt := newTestApp(t)
-	tt.SetSize(1400, 900)
+	tt.Resize(1400, 900)
 	cn := connected(t, a, tt, srv)
 	a.ShowTool(layout.Tmux)
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "the banner", func() bool { return tt.HasText("This terminal is attached to “dev”.") })
 	if !tt.HasText("This terminal") || !tt.HasText("build") || !tt.HasText("Not attached") {
 		t.Fatalf("texts %q", tt.Texts())
@@ -226,11 +226,11 @@ func TestTmuxAttachBusy(t *testing.T) {
 		x := &tmuxExec{shell: shell}
 		srv := startMetricSrv(t, x.run)
 		a, tt := newTestApp(t)
-		tt.SetSize(1400, 900)
+		tt.Resize(1400, 900)
 		m := locales.In("en")
 		cn := connected(t, a, tt, srv)
 		a.ShowTool(layout.Tmux)
-		tt.Frame()
+		frame(tt)
 		waitFor(t, tt, "the sessions", func() bool { return tt.HasText("dev") })
 		tabs := len(a.ws.Tabs)
 		a.tmuxAttach(cn, "$1", -1)
@@ -256,7 +256,7 @@ func TestTmuxPanelEmpty(t *testing.T) {
 		a, tt := newTestApp(t)
 		connected(t, a, tt, srv)
 		a.ShowTool(layout.Tmux)
-		tt.Frame()
+		frame(tt)
 		for _, s := range want {
 			waitFor(t, tt, s, func() bool { return tt.HasText(s) })
 		}

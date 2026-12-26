@@ -13,7 +13,7 @@ func TestTerminalReflowsBesideFiles(t *testing.T) {
 	srv.SFTPRoot = t.TempDir()
 	a, tt := newTestApp(t)
 	c := connected(t, a, tt, srv)
-	tt.Frame()
+	frame(tt)
 	full := c.tv.cols
 	long := strings.Repeat("0123456789", (2*full+10)/10+1)[:2*full+5]
 	sh.out <- "ps\r\n" + long + "\r\n$ "
@@ -21,7 +21,7 @@ func TestTerminalReflowsBesideFiles(t *testing.T) {
 	c.tv.selected = true
 
 	mustClick(t, tt, "Open Files for This Host")
-	tt.Frame()
+	frame(tt)
 	tab := a.ws.ActiveTab()
 	if len(tab.Panes()) != 2 || c.tv.cols >= full {
 		t.Fatalf("terminal %d columns beside files, %d alone", c.tv.cols, full)
@@ -35,7 +35,7 @@ func TestTerminalReflowsBesideFiles(t *testing.T) {
 	}
 
 	a.CloseSession(a.focused().id)
-	tt.Frame()
+	frame(tt)
 	if c.tv.cols != full {
 		t.Fatalf("terminal %d columns after closing files, want %d", c.tv.cols, full)
 	}

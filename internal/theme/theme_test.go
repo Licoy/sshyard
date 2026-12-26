@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestBrandIsFixed(t *testing.T) {
-	want := ui.Color{R: 0x19, G: 0x84, B: 0xFC, A: 0xFF}
+	want := style.RGB(0x19, 0x84, 0xFC)
 	if Brand != want {
 		t.Fatalf("Brand = %+v, want %+v", Brand, want)
 	}
@@ -68,7 +69,7 @@ func TestContrast(t *testing.T) {
 }
 
 func TestApply(t *testing.T) {
-	base := ui.Theme{Font: "Inter", Accent: ui.Hex("#ff0000")}
+	base := ui.Theme{Font: "Inter", Accent: style.Hex("#ff0000")}
 	th := DarkTokens().Apply(base)
 	if !th.Dark || th.Accent != Brand || th.InactiveAccent != Brand || th.Font != "Inter" || th.Radius != RadiusControl {
 		t.Errorf("Apply: %+v", th)
@@ -114,7 +115,7 @@ func TestScales(t *testing.T) {
 // opaque layer.
 func TestSurfaces(t *testing.T) {
 	for _, tk := range []Tokens{LightTokens(), DarkTokens()} {
-		for name, c := range map[string]ui.Color{"glass": tk.Glass, "glassedge": tk.GlassEdge, "line": tk.Line,
+		for name, c := range map[string]style.Color{"glass": tk.Glass, "glassedge": tk.GlassEdge, "line": tk.Line,
 			"hover": tk.Hover, "press": tk.Press, "fill": tk.Fill} {
 			if c.A == 0 || c.A == 0xFF {
 				t.Errorf("dark=%v %s alpha %d, want translucent", tk.Dark, name, c.A)
@@ -123,7 +124,7 @@ func TestSurfaces(t *testing.T) {
 		if tk.Hover.A >= tk.Press.A {
 			t.Errorf("dark=%v hover not lighter than press", tk.Dark)
 		}
-		for name, c := range map[string]ui.Color{"sidebar": tk.Sidebar, "canvas": tk.Canvas, "inset": tk.Inset, "terminal": tk.Terminal.Background} {
+		for name, c := range map[string]style.Color{"sidebar": tk.Sidebar, "canvas": tk.Canvas, "inset": tk.Inset, "terminal": tk.Terminal.Background} {
 			if c.A != 0xFF {
 				t.Errorf("dark=%v %s not opaque", tk.Dark, name)
 			}
@@ -149,7 +150,7 @@ func TestTint(t *testing.T) {
 	if l.Tint("web-01") != l.Tint("web-01") {
 		t.Error("tint not stable")
 	}
-	seen := map[ui.Color]bool{}
+	seen := map[style.Color]bool{}
 	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
 		seen[l.Tint(n)] = true
 		if d.Tint(n) == l.Tint(n) {
@@ -167,10 +168,10 @@ func TestSidebarAndMaterialThemes(t *testing.T) {
 	if th := tk.SidebarTheme(base, false); th.Surface != tk.Sidebar || th.SurfaceHover != tk.Hover || th.Accent != Brand {
 		t.Errorf("sidebar theme %+v", th)
 	}
-	if th := tk.SidebarTheme(base, true); th.Surface != ui.Transparent || th.Background != ui.Transparent {
+	if th := tk.SidebarTheme(base, true); th.Surface != style.Transparent || th.Background != style.Transparent {
 		t.Error("clear sidebar theme keeps a fill")
 	}
-	if th := tk.Material(base); th.Background != ui.Transparent || th.Text != tk.Text {
+	if th := tk.Material(base); th.Background != style.Transparent || th.Text != tk.Text {
 		t.Error("material theme")
 	}
 }
@@ -223,7 +224,7 @@ func TestSchemes(t *testing.T) {
 	d, _ := FindScheme("dracula", nil)
 	base := DarkTokens().Terminal
 	pal := d.Terminal(base)
-	if pal.Background != ui.Hex("#282A36") || pal.ANSI[4] != ui.Hex("#BD93F9") || pal.Selection != ui.Hex("#44475A") ||
+	if pal.Background != style.Hex("#282A36") || pal.ANSI[4] != style.Hex("#BD93F9") || pal.Selection != style.Hex("#44475A") ||
 		pal.CursorText != pal.Background || pal.Match != base.Match {
 		t.Errorf("dracula palette %+v", pal)
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -303,35 +304,44 @@ func (a *App) deleteHosts(ids []string) error {
 // multiSelectBar is the toolbar while choosing several: a check box
 // checking all, how many are checked, then measuring, moving and deleting
 // them, and leaving.
-func (a *App) multiSelectBar(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	hosts, groups, _ := a.picked()
-	n := len(hosts) + len(groups)
-	all := pickNone
-	switch {
-	case a.allPicked():
-		all = pickFull
-	case n > 0:
-		all = pickSome
+func (a *App) multiSelectBar(m locales.Messages, tok theme.Tokens) {
+	hosts := func() []assets.Host { v, _, _ := a.picked(); return v }
+	groups := func() []string { _, v, _ := a.picked(); return v }
+	n := func() int { return len(hosts()) + len(groups()) }
+	all := func() pickState {
+		all := pickNone
+		switch {
+		case a.allPicked():
+			all = pickFull
+		case n() > 0:
+			all = pickSome
+		}
+		return all
 	}
-	pickBox(c, "pickall", m.SelectAll(), all, a.pickAll)
-	ui.Text(c, m.SelectedCount(strconv.Itoa(n))).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-	if (IconButton{Icon: icons.TestLatency, Label: m.TestLatency(), Disabled: !a.pickedPingable() || a.pinging()}).Clicked(c, "pickping") {
+	pickBox(m.SelectAll(), all, a.pickAll)
+	ui.Text(val(func() string { return m.SelectedCount(strconv.Itoa(n())) })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+	liveIconButton(func() IconButton {
+		return IconButton{Icon: icons.TestLatency, Label: m.TestLatency(), Disabled: !a.pickedPingable() || a.pinging()}
+	}, func() {
 		a.PingPicked()
-	}
-	a.menuButton(c, "pickmove", IconButton{Icon: icons.MoveTo, Label: m.MoveToGroup(), Disabled: n == 0}, func() []menuEntry {
-		return a.movePickedEntries(c, m)
 	})
-	if (IconButton{Icon: icons.Delete, Label: m.DeleteSelected(), Danger: true, Disabled: n == 0}).Clicked(c, "pickdelete") {
+	a.menuButton("pickmove", func() IconButton { return IconButton{Icon: icons.MoveTo, Label: m.MoveToGroup(), Disabled: n() == 0} }, func() []menuEntry {
+		return a.movePickedEntries(m)
+	})
+	liveIconButton(func() IconButton {
+		return IconButton{Icon: icons.Delete, Label: m.DeleteSelected(), Danger: true, Disabled: n() == 0}
+	}, func() {
 		a.multi.deleting = true
-	}
-	if (IconButton{Icon: icons.Close, Label: m.CloseMultiSelect()}).Clicked(c, "pickclose") {
+	})
+	IconButton{Icon: icons.Close, Label: m.CloseMultiSelect()}.Show(func() {
 		a.CloseMultiSelect()
-	}
+	})
 }
 
 // movePickedEntries are the groups the hosts and groups checked can move
 // to: none (the top level), then every group not among those moved.
-func (a *App) movePickedEntries(c *ui.Context, m locales.Messages) []menuEntry {
+func (a *App) movePickedEntries(m locales.Messages) []menuEntry {
+	c := ui.Current()
 	_, _, tops := a.picked()
 	move := func(g string) func() {
 		return func() {
@@ -352,47 +362,39 @@ func (a *App) movePickedEntries(c *ui.Context, m locales.Messages) []menuEntry {
 }
 
 // multiSelectView is the dialog confirming deleting those checked.
-func (a *App) multiSelectView(c *ui.Context, m locales.Messages) {
-	if !a.multi.deleting {
-		return
-	}
-	hosts, _, tops := a.picked()
-	switch ui.AlertDialog(c, &a.multi.deleting, m.DeleteSelected(), m.DeleteSelectedConfirm(strconv.Itoa(len(hosts)+len(tops))), m.Cancel(), m.Delete()) {
-	case 1:
-		a.runSecretAction(a.DeletePicked, func(err error) { a.toastError(a.inUseText(m, err)) })
-	}
+func (a *App) multiSelectView(m locales.Messages) {
+	show(func() bool { return a.multi.deleting }, func() {
+		hosts := func() []assets.Host { v, _, _ := a.picked(); return v }
+		tops := func() []string { _, _, v := a.picked(); return v }
+		ask(&a.multi.deleting, func() string { return m.DeleteSelected() }, func() string { return m.DeleteSelectedConfirm(strconv.Itoa(len(hosts()) + len(tops()))) }, ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.Delete(), OnClick: func() {
+			a.runSecretAction(a.DeletePicked, func(err error) { a.toastError(a.inUseText(m, err)) })
+		}})
+	})
 }
 
 // pickBox is the check box of a host or group while choosing several,
-// toggle told what it is set to: checked from mixed. A toggle changes the
-// boxes of the groups above, already built this frame, and those of the
-// toolbar: the next frame shows them. MyGo's Checkbox has no mixed look,
-// which is drawn as its own: the accent box with a dash.
-func pickBox(c *ui.Context, key, label string, state pickState, toggle func(bool)) {
-	on := state == pickFull
-	if state != pickSome {
-		formCheckbox(c.Key(key), &on, "").Label(label).Shrink(0)
-		if on != (state == pickFull) {
-			toggle(on)
-			c.Invalidate()
+// toggle told what it is set to: checked from mixed. MyGo's Checkbox has
+// no mixed look, which is drawn as its own: the accent box with a dash.
+func pickBox(label string, state func() pickState, toggle func(bool)) {
+	on(func() bool { return state() == pickSome }, func(some bool) {
+		if !some {
+			var full bool
+			linked(&full, func() bool { return state() == pickFull })
+			formCheckbox(&full, "").Label(label).Style(s.NoShrink(true)).OnChange(func() { toggle(full) })
+			return
 		}
-		return
-	}
-	t := c.Theme()
-	row := ui.CheckboxBase(c.Key(key), &on).Label(label).Mixed().FocusRing(false)
-	row.Children(func() {
-		ui.Box(c).Size(t.Space(4), t.Space(4)).Radius(t.Space(1)).Shrink(0).Background(t.Accent).
-			DrawOver(func(p *ui.Painter, r ui.Rect) {
-				w := r.W / 2
-				p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + r.H/2 - 1, W: w, H: 2}, t.AccentText, 1)
-				if row.FocusVisible() {
-					rad := t.Space(1)
-					p.FocusRing(r, [4]float32{rad, rad, rad, rad})
-				}
-			})
+		t := windowTheme()
+		row := ui.CheckboxBase(ui.NewSignal(false)).Label(label).AccessMixed(true).FocusRing(false)
+		row.OnClick(func() { toggle(true) })
+		row.Children(func() {
+			ui.Box().Style(s.NoShrink(true), s.Background(s.Palette.Accent), s.Width(t.Space(4)), s.Height(t.Space(4)), s.Radius(t.Space(1))).
+				DrawOver(func(p *ui.Painter, r ui.Rect) {
+					w := r.W / 2
+					p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + r.H/2 - 1, W: w, H: 2}, s.Palette.AccentText, 1)
+					if row.FocusVisible() {
+						p.FocusRing(r, t.Space(1))
+					}
+				})
+		})
 	})
-	if on {
-		toggle(true)
-		c.Invalidate()
-	}
 }

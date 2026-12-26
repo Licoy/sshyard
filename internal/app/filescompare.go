@@ -6,7 +6,6 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/uploadfilter"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -56,7 +55,7 @@ type compareAsk struct {
 	kinds                       [sftpsvc.DiffBlocked + 1]int
 	filter                      sftpsvc.DiffKind
 	visible                     []int
-	list                        ui.ListState
+	shown                       int // counts the filters chosen: each shows from its top
 	uploads, downloads, reverse int
 }
 
@@ -71,8 +70,9 @@ func (k *compareAsk) show(diffs []sftpsvc.Difference) {
 }
 
 func (k *compareAsk) setFilter(filter sftpsvc.DiffKind) {
-	k.filter, k.list = filter, ui.ListState{}
-	k.visible = k.visible[:0]
+	k.filter = filter
+	k.shown++
+	k.visible = nil
 	for i := range k.rows {
 		kind := k.rows[i].Kind
 		if filter == compareAll || kind == filter || filter == compareDifferent && kind != sftpsvc.DiffSame {

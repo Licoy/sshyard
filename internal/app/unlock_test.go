@@ -46,9 +46,9 @@ func lockedTestApp(t *testing.T, b keychain.Backend) (*App, *ui.Tester) {
 	}
 	t.Cleanup(a.Close)
 	a.Start()
-	tt := ui.NewTester(a.View, 1200, 760)
+	tt := newTester(t, a.View, 1200, 760)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	return a, tt
 }
 
@@ -63,13 +63,13 @@ func TestUnlockFailureCancelRetryAndShortcuts(t *testing.T) {
 		t.Fatalf("raw system diagnostic shown: %q", tt.Texts())
 	}
 	mustClick(t, tt, m.Cancel())
-	tt.Frame()
+	frame(tt)
 	if a.unlock.modal || a.unlocked() {
 		t.Fatal("cancel unlocked or reopened the modal")
 	}
 	calls := b.calls.Load()
 	for i := 0; i < 3; i++ {
-		tt.Frame()
+		frame(tt)
 	}
 	if b.calls.Load() != calls {
 		t.Fatal("cancel retried without a user action")
@@ -78,12 +78,12 @@ func TestUnlockFailureCancelRetryAndShortcuts(t *testing.T) {
 		t.Fatalf("ordinary settings while locked: %v", err)
 	}
 	tt.Key(appMods, ui.KeyK)
-	tt.Frame()
+	frame(tt)
 	if !a.quicking {
 		t.Fatal("quick connect unavailable while locked")
 	}
 	a.quicking = false
-	tt.Frame()
+	frame(tt)
 	if err := a.kc.Set("x", []byte("x")); !errors.Is(err, keychain.ErrLocked) {
 		t.Fatalf("write: %v", err)
 	}
@@ -106,14 +106,14 @@ func TestUnlockModalDismissal(t *testing.T) {
 	waitFor(t, tt, "modal", func() bool { return a.unlock.modal })
 	m := locales.In("en")
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if a.unlock.modal || a.unlocked() {
 		t.Fatal("Escape did not leave retryable locked page")
 	}
 	mustClick(t, tt, m.SecretsRetry())
 	waitFor(t, tt, "second modal", func() bool { return a.unlock.modal })
-	tt.ClickAt(10, 200)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: 10, Y: 200})
+	frame(tt)
 	if a.unlock.modal || a.unlocked() {
 		t.Fatal("outside dismissal escaped lock")
 	}
@@ -130,7 +130,7 @@ func TestUnlockBusyAndCloseLateResult(t *testing.T) {
 	}
 	for i := 0; i < 5; i++ {
 		a.retryUnlock()
-		tt.Frame()
+		frame(tt)
 	}
 	if b.calls.Load() != 1 {
 		t.Fatalf("concurrent authorization calls: %d", b.calls.Load())
@@ -154,7 +154,7 @@ func TestUnlockBusyAndCloseLateResult(t *testing.T) {
 		}
 		return true
 	})
-	tt.Frame()
+	frame(tt)
 	if a.ready() || len(a.fwds) > 0 || a.mcp.srv != nil {
 		t.Fatal("late result started business after close")
 	}
@@ -194,8 +194,8 @@ func TestUnlockBlocksAutomaticServicesAndStartsOnce(t *testing.T) {
 	}
 	defer a.Close()
 	a.Start()
-	tt := ui.NewTester(a.View, 1200, 760)
-	tt.Frame()
+	tt := newTester(t, a.View, 1200, 760)
+	frame(tt)
 	if b.calls.Load() != 0 || !a.ready() {
 		t.Fatal("startup requested authorization or did not load metadata")
 	}
@@ -215,7 +215,7 @@ func TestUnlockBlocksAutomaticServicesAndStartsOnce(t *testing.T) {
 	srv := a.mcp.srv
 	a.retryUnlock()
 	a.Start()
-	tt.Frame()
+	frame(tt)
 	if a.mcp.srv != srv || len(a.conns) != 1 || len(a.ws.Tabs) != 0 {
 		t.Fatal("duplicate startup")
 	}
@@ -238,7 +238,7 @@ func TestUnlockStorageResolutionRecovers(t *testing.T) {
 	}
 	defer a.Close()
 	a.Start()
-	tt := ui.NewTester(a.View, 1200, 760)
+	tt := newTester(t, a.View, 1200, 760)
 	waitFor(t, tt, "path failure", func() bool { return a.unlock.modal })
 	fail.Store(false)
 	a.retryUnlock()
@@ -268,7 +268,7 @@ func TestUnlockErrorWhitelist(t *testing.T) {
 func TestStartupDoesNotAuthorizeSecrets(t *testing.T) {
 	b := &authorizationBackend{Memory: keychain.NewMemory()}
 	a, tt := lockedTestApp(t, b)
-	tt.Frame()
+	frame(tt)
 	if !a.ready() || a.unlocked() || a.unlock.modal || b.calls.Load() != 0 {
 		t.Fatal("startup was not ready without authorization")
 	}
@@ -284,7 +284,7 @@ func TestStartupDoesNotAuthorizeSecrets(t *testing.T) {
 	}
 	a.CloseSession(id)
 	a.openSettings(prefAppearance)
-	tt.Frame()
+	frame(tt)
 	if b.calls.Load() != 0 || a.unlock.modal {
 		t.Fatal("local terminal or settings authorized secrets")
 	}
@@ -324,9 +324,9 @@ func TestExistingSecretsStartupAndConnectionUnlock(t *testing.T) {
 	}
 	defer a.Close()
 	a.Start()
-	tt := ui.NewTester(a.View, 1200, 760)
+	tt := newTester(t, a.View, 1200, 760)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	if b.calls.Load() != 0 || a.unlocked() || !a.ready() {
 		t.Fatal("existing store startup authorized")
 	}
@@ -341,13 +341,13 @@ func TestExistingSecretsStartupAndConnectionUnlock(t *testing.T) {
 	}
 	waitFor(t, tt, "connection unlock failure", func() bool { return a.unlock.modal })
 	mustClick(t, tt, locales.In("en").Cancel())
-	tt.Frame()
+	frame(tt)
 	if a.unlock.after != nil || a.unlocked() {
 		t.Fatal("cancel retained connection continuation")
 	}
 	calls := b.calls.Load()
 	for range 3 {
-		tt.Frame()
+		frame(tt)
 	}
 	if b.calls.Load() != calls {
 		t.Fatal("cancelled connection retried authorization")
@@ -473,9 +473,9 @@ func storedSilentApp(t *testing.T, allowed bool) (*App, *ui.Tester, *silentBacke
 	}
 	t.Cleanup(a.Close)
 	a.Start()
-	tt := ui.NewTester(a.View, 1200, 760)
+	tt := newTester(t, a.View, 1200, 760)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	return a, tt, b
 }
 
@@ -487,7 +487,7 @@ func TestStartupUnlocksSilentlyWhenAlwaysAllowed(t *testing.T) {
 		}
 		return a.unlocked()
 	})
-	tt.Frame()
+	frame(tt)
 	if b.calls.Load() != 0 || b.silent.Load() != 1 || a.unlock.modal {
 		t.Fatalf("asking reads %d, silent reads %d, modal %v", b.calls.Load(), b.silent.Load(), a.unlock.modal)
 	}
@@ -499,7 +499,7 @@ func TestStartupUnlocksSilentlyWhenAlwaysAllowed(t *testing.T) {
 func TestStartupStaysLockedQuietlyWithoutPermission(t *testing.T) {
 	a, tt, b := storedSilentApp(t, false)
 	waitFor(t, tt, "silent attempt", func() bool { return b.silent.Load() == 1 && !a.unlock.probing })
-	tt.Frame()
+	frame(tt)
 	if a.unlocked() || a.unlock.modal || a.unlock.err != nil || b.calls.Load() != 0 {
 		t.Fatalf("silent failure: unlocked %v modal %v err %v asking reads %d", a.unlocked(), a.unlock.modal, a.unlock.err, b.calls.Load())
 	}

@@ -158,9 +158,9 @@ func TestMCPConnectAndRun(t *testing.T) {
 	if failed || json.Unmarshal([]byte(text), &sess) != nil || sess.SessionID == "" {
 		t.Fatalf("connect %v %s", failed, text)
 	}
-	tt.SetSize(1100, 2600)
+	tt.Resize(1100, 2600)
 	a.openSettings(prefAgents)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Agent connections") || tt.HasText("No agent has an SSH connection open.") || !tt.HasText("Disconnect Agent Connection") {
 		t.Fatalf("session row: %q", tt.Texts())
 	}

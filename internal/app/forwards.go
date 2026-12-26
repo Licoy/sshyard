@@ -17,6 +17,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -225,7 +226,7 @@ func (a *App) fwdStateText(m locales.Messages, f assets.Forward, st forward.Stat
 	return m.FwdStateStopped(), false
 }
 
-func fwdColor(tok theme.Tokens, s forward.State) ui.Color {
+func fwdColor(tok theme.Tokens, s forward.State) style.Color {
 	switch s {
 	case forward.Running:
 		return tok.Success
@@ -258,50 +259,61 @@ func fwdDuration(d time.Duration) string {
 
 // forwardsSection is the sidebar's group of port forwards, below the
 // hosts: a row each, with its state, connections and switch; a row
-// clicked lists its connections.
-func (a *App) forwardsSection(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	fs := a.store.Forwards()
-	if len(fs) == 0 {
-		return
-	}
-	ui.SidebarSection(c.Key("s:fwd"), m.PortForwards(), a.section("fwd"), func() {
-		for _, f := range fs {
-			a.forwardItem(c, m, tok, f)
-		}
+// clicked lists its connections. below says hosts are listed above it.
+func (a *App) forwardsSection(m locales.Messages, tok theme.Tokens, below func() bool) {
+	fs := func() []assets.Forward { return a.store.Forwards() }
+	show(func() bool { return !(len(fs()) == 0) }, func() {
+		anew(func() *bool { return a.section("fwd") }, func(v *bool) {
+			sectionGap(ui.SidebarSection(m.PortForwards(), bind(v), func() {
+				rows(fs, func(_ int, f assets.Forward) {
+					a.forwardItem(m, tok, f)
+				})
+			}).Key("s:fwd"), below)
+		})
 	})
 }
 
-func (a *App) forwardItem(c *ui.Context, m locales.Messages, tok theme.Tokens, f assets.Forward) {
-	st, on := a.ForwardStatus(f.ID)
-	open := a.fwdOpen[f.ID]
-	summary := a.pv(fwdSummary(f)) + " · " + a.hostLabel(f.HostID)
+func (a *App) forwardItem(m locales.Messages, tok theme.Tokens, f assets.Forward) {
+	c := ui.Current()
+	st := func() forward.Status { v, _ := a.ForwardStatus(f.ID); return v }
+	on := func() bool { _, v := a.ForwardStatus(f.ID); return v }
+	open := func() bool { return a.fwdOpen[f.ID] }
+	summary := func() string { return a.pv(fwdSummary(f)) + " · " + a.hostLabel(f.HostID) }
 	label := f.Label()
-	row := ui.Row(c.Key("fwd:"+f.ID)).FillWidth().Shrink(0).Gap(8).Padding(3, 4, 3, 10).Radius(theme.RadiusControl).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(m.FwdRowLabel(label)).Tooltip(summary)
-	if open {
-		row.Background(tok.Fill)
-	} else if row.Hovered() {
-		row.Background(tok.Hover)
-	}
-	toggled := false
+	row := ui.Row().Key("fwd:"+f.ID).Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(8), style.Padding(3, 4, 3, 10), style.Radius(theme.RadiusControl), style.Align(style.Center), style.Cursor(style.CursorPointer)).Label(m.FwdRowLabel(label)).Tooltip(val(summary))
+	rowOver := hoverOf(row)
+	row.Style(style.Dynamic(val(func() style.Attr {
+		if open() {
+			return style.Of(style.Background(tok.Fill))
+		} else if rowOver() {
+			return style.Of(style.Background(tok.Hover))
+		}
+		return style.Of()
+	})))
 	row.Children(func() {
-		dot(c, fwdColor(tok, st.State))
-		ui.Text(c, label).SingleLine().Grow(1).Shrink(1)
-		if on && st.State != forward.Error {
-			ui.Badge(c, strconv.Itoa(st.Conns))
+		anew(func() style.Color { return fwdColor(tok, st().State) }, func(v style.Color) {
+			dot(v)
+		})
+		ui.Text(label).Style(style.SingleLine(true), style.Grow(1), style.Shrink(1))
+		show(func() bool { return on() && st().State != forward.Error }, func() {
+			ui.Badge(val(func() string { return strconv.Itoa(st().Conns) }))
+		})
+		tip := func() string {
+			tip := m.FwdStart()
+			if on() {
+				tip = m.FwdStop()
+			}
+			return tip
 		}
-		tip := m.FwdStart()
-		if on {
-			tip = m.FwdStop()
-		}
-		if (IconButton{Icon: icons.Run, On: icons.RunOn, Label: tip, Active: on, Toggle: true, Size: Small}).Clicked(c, "toggle") {
-			toggled = true
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.Run, On: icons.RunOn, Label: tip(), Active: on(), Toggle: true, Size: Small}
+		}, func() {
 			a.runSecretAction(func() error { return a.ToggleForward(f.ID) }, func(err error) { a.toastError(m.ErrGeneric(secretStoreErrorText(m, err))) })
-		}
+		})
 	})
 	a.contextMenu(row, func() []menuEntry {
 		tip, ic := m.FwdStart(), icons.Run
-		if on {
+		if on() {
 			tip, ic = m.FwdStop(), icons.Stop
 		}
 		return []menuEntry{
@@ -316,75 +328,82 @@ func (a *App) forwardItem(c *ui.Context, m locales.Messages, tok theme.Tokens, f
 			{Icon: icons.Delete, Label: m.Delete(), Danger: true, Do: func() { a.fwdDeleteID, a.fwdDeleting = f.ID, true }},
 		}
 	})
-	if row.Clicked() && !toggled {
-		a.fwdOpen[f.ID] = !open
-		open = !open
-	}
-	if !open {
-		return
-	}
-	ui.Column(c.Key("fwdconns:"+f.ID)).FillWidth().Shrink(0).Gap(4).Padding(2, 4, 6, 25).Children(func() {
-		text, bad := a.fwdStateText(m, f, st)
-		col := tok.TextMuted
-		if bad {
-			col = tok.Danger
-		}
-		ui.Row(c).Gap(4).AlignItems(ui.Center).FillWidth().Children(func() {
-			ui.Column(c).Gap(1).Grow(1).Shrink(1).Children(func() {
-				ui.Text(c, text).FontSize(theme.Caption).TextColor(col)
-				ui.Text(c, summary).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-			})
-			if (IconButton{Icon: icons.Edit, Label: m.EditForward(), Size: Small}).Clicked(c, "fwdedit:"+f.ID) {
-				ff := f
-				a.openFwdForm(m, &ff, "")
-			}
-		})
-		cs := a.forwardConns(f.ID)
-		if on && len(cs) == 0 && st.State != forward.Error {
-			ui.Text(c, m.FwdNoConns()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-		}
-		now := c.Now()
-		for _, cn := range cs {
-			cn := cn
-			up, down := cn.Bytes()
-			ui.Row(c.Key("fc:"+strconv.FormatUint(cn.ID, 10))).FillWidth().Gap(4).Padding(4, 2, 4, 8).Radius(theme.RadiusControl).
-				Background(tok.Fill).AlignItems(ui.Center).Tooltip(cn.Source + " → " + cn.Target).Children(func() {
-				ui.Column(c).Gap(1).Grow(1).Shrink(1).Children(func() {
-					// The target is what people look for, so it gets
-					// the first line; the narrow sidebar would
-					// otherwise cut it off behind the source.
-					ui.Text(c, "→ "+cn.Target).FontSize(theme.Caption).SingleLine()
-					src := m.FwdConnFrom(cn.Source)
-					if cn.Protocol != "" {
-						src = cn.Protocol + " · " + src
-					}
-					ui.Text(c, src).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-					info := fwdDuration(now.Sub(cn.Start)) + " · ↑" + humanSize(up) + " ↓" + humanSize(down)
-					ui.Text(c, info).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-				})
-				if (IconButton{Icon: icons.Disconnect, Label: m.FwdDisconnect(), Size: Small, Danger: true}).Clicked(c, "x") {
-					a.DisconnectForwardConn(f.ID, cn.ID)
+	row.OnClick(func() {
+		a.fwdOpen[f.ID] = !open()
+	})
+	show(open, func() {
+		ui.Column().Key("fwdconns:"+f.ID).Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(4), style.Padding(2, 4, 6, 25)).Children(func() {
+			text := func() string { v, _ := a.fwdStateText(m, f, st()); return v }
+			bad := func() bool { _, v := a.fwdStateText(m, f, st()); return v }
+			col := func() style.Color {
+				col := tok.TextMuted
+				if bad() {
+					col = tok.Danger
 				}
+				return col
+			}
+			ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+				ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1)).Children(func() {
+					ui.Text(val(text)).Style(style.FontSize(theme.Caption), style.Dynamic(val(func() style.Attr { return style.TextColor(col()) })))
+					ui.Text(val(summary)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+				})
+				IconButton{Icon: icons.Edit, Label: m.EditForward(), Size: Small}.Show(func() {
+					ff := f
+					a.openFwdForm(m, &ff, "")
+				})
 			})
-		}
-		if on {
-			c.After(fwdRefresh)
-		}
+			cs := func() []*netproxy.Conn { return a.forwardConns(f.ID) }
+			show(func() bool { return on() && len(cs()) == 0 && st().State != forward.Error }, func() {
+				ui.Text(m.FwdNoConns()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			})
+			now := func() time.Time { return c.Now() }
+			rows(cs, func(_ int, cn *netproxy.Conn) {
+				up := func() int64 { v, _ := cn.Bytes(); return v }
+				down := func() int64 { _, v := cn.Bytes(); return v }
+				ui.Row().Key("fc:"+strconv.FormatUint(cn.ID, 10)).Style(style.Width(style.Fill), style.Gap(4), style.Padding(4, 2, 4, 8), style.Radius(theme.RadiusControl), style.Background(tok.Fill), style.Align(style.Center)).Tooltip(val(func() string { return cn.Source + " → " + cn.Target })).Children(func() {
+					ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1)).Children(func() {
+						// The target is what people look for, so it gets
+						// the first line; the narrow sidebar would
+						// otherwise cut it off behind the source.
+						ui.Text(val(func() string { return "→ " + cn.Target })).Style(style.FontSize(theme.Caption), style.SingleLine(true))
+						src := func() string {
+							src := m.FwdConnFrom(cn.Source)
+							if cn.Protocol != "" {
+								src = cn.Protocol + " · " + src
+							}
+							return src
+						}
+						ui.Text(val(src)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+						info := func() string {
+							return fwdDuration(now().Sub(cn.Start)) + " · ↑" + humanSize(up()) + " ↓" + humanSize(down())
+						}
+						ui.Text(val(info)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+					})
+					IconButton{Icon: icons.Disconnect, Label: m.FwdDisconnect(), Size: Small, Danger: true}.Show(func() {
+						a.DisconnectForwardConn(f.ID, cn.ID)
+					})
+				})
+			})
+			tick(func() time.Duration {
+				if on() {
+					return fwdRefresh
+				}
+				return 0
+			})
+		})
 	})
 }
 
 // paneForwards marks a terminal pane's header with the forwards running
 // through its host.
-func (a *App) paneForwards(c *ui.Context, m locales.Messages, tok theme.Tokens, hostID string) {
-	n := a.runningForwards(hostID)
-	if n == 0 {
-		return
-	}
-	tip := m.FwdRunningOnHost(n)
-	ui.Row(c.Key("fwds")).Shrink(0).Gap(3).Padding(1, 6).Radius(theme.Capsule).Background(tok.Success.Alpha(0.14)).
-		AlignItems(ui.Center).Label(tip).Tooltip(tip).Children(func() {
-		ui.Icon(c, icons.Forward.SVG).Size(12, 12).TextColor(tok.Success)
-		ui.Text(c, strconv.Itoa(n)).FontSize(theme.Caption).FontWeight(500).TextColor(tok.Success).SingleLine()
+func (a *App) paneForwards(m locales.Messages, tok theme.Tokens, hostID string) {
+	n := func() int { return a.runningForwards(hostID) }
+	show(func() bool { return !(n() == 0) }, func() {
+		tip := func() string { return m.FwdRunningOnHost(n()) }
+		ui.Row().Key("fwds").Style(style.NoShrink(true), style.Gap(3), style.Padding(1, 6), style.Radius(theme.Capsule), style.Background(tok.Success.Alpha(0.14)), style.Align(style.Center)).Label(val(tip)).Tooltip(val(tip)).Children(func() {
+			ui.Icon(icons.Forward.SVG).Style(style.Width(12), style.Height(12), style.TextColor(tok.Success))
+			ui.Text(val(func() string { return strconv.Itoa(n()) })).Style(style.FontSize(theme.Caption), style.FontWeight(500), style.TextColor(tok.Success), style.SingleLine(true))
+		})
 	})
 }
 
@@ -565,144 +584,184 @@ func (a *App) DeleteForward(id string) error {
 	return nil
 }
 
-func (a *App) fwdView(c *ui.Context, m locales.Messages) {
-	f := a.fwdForm
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &a.fwdEditing, func() {
-		ui.Column(c).Gap(18).Width(500).Children(func() {
-			title := m.EditForward()
-			if f.isNew {
-				title = m.NewForward()
-			}
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tint := theme.Brand
-				if !f.isNew {
-					tint = tok.Tint(f.orig.ID)
-				}
-				tile(c, icons.Forward, tint, 36)
-				ui.Column(c).Gap(1).Shrink(1).Children(func() {
-					sheetTitle(c, title)
-					if out, msg := f.forward(m); msg == "" {
-						ui.Text(c, fwdSummary(out)).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
+func (a *App) fwdView(m locales.Messages) {
+	anew(func() *fwdForm { return a.fwdForm }, func(f *fwdForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		modal(&a.fwdEditing, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(18), style.Width(500)).Children(func() {
+				title := func() string {
+					title := m.EditForward()
+					if f.isNew {
+						title = m.NewForward()
 					}
-				})
-			})
-			dyn := fwdKinds[f.kind] == assets.ForwardDynamic
-			ui.Form(c, func() {
-				ui.Field(c, m.FieldName(), func() {
-					in := formTextInput(c.Key("ff:name"), &f.name).Placeholder(m.FwdNamePlaceholder()).AutoFocus()
-					a.fwdHold.apply(c, f, in)
-				})
-				ui.Field(c, m.FieldType(), func() {
-					formSegmented(c.Key("ff:kind"), &f.kind, false, m.FwdKindLocal(), m.FwdKindRemote(), m.FwdKindDynamic()).Label(m.FieldType())
-				})
-				ui.Field(c, m.FwdHost(), func() {
-					_, ids := a.hostChoices()
-					formSelectContent(c.Key("ff:host"), &f.hostID, ids, a.hostSelectContent(c, "")).Label(m.FwdHost())
-				})
-				listen := m.FwdListenLocal()
-				if fwdKinds[f.kind] == assets.ForwardRemote {
-					listen = m.FwdListenRemote()
+					return title
 				}
-				ui.Field(c, listen, func() {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						formTextInput(c.Key("ff:laddr"), &f.listenAddr).Placeholder("127.0.0.1").Label(listen).Grow(1)
-						ui.Text(c, ":").TextColor(tok.TextMuted)
-						formTextInput(c.Key("ff:lport"), &f.listenPort).Placeholder("8080").Label(m.FieldPort()).Width(80)
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					tint := func() style.Color {
+						tint := theme.Brand
+						if !f.isNew {
+							tint = tok.Tint(f.orig.ID)
+						}
+						return tint
+					}
+					anew(tint, func(v style.Color) {
+						tile(icons.Forward, v, 36)
 					})
-				})
-				if !dyn {
-					target := m.FwdTargetRemote()
-					if fwdKinds[f.kind] == assets.ForwardRemote {
-						target = m.FwdTargetLocal()
-					}
-					ui.Field(c, target, func() {
-						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-							formTextInput(c.Key("ff:taddr"), &f.targetAddr).Placeholder("127.0.0.1").Label(target).Grow(1)
-							ui.Text(c, ":").TextColor(tok.TextMuted)
-							formTextInput(c.Key("ff:tport"), &f.targetPort).Placeholder("80").Label(m.FieldPort()).Width(80)
+					ui.Column().Style(style.Gap(1), style.Shrink(1)).Children(func() {
+						anew(title, func(v string) {
+							sheetTitle(v)
+						})
+						show(func() bool {
+							_, msg := f.forward(m)
+							return msg == ""
+						}, func() {
+							out := func() assets.Forward { v, _ := f.forward(m); return v }
+							ui.Text(val(func() string { return fwdSummary(out()) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true))
 						})
 					})
-				} else {
-					ui.Field(c, m.FwdProtocol(), func() {
-						formSelect(c.Key("ff:proto"), &f.proto, fwdProtoLabels(m)).Label(m.FwdProtocol())
+				})
+				dyn := func() bool { return fwdKinds[f.kind] == assets.ForwardDynamic }
+				ui.Form(func() {
+					ui.Field(m.FieldName(), func() {
+						in := formTextInput(&f.name).Placeholder(m.FwdNamePlaceholder()).AutoFocus()
+						a.fwdHold.apply(f, in)
 					})
-					ui.Field(c, m.FieldUser(), func() {
-						formTextInput(c.Key("ff:user"), &f.user).Placeholder(m.FwdUserPlaceholder())
+					ui.Field(m.FieldType(), func() {
+						formSegmented(&f.kind, false, m.FwdKindLocal(), m.FwdKindRemote(), m.FwdKindDynamic()).Label(m.FieldType())
 					})
-					if strings.TrimSpace(f.user) != "" {
-						ui.Field(c, m.FieldPassword(), func() {
-							ph := ""
-							if !f.isNew && f.orig.User != "" {
-								ph = m.PasswordUnchanged()
+					ui.Field(m.FwdHost(), func() {
+						ids := func() []string { _, v := a.hostChoices(); return v }
+						formSelectContent(&f.hostID, ids, a.hostSelectContent("")).Label(m.FwdHost())
+					})
+					listen := func() string {
+						listen := m.FwdListenLocal()
+						if fwdKinds[f.kind] == assets.ForwardRemote {
+							listen = m.FwdListenRemote()
+						}
+						return listen
+					}
+					anew(listen, func(v string) {
+						ui.Field(v, func() {
+							ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+								formTextInput(&f.listenAddr).Placeholder("127.0.0.1").Label(val(listen)).Style(style.Grow(1))
+								ui.Text(":").Style(style.TextColor(tok.TextMuted))
+								formTextInput(&f.listenPort).Placeholder("8080").Label(m.FieldPort()).Style(style.Width(80))
+							})
+						})
+					})
+					show(func() bool { return !dyn() }, func() {
+						target := func() string {
+							target := m.FwdTargetRemote()
+							if fwdKinds[f.kind] == assets.ForwardRemote {
+								target = m.FwdTargetLocal()
 							}
-							formTextInput(c.Key("ff:pw"), &f.password).Password().Placeholder(ph)
+							return target
+						}
+						anew(target, func(v string) {
+							ui.Field(v, func() {
+								ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+									formTextInput(&f.targetAddr).Placeholder("127.0.0.1").Label(val(target)).Style(style.Grow(1))
+									ui.Text(":").Style(style.TextColor(tok.TextMuted))
+									formTextInput(&f.targetPort).Placeholder("80").Label(m.FieldPort()).Style(style.Width(80))
+								})
+							})
 						})
+					}, func() {
+						ui.Field(m.FwdProtocol(), func() {
+							formSelect(&f.proto, fwdProtoLabels(m)).Label(m.FwdProtocol())
+						})
+						ui.Field(m.FieldUser(), func() {
+							formTextInput(&f.user).Placeholder(m.FwdUserPlaceholder())
+						})
+						show(func() bool { return strings.TrimSpace(f.user) != "" }, func() {
+							ui.Field(m.FieldPassword(), func() {
+								ph := func() string {
+									ph := ""
+									if !f.isNew && f.orig.User != "" {
+										ph = m.PasswordUnchanged()
+									}
+									return ph
+								}
+								formTextInput(&f.password).Password(true).Placeholder(val(ph))
+							})
+						})
+					})
+					ui.Field(m.FwdAutoStart(), func() {
+						formSwitch(&f.autoStart).Label(m.FwdAutoStart())
+					})
+					ui.Field(m.FieldNote(), func() {
+						formTextInput(&f.note)
+					})
+				})
+				ui.Text(val(func() string { return fwdHint(m, fwdKinds[f.kind]) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				probe := func() assets.Forward {
+					probe := assets.Forward{ListenAddr: strings.TrimSpace(f.listenAddr)}
+					if probe.ListenAddr == "" {
+						probe.ListenAddr = "127.0.0.1"
 					}
+					return probe
 				}
-				ui.Field(c, m.FwdAutoStart(), func() {
-					formSwitch(c.Key("ff:auto"), &f.autoStart).Label(m.FwdAutoStart())
+				show(func() bool { return fwdKinds[f.kind] != assets.ForwardRemote && probe().Exposed() }, func() {
+					warn := func() string {
+						warn := m.FwdExposed(probe().ListenAddr)
+						if dyn() && strings.TrimSpace(f.user) == "" {
+							warn += " " + m.FwdExposedAuth()
+						}
+						return warn
+					}
+					ui.Row().Key("ff:warn").Style(style.Padding(8, 10), style.Gap(8), style.Radius(theme.RadiusControl), style.Background(tok.Warning.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(tok.Warning.Alpha(0.35))).Children(func() {
+						ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Warning))
+						ui.Text(val(warn)).Style(style.FontSize(theme.Footnote), style.Shrink(1))
+					})
 				})
-				ui.Field(c, m.FieldNote(), func() { formTextInput(c.Key("ff:note"), &f.note) })
-			})
-			ui.Text(c, fwdHint(m, fwdKinds[f.kind])).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			probe := assets.Forward{ListenAddr: strings.TrimSpace(f.listenAddr)}
-			if probe.ListenAddr == "" {
-				probe.ListenAddr = "127.0.0.1"
-			}
-			if fwdKinds[f.kind] != assets.ForwardRemote && probe.Exposed() {
-				warn := m.FwdExposed(probe.ListenAddr)
-				if dyn && strings.TrimSpace(f.user) == "" {
-					warn += " " + m.FwdExposedAuth()
-				}
-				ui.Row(c.Key("ff:warn")).Padding(8, 10).Gap(8).Radius(theme.RadiusControl).Background(tok.Warning.Alpha(0.12)).
-					Border(1, tok.Warning.Alpha(0.35)).Children(func() {
-					ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(tok.Warning)
-					ui.Text(c, warn).FontSize(theme.Footnote).Shrink(1)
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
 				})
-			}
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				if !f.isNew && pill(c, m.Delete(), false, true, false) {
-					// The sheet closes; the confirmation asks on its own.
-					a.fwdDeleteID, a.fwdDeleting = f.orig.ID, true
-					a.fwdEditing = false
-				}
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.fwdEditing = false
-				}
-				if pill(c, m.Save(), true, false, false) {
-					a.SaveFwdForm(m)
-				}
+				ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					show(func() bool { return !f.isNew }, func() {
+						pill(m.Delete(), false, true, false, func() {
+							// The sheet closes; the confirmation asks on its own.
+							a.fwdDeleteID, a.fwdDeleting = f.orig.ID, true
+							a.fwdEditing = false
+						})
+					})
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.fwdEditing = false
+					})
+					pill(m.Save(), true, false, false, func() {
+						a.SaveFwdForm(m)
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.fwdEditing {
-		a.fwdForm = nil
-	}
+		when(func() bool { return !a.fwdEditing }, func() {
+			a.fwdForm = nil
+		})
+	})
 }
 
 // fwdDeleteView confirms deleting a forward, from its row's menu or its
 // sheet; a keychain error is reported and the rule is kept.
-func (a *App) fwdDeleteView(c *ui.Context, m locales.Messages) {
-	if !a.fwdDeleting {
-		return
-	}
-	name := a.fwdDeleteID
-	if f, ok := a.store.Forward(a.fwdDeleteID); ok {
-		name = f.Label()
-	}
-	if ui.AlertDialog(c, &a.fwdDeleting, m.DeleteForward(), m.DeleteForwardConfirm(name), m.Cancel(), m.Delete()) == 1 {
-		id := a.fwdDeleteID
-		a.runSecretAction(func() error { return a.DeleteForward(id) }, func(err error) { a.toastError(a.inUseText(m, err)) })
-	}
+func (a *App) fwdDeleteView(m locales.Messages) {
+	show(func() bool { return a.fwdDeleting }, func() {
+		name := func() string {
+			name := a.fwdDeleteID
+			if f, ok := a.store.Forward(a.fwdDeleteID); ok {
+				name = f.Label()
+			}
+			return name
+		}
+		confirm(&a.fwdDeleting, func() string { return m.DeleteForward() }, func() string { return m.DeleteForwardConfirm(name()) }, m.Cancel(), m.Delete(), func() {
+			id := a.fwdDeleteID
+			a.runSecretAction(func() error { return a.DeleteForward(id) }, func(err error) { a.toastError(a.inUseText(m, err)) })
+		})
+	})
 }
 
 func fwdHint(m locales.Messages, k assets.ForwardKind) string {

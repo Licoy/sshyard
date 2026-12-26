@@ -15,6 +15,7 @@ import (
 	"github.com/Licoy/sshyard/internal/serial"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -185,110 +186,144 @@ func (f *hostForm) readPorts() {
 }
 
 // protocolField is the editor's protocol switch.
-func (a *App) protocolField(c *ui.Context, m locales.Messages, f *hostForm) {
-	sideField(c, m.FieldProtocol(), func() {
-		prev := f.proto
-		if formSegmented(c.Key("f:proto"), &f.proto, false, m.ProtocolSSH(), m.ProtocolTelnet(), m.ProtocolSerial(), m.ProtocolRdp(), m.ProtocolAdb()).Label(m.FieldProtocol()).Changed() {
+func (a *App) protocolField(m locales.Messages, f *hostForm) {
+	sideField(m.FieldProtocol(), func() {
+		var prev int
+		linked(&prev, func() int { return f.proto })
+		formSegmented(&f.proto, false, m.ProtocolSSH(), m.ProtocolTelnet(), m.ProtocolSerial(), m.ProtocolRdp(), m.ProtocolAdb()).Label(m.FieldProtocol()).OnChange(func() {
 			a.setProtocol(m, f, prev)
-		}
+		})
 	})
 }
 
 // serialFields are a serial host's port and line settings.
-func (a *App) serialFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	if !f.portsRead {
+func (a *App) serialFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	when(func() bool { return !f.portsRead }, func() {
 		f.readPorts()
-	}
-	sideField(c, m.FieldDevice(), func() {
-		ui.Column(c).Gap(6).FillWidth().Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).FillWidth().Children(func() {
-				formTextInput(c.Key("f:device"), &f.device).Placeholder(devicePlaceholder()).Label(m.FieldDevice()).Grow(1).Shrink(1)
-				if (IconButton{Icon: icons.Refresh, Label: m.RefreshPorts()}).Clicked(c, "f:ports") {
+	})
+	sideField(m.FieldDevice(), func() {
+		ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+				formTextInput(&f.device).Placeholder(val(devicePlaceholder)).Label(m.FieldDevice()).Style(style.Grow(1), style.Shrink(1))
+				IconButton{Icon: icons.Refresh, Label: m.RefreshPorts()}.Show(func() {
 					f.readPorts()
-				}
+				})
 			})
-			if len(f.ports) == 0 {
-				ui.Text(c, m.NoSerialPorts()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-				return
-			}
-			f.portPick = m.FieldDevice()
-			if slices.Contains(f.ports, strings.TrimSpace(f.device)) {
-				f.portPick = strings.TrimSpace(f.device)
-			}
-			all := append([]string{m.FieldDevice()}, f.ports...)
-			if formSelect(c.Key("f:portpick"), &f.portPick, all).Label(m.FieldDevice()).FillWidth().Changed() && f.portPick != m.FieldDevice() {
-				f.device = f.portPick
-			}
+			show(func() bool { return len(f.ports) == 0 }, func() {
+				ui.Text(m.NoSerialPorts()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			}, func() {
+				linked(&f.portPick, func() string {
+					if port := strings.TrimSpace(f.device); slices.Contains(f.ports, port) {
+						return port
+					}
+					return m.FieldDevice()
+				})
+				all := func() []string { return append([]string{m.FieldDevice()}, f.ports...) }
+				formSelect(&f.portPick, all()).Label(m.FieldDevice()).Style(style.Width(style.Fill)).OnChange(func() {
+					if f.portPick != m.FieldDevice() {
+						f.device = f.portPick
+					}
+				})
+			})
 		})
 	})
-	sideField(c, m.FieldBaud(), func() {
+	sideField(m.FieldBaud(), func() {
 		bauds := make([]string, 0, len(serial.Bauds))
 		for _, b := range serial.Bauds {
 			bauds = append(bauds, strconv.Itoa(b))
 		}
-		f.baud = baudOf(f.baudText)
-		bad := f.baud == badBaud
-		ui.Column(c).Gap(theme.Space(1)).Children(func() {
-			in := formComboInput(c.Key("f:baud"), &f.baudText, bauds).Label(m.FieldBaud()).Width(140).Invalid(bad)
-			if bad {
-				in.Border(1, tok.Danger)
-				ui.Text(c, m.BaudInvalid(strconv.Itoa(serial.MaxBaud))).FontSize(theme.Caption).TextColor(tok.Danger).Width(220)
-			}
+		linked(&f.baud, func() int { return baudOf(f.baudText) })
+		bad := func() bool { return f.baud == badBaud }
+		ui.Column().Style(style.Gap(theme.Space(1))).Children(func() {
+			in := formComboInput(&f.baudText, func() []string { return bauds }).Label(m.FieldBaud()).Style(style.Width(140)).Invalid(val(bad))
+			in.Style(style.Dynamic(val(func() style.Attr {
+				if bad() {
+					return style.Of(style.BorderWidth(1), style.BorderColor(tok.Danger))
+				}
+				return style.Of()
+			})))
+			show(bad, func() {
+				ui.Text(m.BaudInvalid(strconv.Itoa(serial.MaxBaud))).Style(style.FontSize(theme.Caption), style.TextColor(tok.Danger), style.Width(220))
+			})
 		})
 	})
-	sideField(c, m.FieldDataBits(), func() {
-		formSegmented(c.Key("f:databits"), &f.dataBits, false, "5", "6", "7", "8").Label(m.FieldDataBits())
+	sideField(m.FieldDataBits(), func() {
+		formSegmented(&f.dataBits, false, "5", "6", "7", "8").Label(m.FieldDataBits())
 	})
-	sideField(c, m.FieldParity(), func() {
+	sideField(m.FieldParity(), func() {
 		labels, codes := parityChoices(m)
-		lbl := labels[max(0, slices.Index(codes, f.parity))]
-		if formSelect(c.Key("f:parity"), &lbl, labels).Label(m.FieldParity()).Width(140).Changed() {
+		var lbl string
+		linked(&lbl, func() string {
+			lbl := labels[max(0, slices.Index(codes, f.parity))]
+			return lbl
+		})
+		formSelect(&lbl, labels).Label(m.FieldParity()).Style(style.Width(140)).OnChange(func() {
 			f.parity = codes[max(0, slices.Index(labels, lbl))]
-		}
+		})
 	})
-	sideField(c, m.FieldStopBits(), func() {
-		formSegmented(c.Key("f:stopbits"), &f.stopBits, false, "1", "1.5", "2").Label(m.FieldStopBits())
+	sideField(m.FieldStopBits(), func() {
+		formSegmented(&f.stopBits, false, "1", "1.5", "2").Label(m.FieldStopBits())
 	})
 }
 
 // adbFields are an ADB host's device: typed, or picked from those the
 // adb server has.
-func (a *App) adbFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	if !f.adb.read {
+func (a *App) adbFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	when(func() bool { return !f.adb.read }, func() {
 		a.readADBDevices(f)
-	}
-	sideField(c, m.FieldAdbDevice(), func() {
-		ui.Column(c).Gap(6).FillWidth().Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).FillWidth().Children(func() {
-				formTextInput(c.Key("f:adbdev"), &f.address).Placeholder("192.168.1.20:5555").Label(m.FieldAdbDevice()).Grow(1).Shrink(1)
-				if (IconButton{Icon: icons.Refresh, Label: m.RefreshAdbDevices(), Disabled: f.adb.busy}).Clicked(c, "f:adbrefresh") {
+	})
+	sideField(m.FieldAdbDevice(), func() {
+		ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+				formTextInput(&f.address).Placeholder("192.168.1.20:5555").Label(m.FieldAdbDevice()).Style(style.Grow(1), style.Shrink(1))
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Refresh, Label: m.RefreshAdbDevices(), Disabled: f.adb.busy}
+				}, func() {
 					a.readADBDevices(f)
+				})
+			})
+			muted := func(s string) {
+				ui.Text(s).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			}
+			anew(func() int {
+				switch {
+				case f.adb.busy:
+					return 1
+				case f.adb.err != nil:
+					return 2
+				case len(f.adb.devices) == 0:
+					return 3
+				default:
+					return 4
+				}
+			}, func(v int) {
+				switch v {
+				case 1: // f.adb.busy
+					muted(m.AdbSearching())
+				case 2: // f.adb.err != nil
+					anew(func() string { return adbListErrText(m, f.adb.err) }, func(v string) {
+						muted(v)
+					})
+				case 3: // len(f.adb.devices) == 0
+					muted(m.NoAdbDevices())
+				case 4: // the devices found
+					anewValue(func() []adb.Device { return f.adb.devices }, func(devices []adb.Device) {
+						labels := []string{m.FieldAdbDevice()}
+						for _, d := range devices {
+							labels = append(labels, adbDeviceLabel(m, d))
+						}
+						linked(&f.adb.pick, func() string {
+							i := slices.IndexFunc(devices, func(d adb.Device) bool { return d.Serial == strings.TrimSpace(f.address) })
+							return labels[i+1]
+						})
+						formSelect(&f.adb.pick, labels).Label(m.FieldAdbDevice()).Style(style.Width(style.Fill)).OnChange(func() {
+							if i := slices.Index(labels, f.adb.pick); i > 0 {
+								f.address = devices[i-1].Serial
+							}
+						})
+					})
 				}
 			})
-			muted := func(s string) { ui.Text(c, s).FontSize(theme.Caption).TextColor(tok.TextMuted) }
-			switch {
-			case f.adb.busy:
-				muted(m.AdbSearching())
-			case f.adb.err != nil:
-				muted(adbListErrText(m, f.adb.err))
-			case len(f.adb.devices) == 0:
-				muted(m.NoAdbDevices())
-			default:
-				labels := []string{m.FieldAdbDevice()}
-				f.adb.pick = labels[0]
-				for _, d := range f.adb.devices {
-					label := adbDeviceLabel(m, d)
-					labels = append(labels, label)
-					if d.Serial == strings.TrimSpace(f.address) {
-						f.adb.pick = label
-					}
-				}
-				if formSelect(c.Key("f:adbpick"), &f.adb.pick, labels).Label(m.FieldAdbDevice()).FillWidth().Changed() {
-					if i := slices.Index(labels, f.adb.pick); i > 0 {
-						f.address = f.adb.devices[i-1].Serial
-					}
-				}
-			}
 			muted(m.AdbDeviceHint())
 		})
 	})
@@ -321,17 +356,17 @@ func adbListErrText(m locales.Messages, err error) string {
 
 // streamTermFields are what Return and Backspace send and the local echo
 // of a Telnet or serial host.
-func (a *App) streamTermFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	sideField(c, m.FieldNewLine(), func() {
-		formSegmented(c.Key("f:newline"), &f.newLine, false, newLineLabels...).Label(m.FieldNewLine())
+func (a *App) streamTermFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(m.FieldNewLine(), func() {
+		formSegmented(&f.newLine, false, newLineLabels...).Label(m.FieldNewLine())
 	})
-	sideField(c, m.FieldBackspace(), func() {
-		formSegmented(c.Key("f:backspace"), &f.backspace, false, backspaceLabels...).Label(m.FieldBackspace())
+	sideField(m.FieldBackspace(), func() {
+		formSegmented(&f.backspace, false, backspaceLabels...).Label(m.FieldBackspace())
 	})
-	sideField(c, "", func() {
-		ui.Column(c).Gap(6).Children(func() {
-			formCheckbox(c.Key("f:echo"), &f.localEcho, m.LocalEcho())
-			ui.Text(c, m.LocalEchoHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+	sideField("", func() {
+		ui.Column().Style(style.Gap(6)).Children(func() {
+			formCheckbox(&f.localEcho, m.LocalEcho())
+			ui.Text(m.LocalEchoHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }

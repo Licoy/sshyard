@@ -31,12 +31,12 @@ func (b *linuxAuthorizationBackend) Get(k string) ([]byte, error) {
 func TestLinuxUnlockModalReasons(t *testing.T) {
 	m := locales.In("en")
 	a := &App{winState: testWin()}
-	tt := ui.NewTester(func(c *ui.Context) { a.unlockModal(c, locales.In(c.Locale()), currentTokens(c)) }, 700, 500)
+	tt := newTester(t, func() { c := ui.Current(); a.unlockModal(locales.In(c.Locale()), currentTokens()) }, 700, 500)
 	tt.SetLocale("en")
 	for _, tc := range linuxSecretReasons(m) {
 		a.unlock.err = &keychain.OpError{Op: "master-read", Err: &keychain.LinuxServiceError{Kind: tc.kind, Err: errors.New("private-token /private/keyring")}}
 		a.unlock.modal = true
-		tt.Frame()
+		frame(tt)
 		if want := m.SecretsFailureDetail(m.SecretsStageReadMaster(), tc.reason); !tt.HasText(want) {
 			t.Fatalf("no %q in %q", want, tt.Texts())
 		}
@@ -44,7 +44,7 @@ func TestLinuxUnlockModalReasons(t *testing.T) {
 			t.Fatal("raw Linux diagnostic visible")
 		}
 		mustClick(t, tt, m.Cancel())
-		tt.Frame()
+		frame(tt)
 		if a.unlock.modal {
 			t.Fatal("cancel did not dismiss modal")
 		}
@@ -63,15 +63,15 @@ func TestLinuxUnlockCancelRetryPreservesDraft(t *testing.T) {
 		t.Fatal("saved while system keyring unavailable")
 	}
 	waitFor(t, tt, "Linux authorization failure", func() bool { return a.unlock.modal })
-	modal := ui.NewTester(func(c *ui.Context) { a.unlockModal(c, en, currentTokens(c)) }, 700, 500)
-	modal.Frame()
+	modal := newTester(t, func() { a.unlockModal(en, currentTokens()) }, 700, 500)
+	frame(modal)
 	mustClick(t, modal, en.Cancel())
-	modal.Frame()
+	frame(modal)
 	if a.form == nil || a.form.name != "draft" || a.form.secret.password != "transient" || a.unlock.after != nil || a.store.Len() != 0 {
 		t.Fatal("cancel discarded draft or saved credentials")
 	}
 	calls := b.calls.Load()
-	tt.Frame()
+	frame(tt)
 	if b.calls.Load() != calls {
 		t.Fatal("cancel retried automatically")
 	}
@@ -81,7 +81,7 @@ func TestLinuxUnlockCancelRetryPreservesDraft(t *testing.T) {
 	}
 	waitFor(t, tt, "second Linux authorization failure", func() bool { return a.unlock.modal })
 	b.fail.Store(false)
-	modal.Frame()
+	frame(modal)
 	mustClick(t, modal, en.SecretsRetry())
 	waitFor(t, tt, "save after retry", func() bool { return a.store.Len() == 1 })
 	if !a.unlocked() || a.unlock.modal {

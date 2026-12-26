@@ -8,7 +8,6 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // exitCloseCodes are the setting's choices of what happens to a terminal
@@ -92,19 +91,23 @@ func (a *App) aiWorksIn(c *conn) bool {
 }
 
 // exitCloseRow is the setting's segmented choice.
-func (a *App) exitCloseRow(c *ui.Context, m locales.Messages, s *settings.Settings, changed *bool) {
-	choice := max(slices.Index(exitCloseCodes, s.ExitClose), 0)
-	if formSegmented(c.Key("exitclose"), &choice, false, m.ExitCloseNever(), m.ExitCloseSuccess(), m.ExitCloseAlways()).Label(m.ExitClose()).Changed() {
+func (a *App) exitCloseRow(m locales.Messages, s *settings.Settings, changed *bool) {
+	var choice int
+	linked(&choice, func() int {
+		choice := max(slices.Index(exitCloseCodes, s.ExitClose), 0)
+		return choice
+	})
+	formSegmented(&choice, false, m.ExitCloseNever(), m.ExitCloseSuccess(), m.ExitCloseAlways()).Label(m.ExitClose()).OnChange(func() {
 		if choice >= 0 && choice < len(exitCloseCodes) {
 			s.ExitClose, *changed = exitCloseCodes[choice], true
 		}
-	}
+	})
 }
 
 // exitCloseField is the host editor's override of the setting.
-func exitCloseField(c *ui.Context, m locales.Messages, f *hostForm) {
-	sideField(c, m.ExitClose(), func() {
-		formSegmented(c.Key("f:exitclose"), &f.exitCloseIdx, false, m.ExitCloseFollow(), m.ExitCloseNever(), m.ExitCloseSuccess(), m.ExitCloseAlways()).Label(m.ExitClose())
+func exitCloseField(m locales.Messages, f *hostForm) {
+	sideField(m.ExitClose(), func() {
+		formSegmented(&f.exitCloseIdx, false, m.ExitCloseFollow(), m.ExitCloseNever(), m.ExitCloseSuccess(), m.ExitCloseAlways()).Label(m.ExitClose())
 	})
 }
 

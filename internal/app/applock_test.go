@@ -338,7 +338,7 @@ func TestAppLockIdleAndSleep(t *testing.T) {
 		t.Fatal(err)
 	}
 	sleep()
-	tt.Frame()
+	frame(tt)
 	if a.appLocked() {
 		t.Fatal("locked on sleep while that is off")
 	}
@@ -411,9 +411,9 @@ func reopenLockApp(t *testing.T, a *App) (*App, *ui.Tester) {
 	b.lock.now = a.lock.now
 	b.Start()
 	b.withSecrets(nil)
-	tt := ui.NewTester(b.View, 1200, 760)
+	tt := newTester(t, b.View, 1200, 760)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "credential store unlocked", b.unlocked)
 	return b, tt
 }

@@ -31,7 +31,7 @@ func editorOn(t *testing.T, a *App, tt interface {
 	if err := chooseMenu(a, tt, "Edit"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 }
 
 // A remote file opens in the editor in a window of its own, on its own
@@ -57,14 +57,14 @@ func TestEditorWindow(t *testing.T) {
 
 	// Edit and save: the file is what the editor holds.
 	ed.st.Buffer.Set("two\nlines\n")
-	et.Frame()
+	frame(et)
 	if !et.HasText("Edited") {
 		t.Error("not marked edited")
 	}
 	waitFor(t, et, "window edited", func() bool { _, edited, _, _ := w.state(); return edited })
 	mustClick(t, et, "Save")
 	waitFor(t, et, "saved", func() bool { return read(file) == "two\nlines\n" && !ed.saving })
-	et.Frame()
+	frame(et)
 	if ed.st.Buffer.Modified() || et.HasText("Edited") {
 		t.Error("still edited after saving")
 	}
@@ -72,7 +72,7 @@ func TestEditorWindow(t *testing.T) {
 	// Changed on the server meanwhile: asks; reload takes the server's.
 	write(t, file, "changed elsewhere\n")
 	ed.st.Buffer.Set("mine\n")
-	et.Frame()
+	frame(et)
 	a.saveTab(ec, ed, false)
 	waitFor(t, et, "conflict", func() bool { return et.HasText("Changed on the server") })
 	mustClick(t, et, "Reload")
@@ -100,7 +100,7 @@ func TestEditorWindow(t *testing.T) {
 	// Closing with unsaved changes asks; Cancel keeps it, Don't Save
 	// closes it and its connection.
 	ed.st.Buffer.Set("unsaved\n")
-	et.Frame()
+	frame(et)
 	if w.userClose() {
 		t.Fatal("closed with unsaved changes")
 	}
@@ -133,7 +133,7 @@ func TestEditorWindowSaveOnClose(t *testing.T) {
 		t.Errorf("syntax %q", ed.lang)
 	}
 	ed.st.Buffer.Set("package other\n")
-	et.Frame()
+	frame(et)
 	w.userClose()
 	waitFor(t, et, "close question", func() bool { return et.HasText("Save changes to “main.go”?") })
 	// Save, the default button: the toolbar's Save shares the name.
@@ -151,8 +151,7 @@ func TestEditorLocalFile(t *testing.T) {
 	wins := fakeWindows(a)
 	file := filepath.Join(dir, "local.txt")
 	waitFor(t, tt, "listing", func() bool { return tt.HasText("local.txt") })
-	mustClick(t, tt, "local.txt")
-	mustClick(t, tt, "local.txt")
+	mustDoubleClick(t, tt, "local.txt")
 	w, et, ec := openedWindow(t, a, tt, wins, 1)
 	ed := shown(ec)
 	if !ec.ed.local || ec.s != nil || ed.st.Buffer.String() != "local.txt" {
@@ -160,7 +159,7 @@ func TestEditorLocalFile(t *testing.T) {
 	}
 	waitFor(t, et, "title", func() bool { title, _, _, _ := w.state(); return title == "local.txt — Local" })
 	ed.st.Buffer.Set("edited\n")
-	et.Frame()
+	frame(et)
 	mustClick(t, et, "Save")
 	waitFor(t, et, "saved", func() bool { return read(file) == "edited\n" && !ed.saving })
 	if n := len(fc.fs.transfers.List()); n != 0 {
@@ -195,7 +194,7 @@ func TestOpenConfirmations(t *testing.T) {
 		t.Fatalf("no large file question in %q", tt.Texts())
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if len(wins.list()) != 0 || tt.HasText("Open a large file?") {
 		t.Fatal("opened after cancel")
 	}
@@ -241,7 +240,7 @@ func TestOpenLargeBinaryRequiresBothConfirmations(t *testing.T) {
 		t.Fatal("size confirmation also opened binary content")
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if len(wins.list()) != 0 || fc.fs.openOpen || fc.fs.withOpen {
 		t.Fatal("binary cancel opened an editor")
 	}
@@ -357,8 +356,7 @@ func TestOpenWithDefaultApp(t *testing.T) {
 	}
 
 	// Choose the PDF's app before saving conf.ini can open an upload prompt.
-	mustClick(t, tt, "doc.pdf")
-	mustClick(t, tt, "doc.pdf")
+	mustDoubleClick(t, tt, "doc.pdf")
 	waitFor(t, tt, "open with", func() bool { return tt.HasText("Open “doc.pdf”") })
 	mustClick(t, tt, "Choose App…")
 	waitFor(t, tt, "chosen", func() bool { return launched(&chosen) })

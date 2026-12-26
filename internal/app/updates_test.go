@@ -37,9 +37,9 @@ func newUpdatesApp(t *testing.T, upd *fakeUpdates) (*App, *ui.Tester) {
 	}
 	t.Cleanup(a.Close)
 	a.Start()
-	tt := ui.NewTester(a.View, 1200, 1600)
+	tt := newTester(t, a.View, 1200, 1600)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	return a, tt
 }
 
@@ -50,9 +50,9 @@ func TestUpdateSettings(t *testing.T) {
 		t.Fatalf("automatic checks %v, want the settings' on", upd.automatic)
 	}
 	a.openSettings(prefGeneral)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "6 h")
-	tt.Frame()
+	frame(tt)
 	if a.Settings().UpdateIntervalHours != 6 {
 		t.Fatalf("interval %d, want 6", a.Settings().UpdateIntervalHours)
 	}
@@ -71,7 +71,7 @@ func TestUpdateSettings(t *testing.T) {
 	}
 
 	a.openSettings(prefAbout)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Check for Updates")
 	if upd.checks != 1 || a.page != pageSettings {
 		t.Fatalf("about check: %d checks, page %v", upd.checks, a.page)
@@ -81,10 +81,10 @@ func TestUpdateSettings(t *testing.T) {
 	// each opens the update window with its notes.
 	upd.available = "9.9.9"
 	a.openSettings(prefGeneral)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "View Update")
 	a.closeSettings()
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Update")
 	if upd.checks != 3 {
 		t.Fatalf("%d checks after view and status bar", upd.checks)

@@ -6,6 +6,7 @@ import (
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -111,62 +112,62 @@ func snippetModeLabel(enter bool) func(locales.Messages) string {
 
 // snippetVarsSheet asks for the variables of a snippet's body, one field
 // each, showing the body as it will be.
-func (a *App) snippetVarsSheet(c *ui.Context, m locales.Messages) {
-	f := a.snippets.vars
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &a.snippets.varsShowing, func() {
-		ui.Column(c).Width(440).Gap(theme.Space(3)).Shrink(1).MinHeight(0).Children(func() {
-			ui.Column(c).Gap(theme.Space(0.5)).Children(func() {
-				sheetTitle(c, m.SnippetVarsTitle())
-				ui.Text(c, f.name).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
-			})
-			sheetScroll(ui.Scroll(c.Key("snippet:vars")).Shrink(1).MinHeight(0)).Children(func() {
-				ui.Form(c, func() {
-					for i, v := range f.vars {
-						ui.Field(c, v.Name, func() {
-							in := formTextInput(c.Key("snippet:var:"+v.Name), &f.vals[i]).Label(v.Name).Font(a.termFamily())
-							if !v.HasDefault {
-								in.Placeholder(m.SnippetVarRequired())
-							}
-							if i == 0 {
-								in.AutoFocus()
-								a.snippets.varsHold.apply(c, f, in)
-							}
-							if in.Submitted() {
-								a.submitSnippetVars(m)
-							}
+func (a *App) snippetVarsSheet(m locales.Messages) {
+	anew(func() *snippetVarForm { return a.snippets.vars }, func(f *snippetVarForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		modal(&a.snippets.varsShowing, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(s.Width(440), s.Gap(theme.Space(3)), s.Shrink(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Gap(theme.Space(0.5))).Children(func() {
+					sheetTitle(m.SnippetVarsTitle())
+					ui.Text(val(func() string { return f.name })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted), s.SingleLine(true))
+				})
+				sheetScroll(ui.ScrollView().Key("snippet:vars").Style(s.Shrink(1), s.MinHeight(0))).Children(func() {
+					ui.Form(func() {
+						rows(func() []assets.SnippetVar { return f.vars }, func(i int, v assets.SnippetVar) {
+							ui.Field(v.Name, func() {
+								in := formTextInput(&f.vals[i]).OnSubmit(func() {
+									a.submitSnippetVars(m)
+								}).Label(v.Name).Style(s.Font(a.termFamily()))
+								if !v.HasDefault {
+									in.Placeholder(m.SnippetVarRequired())
+								}
+								if i == 0 {
+									in.AutoFocus()
+									a.snippets.varsHold.apply(f, in)
+								}
+							})
 						})
-					}
-					ui.Field(c, m.SnippetVarsPreview(), func() {
-						ui.Scroll(c.Key("snippet:vars:preview")).FillWidth().MaxHeight(theme.Space(30)).Radius(theme.RadiusSmall).
-							Background(a.contentSurfaceFill(tok.Inset)).Border(1, tok.Line).Children(func() {
-							ui.Column(c).FillWidth().Padding(theme.Space(2), theme.Space(2.5)).Children(func() {
-								ui.Text(c, assets.PreviewSnippet(f.body, f.values())).Font(a.termFamily()).FontSize(theme.Footnote)
+						ui.Field(m.SnippetVarsPreview(), func() {
+							ui.ScrollView().Key("snippet:vars:preview").Style(s.Width(s.Fill), s.MaxHeight(theme.Space(30)), s.Radius(theme.RadiusSmall), s.BorderWidth(1), s.BorderColor(tok.Line), s.Dynamic(val(func() s.Attr { return s.Background(a.contentSurfaceFill(tok.Inset)) }))).Children(func() {
+								ui.Column().Style(s.Width(s.Fill), s.Padding(theme.Space(2), theme.Space(2.5))).Children(func() {
+									ui.Text(val(func() string { return assets.PreviewSnippet(f.body, f.values()) })).Style(s.FontSize(theme.Footnote), s.Dynamic(val(func() s.Attr { return s.Font(a.termFamily()) })))
+								})
 							})
 						})
 					})
 				})
-			})
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Row(c).Gap(theme.Space(2)).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.snippets.varsShowing = false
-				}
-				if pill(c, f.to.submit(m), true, false, false) {
-					a.submitSnippetVars(m)
-				}
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.Danger))
+				})
+				ui.Row().Style(s.Gap(theme.Space(2))).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.snippets.varsShowing = false
+					})
+					pill(f.to.submit(m), true, false, false, func() {
+						a.submitSnippetVars(m)
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.snippets.varsShowing && a.snippets.vars == f {
-		a.closeSnippetVars()
-	}
+		when(func() bool { return !a.snippets.varsShowing && a.snippets.vars == f }, func() {
+			a.closeSnippetVars()
+		})
+	})
 }
 
 // snippetVarsNote is the line under a snippet's body in its sheet: the

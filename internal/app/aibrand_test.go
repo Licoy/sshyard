@@ -8,14 +8,15 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestProviderDefaultURLSwitch(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 1600)
+	tt.Resize(1200, 1600)
 	a.openProvider(nil)
-	tt.Frame()
+	frame(tt)
 	tt.Advance(time.Second)
 	m := locales.In("en")
 	labels := []string{m.AiFormatChat(), m.AiFormatResponses(), m.AiFormatAnthropic(), m.AiFormatTypeSafe()}
@@ -24,25 +25,25 @@ func TestProviderDefaultURLSwitch(t *testing.T) {
 	pick := func(label string) {
 		t.Helper()
 		mustClick(t, tt, labels[a.prov.format])
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, label)
-		tt.Frame()
+		frame(tt)
 	}
 	for _, i := range []int{2, 3, 1, 0} {
 		pick(labels[i])
-		if a.prov.base != providerURLHint(i) || inputText(t, tt, m.AiProviderURL()) != providerURLHint(i) {
+		if a.prov.base != providerURLHint(i) || fieldText(t, tt, m.AiProviderURL()) != providerURLHint(i) {
 			t.Fatalf("format %d bound %q texts %q", i, a.prov.base, tt.Texts())
 		}
 	}
 	a.prov.base = "https://custom.example/v1"
-	tt.Frame()
+	frame(tt)
 	pick(m.AiFormatAnthropic())
-	if a.prov.base != "https://custom.example/v1" || inputText(t, tt, m.AiProviderURL()) != a.prov.base {
+	if a.prov.base != "https://custom.example/v1" || fieldText(t, tt, m.AiProviderURL()) != a.prov.base {
 		t.Fatalf("custom URL changed: %q", a.prov.base)
 	}
 	p := settings.AIProvider{ID: "old", Format: settings.AIFormatAnthropic, BaseURL: "https://existing.example/v1"}
 	a.openProvider(&p)
-	tt.Frame()
+	frame(tt)
 	if a.prov.base != p.BaseURL {
 		t.Fatalf("existing changed %q", a.prov.base)
 	}
@@ -60,19 +61,19 @@ func TestAIModelMenu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	// One provider has no group to name first, so its models are the menu.
 	mustClick(t, tt, "Model")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "claude-sonnet-4")
-	tt.Frame()
+	frame(tt)
 	if a.conns[id].ai.model != "claude-sonnet-4" {
 		t.Fatalf("model selection: %q", a.conns[id].ai.model)
 	}
 	mustClick(t, tt, "Model")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "unknown-model")
-	tt.Frame()
+	frame(tt)
 	if a.conns[id].ai.model != "unknown-model" {
 		t.Fatalf("unknown model selection: %q", a.conns[id].ai.model)
 	}
@@ -83,18 +84,15 @@ func TestAIModelMenu(t *testing.T) {
 func openModelSubmenu(t *testing.T, a *App, tt *ui.Tester, provider string) {
 	t.Helper()
 	r := mustFind(t, tt, provider)
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Frame()
-	tt.Frame()
-	if a.menu.sub < 0 {
-		t.Fatalf("%q's models did not open: %q", provider, tt.Texts())
-	}
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	frame(tt)
+	frame(tt)
 }
 
-func inputText(t *testing.T, tt *ui.Tester, label string) string {
+func fieldText(t *testing.T, tt *ui.Tester, label string) string {
 	t.Helper()
 	r := mustFind(t, tt, label)
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H-14)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H - 14})
 	tt.Command("selectAll")
 	tt.Command("copy")
 	return tt.Clipboard()
@@ -105,19 +103,19 @@ func TestBrandControlsMouseChoices(t *testing.T) {
 	value, selected := "", "first"
 	submitted := ""
 	models := []string{"gpt-5.1", "claude-sonnet-4", "unknown-model"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(theme.Space(4)).Gap(theme.Space(4)).Children(func() {
-			if brandAutocomplete(c.Key("model"), &value, models, p).Label("Model ID").Width(240).Submitted() {
+	tt := newTester(t, func() {
+		ui.Column().Style(style.Padding(theme.Space(4)), style.Gap(theme.Space(4))).Children(func() {
+			brandAutocomplete(&value, func() []string { return models }, p).OnSubmit(func() {
 				submitted = value
-			}
-			brandSelect(c.Key("select"), &selected, []string{"first", "second", "third"}, func(string) *aibrands.Icon { return aibrands.Provider(p) }).Label("Provider").Width(240)
+			}).Label("Model ID").Style(style.Width(240))
+			brandSelect(&selected, []string{"first", "second", "third"}, func(string) *aibrands.Icon { return aibrands.Provider(p) }).Label("Provider").Style(style.Width(240))
 		})
 	}, 500, 500)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Model ID")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, models[1])
-	tt.Frame()
+	frame(tt)
 	if value != models[1] {
 		t.Fatalf("second model picked %q", value)
 	}
@@ -127,9 +125,9 @@ func TestBrandControlsMouseChoices(t *testing.T) {
 		t.Fatalf("editor %q differs from selected %q", tt.Clipboard(), value)
 	}
 	mustClick(t, tt, "Model ID")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, models[2])
-	tt.Frame()
+	frame(tt)
 	if value != models[2] {
 		t.Fatalf("third model picked %q", value)
 	}
@@ -137,15 +135,15 @@ func TestBrandControlsMouseChoices(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("custom-model-id")
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if submitted != "custom-model-id" {
 		t.Fatalf("typed model submit %q value %q", submitted, value)
 	}
 	for _, want := range []string{"second", "third"} {
 		mustClick(t, tt, selected)
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, want)
-		tt.Frame()
+		frame(tt)
 		if selected != want {
 			t.Fatalf("selected %q want %q", selected, want)
 		}

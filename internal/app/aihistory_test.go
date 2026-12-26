@@ -58,7 +58,7 @@ func TestChatHistory(t *testing.T) {
 		a.SendAI(id, q)
 		waitFor(t, tt, "reply to "+q, func() bool { return !c.ai.running && trailingText(c.ai.items) == "echo:"+q })
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("New Chat") || !tt.HasText("Chat History") {
 		t.Fatalf("header misses its chat buttons: %q", tt.Texts())
 	}
@@ -100,21 +100,21 @@ func TestChatHistory(t *testing.T) {
 	}
 
 	// The history lists them and opens one.
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Chat History")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("other question") || !tt.HasText("why is the disk full") {
 		t.Fatalf("history menu: %q", tt.Texts())
 	}
 	mustClick(t, tt, "other question")
-	tt.Frame()
+	frame(tt)
 	if c.ai.conv != second {
 		t.Fatalf("menu opened %q", c.ai.conv)
 	}
 
 	// Clearing asks first, then forgets it.
 	c.ai.drop = c.ai.conv
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Clear this chat?") {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
@@ -141,7 +141,7 @@ func TestChatHistory(t *testing.T) {
 
 	// The empty pane offers the recent ones; deleting the host forgets them.
 	id, _ = a.OpenAI(h.ID, openAt{}, 0)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Recent chats") || !tt.HasText("before close") {
 		t.Fatalf("no recent chats: %q", tt.Texts())
 	}

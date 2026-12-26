@@ -6,6 +6,7 @@ import (
 
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/theme"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -82,12 +83,12 @@ func (a *App) hostRowLabel(h assets.Host, favorite bool) string {
 	return label
 }
 
-func (a *App) hostSelectContent(c *ui.Context, empty string) func(string) {
+func (a *App) hostSelectContent(empty string) func(string) {
 	return func(id string) {
 		label := empty
 		if id != "" {
 			label = a.hostLabel(id)
 		}
-		ui.Text(c, label).FontSize(theme.Body).TextColor(currentTokens(c).Text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Text(label).Style(s.FontSize(theme.Body), s.TextColor(currentTokens().Text), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 	}
 }

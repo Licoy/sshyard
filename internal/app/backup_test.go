@@ -94,7 +94,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	if dst.backup == nil || !dst.backup.restore {
 		t.Fatal("restore sheet did not open")
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Restore from Backup") || !tt.HasText(filepath.Base(path)) {
 		t.Fatalf("restore sheet texts %q", tt.Texts())
 	}
@@ -129,7 +129,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	if s.SidebarWidth == 300 {
 		t.Fatal("this device's sidebar width was replaced")
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.BackupRestored(1, 2)) {
 		t.Fatalf("no success toast; texts %q", tt.Texts())
 	}
@@ -165,18 +165,18 @@ func TestBackupWithoutSecrets(t *testing.T) {
 func TestBackupPasswordChecks(t *testing.T) {
 	a, tt, dir := backupApp(t)
 	a.openSettings(prefBackup)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, en.ExportEllipsis())
-	tt.Frame()
+	frame(tt)
 	if a.backup == nil || !a.backup.secrets {
 		t.Fatal("export sheet did not open with secrets on")
 	}
 	// The first field takes typing at once.
 	for range 3 {
-		tt.Frame()
+		frame(tt)
 	}
 	tt.Type("short")
-	tt.Frame()
+	frame(tt)
 	if a.backup.password != "short" {
 		t.Fatalf("typed into the password field, it holds %q", a.backup.password)
 	}
@@ -211,7 +211,7 @@ func TestRestoreWrongPassword(t *testing.T) {
 func TestRestoreNotABackup(t *testing.T) {
 	a, tt, _ := backupApp(t)
 	a.openRestore(en, "/tmp/hosts.json", []byte(`{"hosts":[]}`), nil)
-	tt.Frame()
+	frame(tt)
 	if a.backup != nil || !tt.HasText(en.BackupOpenFailed("hosts.json", en.BackupNotBackup())) {
 		t.Fatalf("texts %q", tt.Texts())
 	}

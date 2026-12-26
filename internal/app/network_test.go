@@ -41,7 +41,7 @@ func TestJumpChainTerminalAndFiles(t *testing.T) {
 	if _, err := a.Store().Update(h); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if tip := a.hostTip(locales.In("en"), h); !strings.HasSuffix(tip, "via bastion-1") {
 		t.Errorf("tooltip %q", tip)
 	}
@@ -49,7 +49,7 @@ func TestJumpChainTerminalAndFiles(t *testing.T) {
 	c := a.focused()
 	// The jump host's password is asked for under its name.
 	waitFor(t, tt, "jump password prompt", func() bool { return a.prompting })
-	tt.Frame()
+	frame(tt)
 	if a.prompt.host.ID != b.ID || !tt.HasText("Jump host bastion-1: Enter the password for bastion-1 to connect.") {
 		t.Fatalf("prompt for %q: %q", a.prompt.host.Label(), tt.Texts())
 	}
@@ -130,18 +130,18 @@ func TestProxySheetAndEditor(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	mustClick(t, tt, "Settings")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Proxies")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(m.NoProxies()) {
 		t.Fatalf("settings: %q", tt.Texts())
 	}
 	a.openProxyForm(nil, nil) // the "New Proxy" button, below the fold
-	tt.Frame()
+	frame(tt)
 	f := a.proxyForm
 	f.name, f.address, f.user = "office", "127.0.0.1", "pu"
 	f.kind = 1
-	tt.Frame()
+	frame(tt)
 	f.port, f.password = "3128", "proxy-secret"
 	mustClick(t, tt, "Save")
 	if a.proxyForm != nil {
@@ -158,7 +158,7 @@ func TestProxySheetAndEditor(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(a.p.DataDir, "hosts.json")); strings.Contains(string(b), "proxy-secret") {
 		t.Error("proxy password in hosts.json")
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("office") || !tt.HasText("HTTP · 127.0.0.1:3128 · pu") {
 		t.Errorf("proxy row: %q", tt.Texts())
 	}
@@ -166,21 +166,21 @@ func TestProxySheetAndEditor(t *testing.T) {
 	mustClick(t, tt, "Close Settings")
 	a.openEditor(nil)
 	a.form.netOpen = true
-	tt.Frame()
+	frame(tt)
 	a.form.name, a.form.address, a.form.user = "web", "10.0.0.5", "root"
 	hf := a.form
-	hf.proxy = proxyNew // "New proxy…" chosen in the select
-	tt.Frame()
+	chooseNewProxy(t, tt)
+	frame(tt)
 	if a.proxyForm == nil || a.editing || hf.proxy != "" {
 		t.Fatalf("New proxy…: sheet %v, editing %v, proxy %q", a.proxyForm != nil, a.editing, hf.proxy)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.form != hf {
 		t.Fatal("the editor was dropped behind the proxy sheet")
 	}
 	a.proxyForm.name, a.proxyForm.address = "socks", "127.0.0.1"
 	mustClick(t, tt, "Save")
-	tt.Frame()
+	frame(tt)
 	if p, _ := a.Store().Proxy(hf.proxy); !a.editing || a.form != hf || p.Name != "socks" {
 		t.Fatalf("back to the editor: editing %v, proxy %q", a.editing, hf.proxy)
 	}
@@ -205,7 +205,7 @@ func TestProxySheetAndEditor(t *testing.T) {
 	}
 	// The editor shows the network section open for it.
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	if !a.form.netOpen || !tt.HasText("Network") || a.form.proxy != socks.ID {
 		t.Errorf("editor network: open %v, proxy %q", a.form.netOpen, a.form.proxy)
 	}
@@ -234,7 +234,7 @@ func TestConnectThroughProxy(t *testing.T) {
 	a.Connect(h.ID, openAt{})
 	c := a.focused()
 	waitFor(t, tt, "proxy failure", func() bool { return c.s.Status().State == session.Failed })
-	tt.Frame()
+	frame(tt)
 	want := "Proxy authentication failed at office. Check the proxy’s username and password in Settings."
 	if got := a.statusText(m, c.host, c.s.Status(), time.Now()); got != want || a.prompting {
 		t.Fatalf("status %q, prompting %v", got, a.prompting)

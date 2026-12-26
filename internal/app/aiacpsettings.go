@@ -15,6 +15,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -202,172 +203,210 @@ func commandLine(command string, args []string) string {
 	return strings.Join(append([]string{filepath.Base(command)}, args...), " ")
 }
 
-func (a *App) acpSheet(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	if a.acpForm == nil {
-		return
-	}
-	f := a.acpForm
-	sheet(ui.Modal(c.Key("acpconfig"), &a.acpOpen, func() {
-		ui.Column(c).Gap(theme.Space(3)).Width(480).Children(func() {
-			sheetTitle(c, m.AiACPConfigure())
-			ui.Text(c, m.AiACPConfigNote()).FontSize(theme.Footnote).FillWidth().TextColor(tok.TextMuted)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.AiACPDetected()).FontSize(theme.Footnote).FontWeight(600).TextColor(tok.TextMuted)
-				ui.Spacer(c)
-				if (IconButton{Icon: icons.Refresh, Label: m.AiACPDetectAgain(), Disabled: f.scanning, Size: Small}).Clicked(c, "acp:rescan") {
-					a.scanACP(f, true)
-				}
-			})
-			card(c, tok).FillWidth().Padding(theme.Space(1)).Gap(theme.Space(0.5)).Children(func() {
-				switch {
-				case f.scanning && len(f.agents) == 0:
-					ui.Row(c).Padding(theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c).Size(14, 14)
-						ui.Text(c, m.AiACPDetecting()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+func (a *App) acpSheet(m locales.Messages, tok theme.Tokens) {
+	show(func() bool { return !(a.acpForm == nil) }, func() {
+		anew(func() *acpForm { return a.acpForm }, func(f *acpForm) {
+			modal(&a.acpOpen, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(theme.Space(3)), style.Width(480)).Children(func() {
+					sheetTitle(m.AiACPConfigure())
+					ui.Text(m.AiACPConfigNote()).Style(style.FontSize(theme.Footnote), style.Width(style.Fill), style.TextColor(tok.TextMuted))
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+						ui.Text(m.AiACPDetected()).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.TextColor(tok.TextMuted))
+						ui.Spacer()
+						liveIconButton(func() IconButton {
+							return IconButton{Icon: icons.Refresh, Label: m.AiACPDetectAgain(), Disabled: f.scanning, Size: Small}
+						}, func() {
+							a.scanACP(f, true)
+						})
 					})
-				case len(f.agents) == 0:
-					ui.Text(c, m.AiACPNoneDetected()).FontSize(theme.Footnote).FillWidth().TextColor(tok.TextMuted).Padding(theme.Space(2))
-				}
-				for _, ag := range f.agents {
-					a.acpAgentRow(c, m, tok, f, ag)
-				}
+					card(tok).Style(style.Width(style.Fill), style.Padding(theme.Space(1)), style.Gap(theme.Space(0.5))).Children(func() {
+						anew(func() int {
+							switch {
+							case f.scanning && len(f.agents) == 0:
+								return 1
+							case len(f.agents) == 0:
+								return 2
+							}
+							return 0
+						}, func(v int) {
+							switch v {
+							case 1: // f.scanning && len(f.agents) == 0
+								ui.Row().Style(style.Padding(theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+									ui.Spinner().Style(style.Width(14), style.Height(14))
+									ui.Text(m.AiACPDetecting()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+								})
+							case 2: // len(f.agents) == 0
+								ui.Text(m.AiACPNoneDetected()).Style(style.FontSize(theme.Footnote), style.Width(style.Fill), style.TextColor(tok.TextMuted), style.Padding(theme.Space(2)))
+							}
+						})
+						rows(func() []detect.Agent { return f.agents }, func(_ int, ag detect.Agent) {
+							a.acpAgentRow(m, tok, f, ag)
+						})
+					})
+					ui.Text(m.AiACPCustom()).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.TextColor(tok.TextMuted))
+					show(func() bool { return len(f.customs) > 0 }, func() {
+						card(tok).Style(style.Width(style.Fill), style.Padding(theme.Space(1)), style.Gap(theme.Space(0.5))).Children(func() {
+							rows(func() []settings.ACPConfig { return f.customs }, func(i int, cfg settings.ACPConfig) {
+								a.acpCustomRow(m, tok, f, i, cfg)
+							})
+						})
+					})
+					show(func() bool { return f.adding }, func() {
+						ui.Field(m.AiACPCommand(), func() {
+							in := formTextInput(&f.command).Label(m.AiACPCommand()).AutoFocus()
+							f.hold.apply(f, in)
+						})
+						ui.Field(m.AiACPArgs(), func() {
+							formTextArea(&f.args).Label(m.AiACPArgs()).Style(style.Width(style.Fill), style.Height(100))
+						})
+						ui.Text(m.AiACPArgsNote()).Style(style.FontSize(theme.Caption), style.Width(style.Fill), style.TextColor(tok.TextMuted))
+						ui.Row().Style(style.Gap(theme.Space(2))).Children(func() {
+							pill(m.AiACPAddCommand(), false, false, false, func() {
+								f.addCustom(m)
+							})
+						})
+					}, func() {
+						ui.Row().Style(style.Gap(theme.Space(2))).Children(func() {
+							pill(m.AiACPAddCustom(), false, false, false, func() {
+								f.adding, f.err = true, ""
+							})
+						})
+					})
+					show(func() bool { return f.err != "" }, func() {
+						ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+					})
+					ui.Row().Style(style.Gap(theme.Space(2))).Children(func() {
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							a.acpOpen = false
+						})
+						pill(m.Save(), true, false, false, func() {
+							a.saveACP(m)
+						})
+					})
+				})
 			})
-			ui.Text(c, m.AiACPCustom()).FontSize(theme.Footnote).FontWeight(600).TextColor(tok.TextMuted)
-			if len(f.customs) > 0 {
-				card(c, tok).FillWidth().Padding(theme.Space(1)).Gap(theme.Space(0.5)).Children(func() {
-					for i, cfg := range f.customs {
-						a.acpCustomRow(c, m, tok, f, i, cfg)
-					}
-				})
-			}
-			if f.adding {
-				ui.Field(c, m.AiACPCommand(), func() {
-					in := formTextInput(c.Key("acpcommand"), &f.command).Label(m.AiACPCommand()).AutoFocus()
-					f.hold.apply(c, f, in)
-				})
-				ui.Field(c, m.AiACPArgs(), func() { formTextArea(c.Key("acpargs"), &f.args).Label(m.AiACPArgs()).FillWidth().Height(100) })
-				ui.Text(c, m.AiACPArgsNote()).FontSize(theme.Caption).FillWidth().TextColor(tok.TextMuted)
-				ui.Row(c).Gap(theme.Space(2)).Children(func() {
-					if pill(c, m.AiACPAddCommand(), false, false, false) {
-						f.addCustom(m)
-					}
-				})
-			} else {
-				ui.Row(c).Gap(theme.Space(2)).Children(func() {
-					if pill(c, m.AiACPAddCustom(), false, false, false) {
-						f.adding, f.err = true, ""
-					}
-				})
-			}
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Row(c).Gap(theme.Space(2)).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.acpOpen = false
-				}
-				if pill(c, m.Save(), true, false, false) {
-					a.saveACP(m)
-				}
+			when(func() bool { return !a.acpOpen }, func() {
+				a.acpForm = nil
 			})
 		})
-	}), tok)
-	if !a.acpOpen {
-		a.acpForm = nil
-	}
+	})
 }
 
-func (a *App) acpAgentRow(c *ui.Context, m locales.Messages, tok theme.Tokens, f *acpForm, ag detect.Agent) {
-	detail, tint := commandLine(ag.Command, ag.Args), ui.Color{}
+func (a *App) acpAgentRow(m locales.Messages, tok theme.Tokens, f *acpForm, ag detect.Agent) {
+	detail, tint := commandLine(ag.Command, ag.Args), style.Color{}
 	switch {
 	case ag.Missing:
 		detail, tint = m.AiACPNeedsAdapter(ag.Package), tok.Warning
 	case ag.Fetch:
 		detail = m.AiACPViaNpx()
 	}
-	on := f.added[ag.ID]
+	on := func() bool { return f.added[ag.ID] }
 	// An agent missing its adapter can be taken off, not added.
-	acpChoiceRow(c, tok, "acp:agent:"+ag.ID, ag.Name, ag.Version, detail, tint, on, ag.Missing && !on, func() {
-		if icon := aibrands.Agent(ag.ID); icon != nil {
-			brandImage(c, icon, 20)
-		} else {
-			softTile(c, icons.Robot, tok.TextMuted, 20)
+	{
+		type made struct {
+			a bool
+			b bool
 		}
-	}, func() { f.added[ag.ID], f.err = !on, "" })
+		anew(func() made { return made{on(), ag.Missing && !on()} }, func(v made) {
+			acpChoiceRow(tok, "acp:agent:"+ag.ID, ag.Name, ag.Version, detail, tint, v.a, v.b, func() {
+				if icon := aibrands.Agent(ag.ID); icon != nil {
+					brandImage(icon, 20)
+				} else {
+					softTile(icons.Robot, tok.TextMuted, 20)
+				}
+			}, func() { f.added[ag.ID], f.err = !on(), "" })
+		})
+	}
 }
 
-func (a *App) acpCustomRow(c *ui.Context, m locales.Messages, tok theme.Tokens, f *acpForm, i int, cfg settings.ACPConfig) {
-	ui.Row(c.Key("acp:custom:" + strconv.Itoa(i))).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(2.5)).AlignItems(ui.Center).Children(func() {
-		softTile(c, icons.Terminal, tok.TextMuted, 20)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(theme.Space(0.5)).Children(func() {
-			ui.Text(c, acpName(cfg)).FontSize(theme.Body).FontWeight(600).SingleLine()
-			ui.Text(c, commandLine(cfg.Command, cfg.Args)).FontSize(theme.Caption).TextColor(tok.TextMuted).FillWidth()
+func (a *App) acpCustomRow(m locales.Messages, tok theme.Tokens, f *acpForm, i int, cfg settings.ACPConfig) {
+	ui.Row().Key("acp:custom:"+strconv.Itoa(i)).Style(style.Width(style.Fill), style.Padding(theme.Space(2)), style.Gap(theme.Space(2.5)), style.Align(style.Center)).Children(func() {
+		softTile(icons.Terminal, tok.TextMuted, 20)
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(theme.Space(0.5))).Children(func() {
+			ui.Text(acpName(cfg)).Style(style.FontSize(theme.Body), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(commandLine(cfg.Command, cfg.Args)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.Width(style.Fill))
 		})
-		if (IconButton{Icon: icons.Delete, Label: m.AiACPRemove(acpName(cfg)), Size: Small, Danger: true}).Clicked(c, "acp:remove:"+strconv.Itoa(i)) {
+		IconButton{Icon: icons.Delete, Label: m.AiACPRemove(acpName(cfg)), Size: Small, Danger: true}.Show(func() {
 			f.customs = slices.Delete(slices.Clone(f.customs), i, i+1)
-		}
+		})
 	})
 }
 
 // acpChoiceRow is one agent of the ACP sheet's list: its icon, name,
 // version and a line below; a click adds or takes it off.
-func acpChoiceRow(c *ui.Context, tok theme.Tokens, key, name, version, detail string, tint ui.Color, on, disabled bool, lead, toggle func()) {
-	row := ui.ButtonBase(c.Key(key)).Label(name).Checked(on).Disabled(disabled).FillWidth().
-		Padding(theme.Space(2)).Gap(theme.Space(2.5)).AlignItems(ui.Center).Justify(ui.Start).Radius(theme.RadiusControl)
-	switch {
-	case on:
-		row.Background(tok.Accent.Alpha(accentWash(tok)))
-	case disabled:
-		row.Opacity(0.7)
-	case row.Hovered():
-		row.Background(tok.Hover)
-	}
-	if !disabled {
-		row.Cursor(ui.CursorPointer)
-	}
-	if tint == (ui.Color{}) {
+func acpChoiceRow(tok theme.Tokens, key, name, version, detail string, tint style.Color, on, disabled bool, lead, toggle func()) {
+	row := ui.ButtonBase().Key(key).Label(name).Checked(on).Disabled(disabled).Style(style.Width(style.Fill), style.Padding(theme.Space(2)), style.Gap(theme.Space(2.5)), style.Align(style.Center), style.Justify(style.Start), style.Radius(theme.RadiusControl))
+	rowOver := hoverOf(row)
+	row.Style(style.Dynamic(val(func() style.Attr {
+		switch {
+		case on:
+
+			return style.Of(style.Background(tok.Accent.Alpha(accentWash(tok))))
+		case disabled:
+
+			return style.Opacity(0.7)
+		case rowOver():
+
+			return style.Of(style.Background(tok.Hover))
+		}
+		return style.Of()
+	})))
+	row.Style(style.Dynamic(val(func() style.Attr {
+		if !disabled {
+			return style.Of(style.Cursor(style.CursorPointer))
+		}
+		return style.Of()
+	})))
+	if tint == (style.Color{}) {
 		tint = tok.TextMuted
 	}
-	row.TextColor(tok.Text).Children(func() {
+	row.Style(style.TextColor(tok.Text)).Children(func() {
 		lead()
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(theme.Space(0.5)).Children(func() {
-			ui.Row(c).Gap(theme.Space(1.5)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, name).FontSize(theme.Body).FontWeight(600).SingleLine()
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(theme.Space(0.5))).Children(func() {
+			ui.Row().Style(style.Gap(theme.Space(1.5)), style.Align(style.Center)).Children(func() {
+				ui.Text(name).Style(style.FontSize(theme.Body), style.FontWeight(600), style.SingleLine(true))
 				if version != "" {
-					ui.Text(c, version).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+					ui.Text(version).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 				}
 			})
 			if detail != "" {
-				ui.Text(c, detail).FontSize(theme.Caption).TextColor(tint).FillWidth()
+				ui.Text(detail).Style(style.FontSize(theme.Caption), style.TextColor(tint), style.Width(style.Fill))
 			}
 		})
 		if on {
-			ui.Icon(c, icons.Check.SVG).Size(16, 16).Shrink(0).TextColor(tok.Accent)
+			ui.Icon(icons.Check.SVG).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.TextColor(tok.Accent))
 		}
 	})
-	if row.Clicked() && !disabled {
-		toggle()
-	}
+	row.OnClick(func() {
+		if !disabled {
+			toggle()
+		}
+	})
 }
 
-func (a *App) agentChip(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages, fit aiFit) ui.Element {
-	ch := chip{Icon: icons.Robot, Tip: m.AiBackend(), Label: m.AiBackendUnavailable(), Tint: tok.Warning}
-	cur, curOK := a.settings.ACP(cn.ai.agent)
-	switch {
-	case cn.ai.agent == "builtin":
-		ch.Label, ch.Tint = m.AiBuiltin(), ui.Color{}
-	case curOK:
-		ch.Label, ch.Tint = acpName(cur), ui.Color{}
-		ch.Brand = aibrands.Agent(cur.Agent)
+func (a *App) agentChip(cn *conn, tok theme.Tokens, m locales.Messages, fit func() aiFit) ui.Element {
+	cur := func() settings.ACPConfig { v, _ := a.settings.ACP(cn.ai.agent); return v }
+	curOK := func() bool { _, v := a.settings.ACP(cn.ai.agent); return v }
+	get := func() chip {
+		ch := chip{Icon: icons.Robot, Tip: m.AiBackend(), Label: m.AiBackendUnavailable(), Tint: tok.Warning}
+		switch {
+		case cn.ai.agent == "builtin":
+			ch.Label, ch.Tint = m.AiBuiltin(), style.Color{}
+		case curOK():
+			ch.Label, ch.Tint = acpName(cur()), style.Color{}
+			ch.Brand = aibrands.Agent(cur().Agent)
+		}
+		return ch.fit(m, fit(), 0)
 	}
-	return a.menuChip(c, "aiagent:"+strconv.Itoa(cn.id), ch.fit(m, fit, 0), func() []menuEntry {
+	return a.menuChip("aiagent:"+strconv.Itoa(cn.id), get, func() []menuEntry {
 		builtin := cn.ai.agent == "builtin"
 		out := []menuEntry{{Icon: icons.Robot, Label: m.AiBuiltin(), Checked: builtin, Disabled: !builtin && cn.ai.interrupting,
 			Do: func() { a.setAIAgent(cn, "builtin") }}}
 		names := acpNames(a.settings.AIACPAgents)
 		for i, cfg := range a.settings.AIACPAgents {
-			on := curOK && cur.ID == cfg.ID
+			on := curOK() && cur().ID == cfg.ID
 			backend := "acp:" + cfg.ID
 			// An external agent's tools reach SSH hosts only.
 			e := menuEntry{Icon: icons.Robot, Label: names[i], Checked: on, Disabled: !on && (!hasSSH(cn.host) || cn.ai.interrupting), Do: func() {
@@ -472,40 +511,49 @@ func (a *App) stopACPProbes() {
 
 // acpOptionChips asks for the model and thinking level as soon as the
 // pane is shown. Panes share the probe, including a failure until retry.
-func (a *App) acpOptionChips(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages, fit aiFit) {
-	cfg, ok := a.settings.ACP(cn.ai.agent)
-	if !ok {
-		return
-	}
-	opts, probe := a.acpOptions(cn, cfg)
-	if probe == nil && cn.ai.acp == nil && cn.ai.acpRefused.category == "" {
-		a.startACPProbe(cfg)
-	}
-	model, hasModel := firstOption(opts, acp.CategoryModel)
-	ch := chip{Icon: icons.Model, Tip: m.AiModel(), Label: m.AiACPAgentDefault()}
-	if hasModel {
-		ch.Label = optionName(model)
-		ch.Brand = acpModelBrand(model.Current)
-	}
-	if cn.ai.acpRefused.category != "" {
-		ch.Tint, ch.Tip = tok.Warning, m.AiACPModelFailed()
-		if cn.ai.acpRefused.category == acp.CategoryThought {
-			ch.Tip = m.AiACPThoughtFailed()
-		}
-	}
-	a.menuChip(c, "acpmodel:"+strconv.Itoa(cn.id), ch.fit(m, fit, aiModelShort), func() []menuEntry {
-		return a.acpModelEntries(cn, cfg, m)
-	})
-	if thought, ok := firstOption(opts, acp.CategoryThought); ok {
-		tc := chip{Icon: icons.Thinking, Tip: m.AiThinkingLevel(), Label: optionName(thought)}.meter(tok, thought.Current).fit(m, fit, 0)
-		a.menuChip(c, "acpeffort:"+strconv.Itoa(cn.id), tc, func() []menuEntry {
-			out := a.acpOptionEntries(cn, cfg, thought, false)
-			if cn.ai.acpRefused.category == acp.CategoryThought {
-				out = append(out, menuSep, a.clearACPChoiceEntry(cn, cfg, m))
-			}
-			return out
+func (a *App) acpOptionChips(cn *conn, tok theme.Tokens, m locales.Messages, fit func() aiFit) {
+	cfg := func() settings.ACPConfig { v, _ := a.settings.ACP(cn.ai.agent); return v }
+	ok := func() bool { _, v := a.settings.ACP(cn.ai.agent); return v }
+	show(ok, func() {
+		opts := func() []acp.Option { v, _ := a.acpOptions(cn, cfg()); return v }
+		when(func() bool {
+			_, probe := a.acpOptions(cn, cfg())
+			return probe == nil && cn.ai.acp == nil && cn.ai.acpRefused.category == ""
+		}, func() {
+			a.startACPProbe(cfg())
 		})
-	}
+		ch := func() chip {
+			model, hasModel := firstOption(opts(), acp.CategoryModel)
+			ch := chip{Icon: icons.Model, Tip: m.AiModel(), Label: m.AiACPAgentDefault()}
+			if hasModel {
+				ch.Label = optionName(model)
+				ch.Brand = acpModelBrand(model.Current)
+			}
+			if cn.ai.acpRefused.category != "" {
+				ch.Tint, ch.Tip = tok.Warning, m.AiACPModelFailed()
+				if cn.ai.acpRefused.category == acp.CategoryThought {
+					ch.Tip = m.AiACPThoughtFailed()
+				}
+			}
+			return ch
+		}
+		a.menuChip("acpmodel:"+strconv.Itoa(cn.id), func() chip { return ch().fit(m, fit(), aiModelShort) }, func() []menuEntry {
+			return a.acpModelEntries(cn, cfg(), m)
+		})
+		thought := func() acp.Option { v, _ := firstOption(opts(), acp.CategoryThought); return v }
+		show(func() bool { _, ok := firstOption(opts(), acp.CategoryThought); return ok }, func() {
+			a.menuChip("acpeffort:"+strconv.Itoa(cn.id), func() chip {
+				o := thought()
+				return chip{Icon: icons.Thinking, Tip: m.AiThinkingLevel(), Label: optionName(o)}.meter(tok, o.Current).fit(m, fit(), 0)
+			}, func() []menuEntry {
+				out := a.acpOptionEntries(cn, cfg(), thought(), false)
+				if cn.ai.acpRefused.category == acp.CategoryThought {
+					out = append(out, menuSep, a.clearACPChoiceEntry(cn, cfg(), m))
+				}
+				return out
+			})
+		})
+	})
 }
 
 func (a *App) acpModelEntries(cn *conn, cfg settings.ACPConfig, m locales.Messages) []menuEntry {

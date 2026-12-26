@@ -2,7 +2,6 @@ package app
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -110,121 +110,159 @@ func tabWheelStep(rest, d float32, precise bool, narrowest float32) (int, float3
 // popover of a button after them, and the button for a new tab follows;
 // the wheel, or a touchpad either way, moves along them, and the active
 // one comes back into view once another is chosen.
-func (a *App) tabs(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	area := ui.Row(c.Key("tabarea")).Grow(1).Shrink(1).MinWidth(0).FillHeight().Gap(tabGap).AlignItems(ui.End).ClipX()
-	active := -1
-	if a.page == pageWorkspace {
-		active = a.ws.Active
+func (a *App) tabs(m locales.Messages, tok theme.Tokens) {
+	w := a.winState
+	area := ui.Row().Key("tabarea").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(tabGap), style.Align(style.End), style.Overflow(style.ClipX))
+	size := area.Size()
+	a.tabFit = len(a.ws.Tabs)
+	type strip struct {
+		room                    float32
+		n, active, start, width int
+		wheeled                 bool
 	}
-	room := area.Bounds().W - tabAddWidth
-	keep := active
-	if active >= 0 && active < len(a.ws.Tabs) {
-		if id := a.ws.Tabs[active].ID; id != a.tabKept {
-			a.tabKept, a.tabWheeled = id, false
-		}
-	}
-	if a.tabWheeled {
-		keep = -1 // scrolled away from the active one
-	}
-	n := len(a.ws.Tabs)
-	_, narrowest := tabWidths(a.settings.TabWidth)
-	start, k := tabsShown(n, keep, a.tabStart, room, narrowest)
-	a.tabStart = start
-	area.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind != ui.InputScroll || k >= n || ev.Mods&ui.Ctrl != 0 {
-			return false
-		}
-		d := ev.DY
-		if ev.DX*ev.DX > ev.DY*ev.DY {
-			d = ev.DX
-		}
-		step, rest := tabWheelStep(a.tabWheel, d, ev.Precise, narrowest)
-		a.tabWheel = rest
-		if to := min(max(a.tabStart+step, 0), n-k); to != a.tabStart {
-			a.tabStart, a.tabWheeled = to, true
-		}
-		return true
-	})
-	if room != a.tabRoom {
-		// Measured anew (a resize): lay the tabs out again for it.
-		a.tabRoom = room
-		c.Invalidate()
-	}
-	// A tab, or a pane's header, dropped on the bar off the tabs goes
-	// after the last.
-	var last *layout.Tab
-	if n > 0 {
-		last = a.ws.Tabs[n-1]
-	}
-	s, toEnd := ui.DragOver[dragSession](area)
-	toEnd = toEnd && last != nil && s.press.canReorder() && a.tabTakes(s, last)
-	if s, ok := ui.Drop[dragSession](area); ok && last != nil && s.press.canReorder() && a.tabTakes(s, last) {
-		id := last.ID
-		if s.Tab == 0 {
-			a.post(func() { a.paneToTab(s.ID, id, true) })
-		} else if a.ws.MoveTab(s.Tab, id, true) {
-			a.saveLayout()
-			c.Invalidate()
-		}
-	}
-	// A copy: closing tabs from one's menu changes the list as it builds.
-	shown := slices.Clone(a.ws.Tabs[start : start+k])
-	// Read when the tabs paint, once all have been built.
-	hovered := make([]bool, len(shown))
-	fill := a.contentFill(tok.Canvas, canvasAlpha)
-	topPad := tabTopPad(c, a.win)
-	area.Children(func() {
-		if len(shown) > 0 {
-			lead := float32(tabInset)
-			if !a.sidebarHidden() {
-				lead = 0 // the first tab stands on the sidebar's separator
+	narrow := func() float32 { _, n := tabWidths(a.settings.TabWidth); return n }
+	ui.Watch(val(func() strip {
+		return strip{size.Get().Width - tabAddWidth, len(a.ws.Tabs), a.activeTabID(), a.tabStart, int(narrow()), a.tabWheeled}
+	}), func(v, _ strip) {
+		a.in(w, func() {
+			start, fit, kept, wheeled := a.tabStart, a.tabFit, a.tabKept, a.tabWheeled
+			if v.active != 0 && v.active != a.tabKept {
+				a.tabKept, a.tabWheeled = v.active, false
 			}
-			track := ui.Row(c.Key("tabs")).Shrink(1).MinWidth(0).Height(tabHeight+topPad).Padding(0, tabInset, 0, lead).Gap(tabGap).AlignItems(ui.End)
-			if toEnd {
-				// Where it goes: after the last tab shown.
-				foot := max(bandHeight(c)-tabHeight, 0)
-				track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X + r.W - tabInset, Y: r.Y + topPad + 6, W: 2, H: r.H - topPad - foot - 12}, tok.Accent, 1)
-				})
+			keep := slices.IndexFunc(a.ws.Tabs, func(t *layout.Tab) bool { return t.ID == v.active })
+			if a.tabWheeled {
+				keep = -1 // scrolled away from the active one
 			}
-			track.Children(func() {
-				for j, t := range shown {
-					i := start + j
-					a.tab(c, m, tok, fill, t, i, i == active, j, hovered, active-start)
-				}
-			})
-		}
-		// The buttons after the tabs, level with their text.
-		barLine(c, "tabbtns").Gap(tabGap).Children(func() {
-			if k < len(a.ws.Tabs) {
-				a.moreTabs(c, m, tok, start, k)
-			} else {
-				a.tabsOpen = false
-			}
-			// With no tab, the welcome page leads to a new one.
-			if len(a.ws.Tabs) > 0 {
-				a.newTabButton(c, m)
+			a.tabRoom = v.room
+			a.tabStart, a.tabFit = tabsShown(v.n, keep, a.tabStart, v.room, narrow())
+			if start != a.tabStart || fit != a.tabFit || kept != a.tabKept || wheeled != a.tabWheeled {
+				changes.Changed()
 			}
 		})
 	})
+	area.OnScroll(func(ev ui.ScrollEvent) (took bool) {
+		a.in(w, func() {
+			n := len(a.ws.Tabs)
+			if a.tabFit >= n || ev.Mods&ui.Ctrl != 0 {
+				return
+			}
+			d := ev.DY
+			if ev.DX*ev.DX > ev.DY*ev.DY {
+				d = ev.DX
+			}
+			step, rest := tabWheelStep(a.tabWheel, d, ev.Precise, narrow())
+			a.tabWheel = rest
+			if to := min(max(a.tabStart+step, 0), n-a.tabFit); to != a.tabStart {
+				a.tabStart, a.tabWheeled = to, true
+				changes.Changed()
+			}
+			took = true
+		})
+		return took
+	})
+	// A tab, or a pane's header, dropped on the bar off the tabs goes
+	// after the last.
+	last := func(s dragSession) *layout.Tab {
+		if n := len(a.ws.Tabs); n > 0 && s.press.canReorder() && a.tabTakes(s, a.ws.Tabs[n-1]) {
+			return a.ws.Tabs[n-1]
+		}
+		return nil
+	}
+	toEnd := ui.NewSignal(false)
+	area.OnDragOver(func(s dragSession, over bool) {
+		a.in(w, func() { toEnd.Set(over && last(s) != nil) })
+	}).OnDragMove(func(s dragSession, at ui.Point) {
+		a.in(w, func() {
+			s.press.move(at, bandHeight())
+			toEnd.Set(last(s) != nil)
+		})
+	}).OnDrop(func(s dragSession, _ ui.Point) {
+		a.in(w, func() {
+			if t := last(s); t != nil {
+				a.dropOnTab(s, t.ID, true)
+			}
+		})
+	})
+	shown := func() []*layout.Tab {
+		n := len(a.ws.Tabs)
+		from := min(max(a.tabStart, 0), n)
+		return slices.Clone(a.ws.Tabs[from:min(from+a.tabFit, n)])
+	}
+	hovered := ui.NewSignal(0) // the ID of the tab under the pointer
+	area.Children(func() {
+		show(func() bool { return len(a.ws.Tabs) > 0 }, func() {
+			ui.Row().Key("tabs").Style(style.Shrink(1), style.MinWidth(0), style.Gap(tabGap), style.Align(style.End),
+				style.Dynamic(val(func() style.Attr {
+					lead := float32(tabInset)
+					if !a.sidebarHidden() {
+						lead = 0 // the first tab stands on the sidebar's separator
+					}
+					return style.Of(style.Height(tabHeight+tabTopPad(a.win)), style.Padding(0, tabInset, 0, lead))
+				}))).Children(func() {
+				each(shown, func(t *layout.Tab) int { return t.ID }, func(t *layout.Tab) { a.tab(m, tok, t, shown, hovered) })
+				ui.Show(toEnd, func() {
+					// Where it goes: after the last tab shown.
+					ui.Box().PassThrough(true).Style(style.Position(style.Absolute), style.Right(tabInset-2), style.Width(2), style.Height(tabHeight-12), style.Top(val(func() style.Length { return style.Px(tabTopPad(a.win) + 6) })), style.Radius(1), style.Background(tok.Accent))
+				})
+			})
+		})
+		// The buttons after the tabs, level with their text.
+		barLine("tabbtns").Style(style.Gap(tabGap)).Children(func() {
+			show(func() bool { return a.tabFit < len(a.ws.Tabs) }, func() {
+				ui.OnCleanup(func() { w.tabsOpen = false })
+				a.moreTabs(m, tok, shown)
+			})
+			// With no tab, the welcome page leads to a new one.
+			show(func() bool { return len(a.ws.Tabs) > 0 }, func() { a.newTabButton(m) })
+		})
+	})
+}
+
+// activeTabID is the ID of the tab the window shows, 0 for none.
+func (a *App) activeTabID() int {
+	if a.page != pageWorkspace || a.ws.Active < 0 || a.ws.Active >= len(a.ws.Tabs) {
+		return 0
+	}
+	return a.ws.Tabs[a.ws.Active].ID
+}
+
+// dropOnTab puts what s drags before the tab of id, or after it: the tab
+// it is, or the pane of a header in a tab of its own.
+func (a *App) dropOnTab(s dragSession, id int, after bool) {
+	if s.Tab == 0 {
+		a.paneToTab(s.ID, id, after)
+	} else if a.ws.MoveTab(s.Tab, id, after) {
+		a.saveLayout()
+	}
+	changes.Changed()
+}
+
+// chooseTab shows tab t, its focused pane taking the keyboard.
+func (a *App) chooseTab(t *layout.Tab) {
+	if i := slices.Index(a.ws.Tabs, t); i >= 0 {
+		a.ws.Active, a.page, a.focusReq = i, pageWorkspace, t.Focused().ID
+		changes.Changed()
+	}
 }
 
 // newTabButton is the "+" after the tabs, whose drop-down opens a new
 // tab: a new connection (quick connect, a new host, a local terminal) or
 // one to a saved host. Its context menu opens the AI on the focused
 // session's host.
-func (a *App) newTabButton(c *ui.Context, m locales.Messages) {
-	cn := a.focused()
-	add := a.menuButton(c, "newtab", IconButton{Icon: icons.Add, Label: m.NewTab()}, func() []menuEntry {
-		return a.newTabEntries(c, m)
+func (a *App) newTabButton(m locales.Messages) {
+	ui.Watch(val(func() bool { return a.menu.key == "newtab" }), func(open, _ bool) {
+		if !open {
+			a.newTabQuery = ""
+		}
 	})
-	if a.menu.key != "newtab" {
-		a.newTabQuery = ""
-	}
-	if cn == nil {
-		return
-	}
+	add := a.menuButton("newtab", func() IconButton { return IconButton{Icon: icons.Add, Label: m.NewTab()} }, func() []menuEntry {
+		return a.newTabEntries(m)
+	})
 	a.contextMenu(add, func() []menuEntry {
+		cn := a.focused()
+		if cn == nil {
+			return nil
+		}
 		link := 0
 		if cn.kind == layout.Terminal {
 			link = cn.id
@@ -252,7 +290,7 @@ func (a *App) newTabButton(c *ui.Context, m locales.Messages) {
 // the saved hosts, a new connection, then the saved hosts, each with its
 // tile. While searching, only the hosts found show, and Enter connects to
 // the first.
-func (a *App) newTabEntries(c *ui.Context, m locales.Messages) []menuEntry {
+func (a *App) newTabEntries(m locales.Messages) []menuEntry {
 	fixed := []menuEntry{
 		a.bound(actQuickConnect, menuEntry{Icon: icons.Quick, Label: m.QuickConnectMenu(), Do: a.OpenQuickConnect}),
 		{Icon: icons.Host, Label: m.NewHost(), Do: func() { a.openEditor(nil) }},
@@ -280,7 +318,7 @@ func (a *App) newTabEntries(c *ui.Context, m locales.Messages) []menuEntry {
 	entries = append(entries, menuSep)
 	for _, h := range hosts {
 		entries = append(entries, menuEntry{
-			Lead:  func() { hostAvatar(c, currentTokens(c), h, 16) },
+			Lead:  func() { hostAvatar(currentTokens(), h, 16) },
 			Label: a.hostLabel(h.ID),
 			Do:    func() { a.Connect(h.ID, openAt{}) },
 		})
@@ -292,178 +330,221 @@ func (a *App) newTabEntries(c *ui.Context, m locales.Messages) []menuEntry {
 // native title bar and no app-drawn window controls (e.g. macOS fullscreen,
 // where DragWindow is inert), eliminating the 4px top dead zone without
 // altering visual alignment or windowed DragWindow regions.
-func tabTopPad(c *ui.Context, win *WindowControls) float32 {
-	if c.TitleBar().Height == 0 && win == nil {
-		return max(bandHeight(c)-tabHeight, 0)
+func tabTopPad(win *WindowControls) float32 {
+	if ui.Current().TitleBar().Get().Height == 0 && win == nil {
+		return max(bandHeight()-tabHeight, 0)
 	}
 	return 0
 }
 
-// tab is the tab t, the i-th, the j-th of those shown, whose hover it
-// keeps in hovered[j]; activeAt is the place of the active one among them,
-// fill the content's, which the active one takes.
-func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.Color, t *layout.Tab, i int, on bool, j int, hovered []bool, activeAt int) {
-	cn := a.conns[t.Focused().ID]
+// tab is the tab t, among those shown, whose ID hovered holds while the
+// pointer is on it.
+func (a *App) tab(m locales.Messages, tok theme.Tokens, t *layout.Tab, shown func() []*layout.Tab, hovered *ui.Signal[int]) {
+	c, w := ui.Current(), a.winState
+	conn := func() *conn { return a.conns[t.Focused().ID] }
+	active := val(func() bool { return a.activeTabID() == t.ID })
+	hov := func() bool { return hovered.Get() == t.ID }
+	mode := val(func() string { return string(a.settings.TabWidth) })
 	// Its contents center on the band's middle, with the traffic lights
 	// and the buttons, over room at its foot, which joins the content.
-	bandH := bandHeight(c)
-	foot := max(bandH-tabHeight, 0)
-	topPad := tabTopPad(c, a.win)
-	mode := a.settings.TabWidth
-	width, narrowest := tabWidths(mode)
-	chip := ui.Row(c.Key("tab:"+strconv.Itoa(t.ID))).Height(tabHeight+topPad).Width(width).Shrink(1).MinWidth(narrowest).
-		AlignItems(ui.Center).Radius(tabRadius, tabRadius, 0, 0).Cursor(ui.CursorPointer)
-	switch mode {
-	case settings.TabWidthCompact:
-		chip.Gap(6).Padding(topPad, 6, foot, 8)
-	case settings.TabWidthIcon:
-		chip.Justify(ui.Center).Padding(topPad, 0, foot, 0).Label(a.tabLabel(t))
-	default:
-		chip.Gap(8).Padding(topPad, 6, foot, 10)
-	}
-	press := ui.Local(chip, "tabPress", func() tabPress { return tabPress{} })
-	btn, btnDown := chip.PressedButton()
-	held := btnDown && btn == 0
-	dragging := chip.Dragging()
-	press.sync(held, dragging)
-	if held {
-		if wait, _ := press.arm(c.Now()); wait > 0 {
-			c.After(wait)
-		}
-	}
-	if dragging {
-		// Reset before paneDrops runs later in this frame so previewed
-		// reflects whether a pane actually showed a preview before release.
-		press.previewed = false
-	}
-	if cn != nil {
+	room := func() (top, foot float32) { return tabTopPad(a.win), max(bandHeight()-tabHeight, 0) }
+	fill := val(func() style.Color { return a.contentFill(tok.Canvas, canvasAlpha) })
+
+	press, armed := &tabPress{}, ui.NewSignal(false)
+	chip := ui.Row().Style(style.Shrink(1), style.Align(style.Center), style.Radius(tabRadius, tabRadius, 0, 0),
+		style.Cursor(func() style.CursorShape {
+			if armed.Get() {
+				return style.CursorGrabbing
+			}
+			return style.CursorPointer
+		}),
+		style.Dynamic(val(func() style.Attr {
+			top, foot := room()
+			width, narrowest := tabWidths(a.settings.TabWidth)
+			look := style.Of(style.Height(tabHeight+top), style.Width(width), style.MinWidth(narrowest))
+			switch a.settings.TabWidth {
+			case settings.TabWidthCompact:
+				return style.Of(look, style.Gap(6), style.Padding(top, 6, foot, 8))
+			case settings.TabWidthIcon:
+				return style.Of(look, style.Justify(style.Center), style.Padding(top, 0, foot, 0))
+			}
+			return style.Of(look, style.Gap(8), style.Padding(top, 6, foot, 10))
+		}))).Label(val(func() string { return a.tabLabel(t) }))
+
+	chip.OnPointer(func(ev ui.PointerEvent) {
+		a.in(w, func() {
+			a.middleClose(t, chip, ev)
+			if press.input(ev, c.Now(), bandHeight()) {
+				a.chooseTab(t)
+			}
+			if ev.Kind == ui.PointerPress && ev.Button == 0 {
+				at := press.downAt
+				c.After(tabDragHold, func() {
+					if press.downAt == at {
+						if _, now := press.arm(c.Now()); now {
+							armed.Set(true)
+						}
+					}
+				})
+			}
+			if !press.down {
+				armed.Set(false)
+			}
+		})
+	})
+	if cn := conn(); cn != nil {
 		s := dragSession{ID: cn.id, Tab: t.ID, press: press}
-		if (held && press.canDrag()) || dragging {
-			chip.Drag(s)
-		}
-		a.tearTab(c, chip, s)
-	}
-	armed := press.mode == tabDragFull && (held || dragging)
-	if armed {
-		chip.Cursor(ui.CursorGrabbing)
-	}
-	over := a.tabDrops(c, chip, t, tok, topPad, foot)
-	hovered[j] = chip.Hovered() && !over
-	lit := tok.Hover
-	if chip.Pressed() {
-		lit = tok.Press
-	}
-	if on && topPad == 0 {
-		chip.Background(fill)
-	}
-	tint, tinted := tok.TintNamed(t.Color)
-	chip.Draw(func(p *ui.Painter, r ui.Rect) {
-		vis := ui.Rect{X: r.X, Y: r.Y + topPad, W: r.W, H: r.H - topPad}
-		box := ui.Rect{X: vis.X, Y: vis.Y + 3, W: vis.W, H: vis.H - foot - 6}
-		switch {
-		case on:
-			if topPad > 0 {
-				tabFill(p, vis, fill)
-			}
-			tabEdge(p, vis, fill, tok.Line, j == 0 && !a.sidebarHidden())
-			tabAccentBar(p, vis, tok.Accent)
-			// The user's color goes on under the accent bar.
-			tabTintBar(p, vis, vis.Y+tabBarHeight+2, tint, tinted)
-		case hovered[j]:
-			// Lit as a capsule round its contents, not joining the content.
-			p.Fill(box, lit, tabRadius)
-			tabTintBar(p, vis, box.Y, tint, tinted)
-		default:
-			if tinted {
-				// A tab of the user's color, faintly washed in it.
-				wash := float32(0.08)
-				if tok.Dark {
-					wash = 0.14
+		chip.DragStartDistance(tabReorderSlop).Drag(s).OnDragging(func(on bool) {
+			a.in(w, func() {
+				if press.drag(on) {
+					a.chooseTab(t)
 				}
-				p.Fill(box, tint.Alpha(wash), tabRadius)
-				tabTintBar(p, vis, box.Y, tint, tinted)
-			}
-			if next := j + 1; next < len(hovered) && next != activeAt && !hovered[j] && !hovered[next] {
-				x, mid := vis.X+vis.W+tabGap/2, vis.Y+(vis.H-foot)/2
-				p.Line(x, mid-7, x, mid+7, 1, tok.Line)
-			}
-		}
-		if armed {
-			p.Fill(box, tok.Accent.Alpha(0.14), tabRadius)
-			p.Stroke(box, tok.Accent, tabRadius, 1)
+				if !on {
+					armed.Set(false)
+				}
+			})
+		})
+		a.tearTab(chip, s)
+	}
+	over, after := a.tabDrops(chip, t)
+	chip.OnHover(func(in bool) {
+		if in {
+			hovered.Set(t.ID)
+		} else if hovered.Peek() == t.ID {
+			hovered.Set(0)
 		}
 	})
-	closed := false
-	icon := func() {
-		switch {
-		case cn != nil && isTool(cn.kind):
-			// Accent only on the active tab, so a tool tab is not taken
-			// for it.
-			col := tok.Accent
-			if !on && !hovered[j] {
-				col = tok.TextMuted
+	chip.Draw(func(p *ui.Painter, r ui.Rect) {
+		a.in(w, func() {
+			top, foot := room()
+			vis := ui.Rect{X: r.X, Y: r.Y + top, W: r.W, H: r.H - top}
+			box := ui.Rect{X: vis.X, Y: vis.Y + 3, W: vis.W, H: vis.H - foot - 6}
+			tint, tinted := tok.TintNamed(t.Color)
+			tabs := shown()
+			j := slices.Index(tabs, t)
+			switch {
+			case active():
+				tabFill(p, vis, fill())
+				tabEdge(p, vis, fill(), tok.Line, j == 0 && !a.sidebarHidden())
+				tabAccentBar(p, vis, tok.Accent)
+				// The user's color goes on under the accent bar.
+				tabTintBar(p, vis, vis.Y+tabBarHeight+2, tint, tinted)
+			case hovered.Peek() == t.ID && !over.Peek():
+				// Lit as a capsule round its contents, not joining the content.
+				lit := tok.Hover
+				if press.down {
+					lit = tok.Press
+				}
+				p.Fill(box, lit, tabRadius)
+				tabTintBar(p, vis, box.Y, tint, tinted)
+			default:
+				if tinted {
+					// A tab of the user's color, faintly washed in it.
+					wash := float32(0.08)
+					if tok.Dark {
+						wash = 0.14
+					}
+					p.Fill(box, tint.Alpha(wash), tabRadius)
+					tabTintBar(p, vis, box.Y, tint, tinted)
+				}
+				if next := j + 1; j >= 0 && next < len(tabs) && tabs[next].ID != a.activeTabID() && tabs[next].ID != hovered.Peek() {
+					x, mid := vis.X+vis.W+tabGap/2, vis.Y+(vis.H-foot)/2
+					p.Line(x, mid-7, x, mid+7, 1, tok.Line)
+				}
 			}
-			softTile(c, kindIcon(cn.kind, false), col, 20)
-		case cn != nil:
-			hostAvatar(c, tok, a.liveHost(cn.host), 20)
+			if armed.Peek() {
+				p.Fill(box, tok.Accent.Alpha(0.14), tabRadius)
+				p.Border(box, tok.Accent, 1, tabRadius)
+			}
+			if over.Peek() {
+				x := vis.X
+				if after.Peek() {
+					x += vis.W - 2
+				}
+				p.Fill(ui.Rect{X: x, Y: vis.Y + 6, W: 2, H: vis.H - foot - 12}, tok.Accent, 1)
+			}
+		})
+	})
+	ui.Effect(func() {
+		changes.Track()
+		hovered.Get()
+		armed.Get()
+		over.Get()
+		after.Get()
+		chip.Repaint()
+	})
+	icon := func() {
+		type look struct {
+			cn         *layout.Kind
+			id         int
+			tool, host bool
+			lit        bool
 		}
+		on(func() look {
+			cn := conn()
+			if cn == nil {
+				return look{}
+			}
+			return look{id: cn.id, tool: isTool(cn.kind), host: true, lit: isTool(cn.kind) && (active() || hov())}
+		}, func(l look) {
+			cn := conn()
+			switch {
+			case cn == nil:
+			case l.tool:
+				// Accent only on the active tab, so a tool tab is not taken
+				// for it.
+				col := tok.TextMuted
+				if l.lit {
+					col = tok.Accent
+				}
+				softTile(kindIcon(cn.kind, false), col, 20)
+			default:
+				hostAvatar(tok, a.liveHost(cn.host), 20)
+			}
+		})
 	}
 	chip.Children(func() {
-		if mode == "" {
-			icon()
-		} else {
-			ui.Box(c.Key("tabicon")).Size(20, 20).Shrink(0).Children(func() {
+		on(mode, func(mode string) {
+			if mode == "" {
 				icon()
-				a.tabBadges(c, m, tok, cn, t, on)
-			})
-		}
-		if mode == settings.TabWidthIcon {
-			return // its menu, the middle button and the keyboard close it
-		}
-		txt := ui.Text(c, a.tabLabel(t)).SingleLine().Grow(1).Shrink(1).MinWidth(0).FontSize(theme.Body)
-		switch {
-		case on:
-			txt.FontWeight(600)
-		case !hovered[j]:
-			txt.TextColor(tok.TextMuted)
-		}
-		if mode == "" {
-			if cn != nil && isTemp(cn.host.ID) {
-				tempBadge(c, m, tok)
+			} else {
+				ui.Box().Style(style.Width(20), style.Height(20), style.NoShrink(true)).Children(func() {
+					icon()
+					a.tabBadges(m, tok, conn, t, active)
+				})
 			}
-			a.tabDot(c, m, tok, cn, t)
-			a.tabAIMarks(c, t, tok, m)
-			a.tabSyncMark(c, t, tok, m)
-		} else if !hovered[j] {
-			return // the name takes the close button's room
-		}
-		x := (IconButton{Icon: icons.Close, Label: m.CloseTab(), Size: Small}).Show(c, "x")
-		if !on && !hovered[j] {
-			x.Invisible()
-		}
-		if x.Clicked() {
-			a.closeTab(t)
-			closed = true
-		}
+			if mode == string(settings.TabWidthIcon) {
+				return // its menu, the middle button and the keyboard close it
+			}
+			ui.Text(val(func() string { return a.tabLabel(t) })).Style(style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(theme.Body),
+				style.Dynamic(func() style.Attr {
+					switch {
+					case active():
+						return style.Of(style.FontWeight(600), style.TextColor(tok.Text))
+					case hov():
+						return style.TextColor(tok.Text)
+					}
+					return style.TextColor(tok.TextMuted)
+				}))
+			if mode == "" {
+				show(func() bool { cn := conn(); return cn != nil && isTemp(cn.host.ID) }, func() { tempBadge(m, tok) })
+				a.tabDot(m, tok, conn, t)
+				a.tabAIMarks(t, tok, m)
+				a.tabSyncMark(t, tok, m)
+			}
+			closer := func() {
+				IconButton{Icon: icons.Close, Label: m.CloseTab(), Size: Small}.Show(func() { a.closeTab(t); changes.Changed() }).
+					Style(style.Invisible(func() bool { return !active() && !hov() }))
+			}
+			if mode == "" {
+				closer()
+			} else {
+				ui.Show(hov, part(closer)) // else the name takes its room
+			}
+		})
 	})
-	b := chip.Bounds()
-	middle := a.middleClose(t, b)
-	a.contextMenuOr(chip, func() []menuEntry { return a.tabEntries(m, i) }, func(ev ui.InputEvent) bool {
-		return press.input(ev, b, bandH) || middle(ev)
-	})
-	clicked := chip.Clicked()
-	if press.clicked {
-		press.clicked = false
-		clicked = true
-	}
-	if clicked && !closed {
-		a.ws.Active = i
-		a.page = pageWorkspace
-		a.focusReq = t.Focused().ID
-	}
-	if hovered[j] && !held && !dragging {
-		a.tabTip(c, m, tok, chip, t)
-	}
+	a.contextMenu(chip, func() []menuEntry { return a.tabEntries(m, slices.Index(a.ws.Tabs, t)) })
+	ui.Show(func() bool { return hov() && !armed.Get() && !over.Get() }, part(func() { a.tabTip(m, tok, chip, t) }))
 }
 
 // tabBadges are the marks of tab t on the corners of its icon, where the
@@ -471,70 +552,58 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 // that a command finished, at the bottom right, an AI with full access at
 // the top right and one running at the bottom left, and that what is typed
 // goes to its terminals at the top left. Its tip says them in words.
-func (a *App) tabBadges(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn, t *layout.Tab, on bool) {
-	ring := tok.Sidebar // sets them off from the icon
-	if on {
-		ring = tok.Canvas
+func (a *App) tabBadges(m locales.Messages, tok theme.Tokens, conn func() *conn, t *layout.Tab, active func() bool) {
+	// The ring sets them off from the icon.
+	ring := func() style.Color {
+		if active() {
+			return tok.Canvas
+		}
+		return tok.Sidebar
 	}
-	badge := func(ic *icons.Icon, label string, col ui.Color) ui.Element {
-		return ui.Box(c).Absolute().Size(12, 12).Radius(theme.Capsule).Background(ring).Center().PassThrough().Label(label).Children(func() {
-			ui.Icon(c, ic.SVG).Size(11, 11).TextColor(col)
+	badge := func(cond func() bool, ic *icons.Icon, label string, col style.Color, at style.Attr) {
+		show(cond, func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Width(12), style.Height(12), style.Radius(theme.Capsule), style.Background(ring), style.Align(style.Center), style.Justify(style.Center), at).PassThrough(true).Label(label).Children(func() {
+				ui.Icon(ic.SVG).Style(style.Width(11), style.Height(11), style.TextColor(col))
+			})
 		})
 	}
-	running, full := a.tabAI(t)
-	if a.tabSynced(t) {
-		badge(icons.KeyboardOn, m.BroadcastLiveOn(), tok.Accent).Top(-4).Left(-6)
-	}
-	if full {
-		badge(icons.Warning, m.AiTabWarning(), tok.Danger).Top(-4).Right(-6)
-	}
-	if running {
-		badge(icons.Robot, m.AiRunning(), tok.Accent).Bottom(-4).Left(-6)
-	}
-	if d := a.tabDot(c, m, tok, cn, t); d.Valid() {
-		d.Absolute().Bottom(-3).Right(-4).Size(10, 10).Radius(theme.Capsule).Border(1.5, ring).PassThrough()
-	}
+	badge(func() bool { return a.tabSynced(t) }, icons.KeyboardOn, m.BroadcastLiveOn(), tok.Accent, style.Of(style.Top(-4), style.Left(-6)))
+	badge(func() bool { _, full := a.tabAI(t); return full }, icons.Warning, m.AiTabWarning(), tok.Danger, style.Of(style.Top(-4), style.Right(-6)))
+	badge(func() bool { running, _ := a.tabAI(t); return running }, icons.Robot, m.AiRunning(), tok.Accent, style.Of(style.Bottom(-4), style.Left(-6)))
+	a.tabDot(m, tok, conn, t, style.Position(style.Absolute), style.Bottom(-3), style.Right(-4), style.Width(10), style.Height(10), style.Radius(theme.Capsule), style.BorderWidth(1.5), style.BorderColor(ring))
 }
 
 // tabDrops makes the tab t, whose chip it is, take another tab dropped on
 // it, which goes before t or after it as the pointer is over t's first half
 // or its second, or a pane's header, whose pane goes there in a tab of its
-// own; while one is dragged over, an accent line shows where. It reports
-// whether one is.
-func (a *App) tabDrops(c *ui.Context, chip ui.Element, t *layout.Tab, tok theme.Tokens, topPad, foot float32) bool {
-	x, _, _ := chip.PointerPosition()
-	after := x >= chip.Bounds().W/2
-	s, over := ui.DragOver[dragSession](chip)
-	over = over && s.press.canReorder() && a.tabTakes(s, t)
-	if over {
-		chip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if after {
-				r.X += r.W - 2
-			}
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + topPad + 6, W: 2, H: r.H - topPad - foot - 12}, tok.Accent, 1)
+// own. over tells whether one is dragged over it, after which half.
+func (a *App) tabDrops(chip ui.Element, t *layout.Tab) (over, after *ui.Signal[bool]) {
+	w := a.winState
+	over, after = ui.NewSignal(false), ui.NewSignal(false)
+	takes := func(s dragSession) bool { return s.press.canReorder() && a.tabTakes(s, t) }
+	chip.OnDragOver(func(s dragSession, on bool) {
+		a.in(w, func() { over.Set(on && takes(s)) })
+	}).OnDragMove(func(s dragSession, at ui.Point) {
+		a.in(w, func() {
+			s.press.move(at, bandHeight())
+			b := chip.Bounds()
+			over.Set(takes(s))
+			after.Set(at.X >= b.X+b.W/2)
 		})
-	}
-	if s, ok := ui.Drop[dragSession](chip); ok {
-		if s.Tab == t.ID {
-			if s.press != nil && !s.press.canDrag() {
-				s.press.clicked = true
+	}).OnDrop(func(s dragSession, at ui.Point) {
+		a.in(w, func() {
+			over.Set(false)
+			if b := chip.Bounds(); s.Tab != t.ID && takes(s) {
+				a.dropOnTab(s, t.ID, at.X >= b.X+b.W/2)
 			}
-		} else if s.press.canReorder() && a.tabTakes(s, t) {
-			if s.Tab == 0 {
-				// After the frame, which is walking the tabs.
-				a.post(func() { a.paneToTab(s.ID, t.ID, after) })
-			} else if a.ws.MoveTab(s.Tab, t.ID, after) {
-				a.saveLayout()
-				c.Invalidate()
-			}
-		}
-	}
-	return over
+		})
+	})
+	return over, after
 }
 
 // tabFill fills the rounded-top body of an active tab inside r when the chip
 // hit box extends above its visual top edge (topPad > 0).
-func tabFill(p *ui.Painter, r ui.Rect, fill ui.Color) {
+func tabFill(p *ui.Painter, r ui.Rect, fill style.Color) {
 	body := tabBody(r)
 	p.FillPath(&body, fill)
 }
@@ -556,7 +625,7 @@ const tabBarHeight = 2
 // tabAccentBar draws the accent bar across the top of the active tab in
 // r, its ends following the tab's rounded corners, so the active tab
 // stands out from the rest at a glance.
-func tabAccentBar(p *ui.Painter, r ui.Rect, accent ui.Color) {
+func tabAccentBar(p *ui.Painter, r ui.Rect, accent style.Color) {
 	body := tabBody(r)
 	p.ClipPath(&body, func() {
 		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: tabBarHeight}, accent, 0)
@@ -579,7 +648,7 @@ func (a *App) tabTakes(s dragSession, t *layout.Tab) bool {
 // the title bar. A flush tab, the first beside the sidebar, has no flare
 // on its left: its side runs straight down the sidebar's separator, just
 // left of it, into the line below.
-func tabEdge(p *ui.Painter, r ui.Rect, fill, line ui.Color, flush bool) {
+func tabEdge(p *ui.Painter, r ui.Rect, fill, line style.Color, flush bool) {
 	const R, F = tabRadius, tabInset
 	l, rt, top, b := r.X, r.X+r.W, r.Y, r.Y+r.H
 	var flare ui.Path
@@ -600,30 +669,18 @@ func tabEdge(p *ui.Painter, r ui.Rect, fill, line ui.Color, flush bool) {
 
 // tabTintBar draws the bar of a tab of the user's color (SetTabColor)
 // across the top of the tab in r, at y, clear of its rounded corners.
-func tabTintBar(p *ui.Painter, r ui.Rect, y float32, tint ui.Color, tinted bool) {
+func tabTintBar(p *ui.Painter, r ui.Rect, y float32, tint style.Color, tinted bool) {
 	if tinted {
 		p.Fill(ui.Rect{X: r.X + 10, Y: y, W: max(r.W-20, 0), H: 3}, tint, 1.5)
 	}
 }
 
-// middleClose closes tab t, whose element is at b, as its close button
-// does, when the middle button is pressed and let go over it; it is the
-// element's HandleInput, taking only the middle button.
-func (a *App) middleClose(t *layout.Tab, b ui.Rect) func(ui.InputEvent) bool {
-	return func(ev ui.InputEvent) bool {
-		if ev.Button != 2 {
-			return false
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			return true // and so the release
-		case ui.InputPointerUp:
-			if !ev.Canceled && ev.X >= 0 && ev.Y >= 0 && ev.X < b.W && ev.Y < b.H && slices.Contains(a.ws.Tabs, t) {
-				a.closeTab(t)
-			}
-			return true
-		}
-		return false
+// middleClose closes tab t, whose element is el, as its close button does,
+// when ev lets the middle button go over it.
+func (a *App) middleClose(t *layout.Tab, el ui.Element, ev ui.PointerEvent) {
+	if b := el.Bounds(); ev.Button == 2 && ev.Kind == ui.PointerRelease && ev.X >= 0 && ev.Y >= 0 && ev.X < b.W && ev.Y < b.H && slices.Contains(a.ws.Tabs, t) {
+		a.closeTab(t)
+		changes.Changed()
 	}
 }
 
@@ -650,57 +707,66 @@ func (a *App) paneMarks(m locales.Messages, cn *conn) []string {
 // tabTip is a tab's tip, shown at once under it: the host of each of its
 // panes, where it logs in and how its connection is; for a tab narrower
 // than the default also the name the user gave it and its marks.
-func (a *App) tabTip(c *ui.Context, m locales.Messages, tok theme.Tokens, chip ui.Element, t *layout.Tab) {
-	ui.Overlay(c, func() {
-		tip := ui.Column(c.Key("tabtip")).AttachTo(chip, ui.AnchorBottomLeft, ui.AnchorTopLeft).Margin(6, 0, 0, 0).
-			MaxWidth(360).Padding(8, 10).Gap(6).Radius(theme.RadiusControl).Background(tok.Inset).Border(1, tok.GlassEdge).PassThrough()
-		tok.Lift.On(tip)
+func (a *App) tabTip(m locales.Messages, tok theme.Tokens, chip ui.Element, t *layout.Tab) {
+	c := ui.Current()
+	line := func(text func() string) {
+		show(func() bool { return text() != "" }, func() {
+			ui.Text(val(text)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+		})
+	}
+	ui.AttachTo(chip, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 6}, func(tip ui.Element) {
+		tip.PassThrough(true).Style(style.MaxWidth(360), style.Padding(8, 10), style.Gap(6), style.Radius(theme.RadiusControl), style.Background(tok.Inset), style.BorderWidth(1), style.BorderColor(tok.GlassEdge), tok.Lift.Attr())
 		narrow := a.settings.TabWidth != ""
-		tip.Children(func() {
-			if narrow && t.Title != "" {
-				ui.Text(c, t.Title).FontSize(theme.Body).FontWeight(600).SingleLine()
-			}
+		if narrow && t.Title != "" {
+			ui.Text(t.Title).Style(style.FontSize(theme.Body), style.FontWeight(600), style.SingleLine(true))
+		}
+		each(func() []*conn {
+			var out []*conn
 			for _, p := range t.Panes() {
-				cn := a.conns[p.Item.ID]
-				if cn == nil {
-					continue
+				if cn := a.conns[p.Item.ID]; cn != nil {
+					out = append(out, cn)
 				}
-				h := a.liveHost(cn.host)
-				ui.Row(c.Key("tip:" + strconv.Itoa(cn.id))).Gap(8).AlignItems(ui.Center).Children(func() {
-					a.paneTile(c, tok, cn, 22)
-					ui.Column(c).Gap(1).Shrink(1).MinWidth(0).Children(func() {
-						title := a.connLabel(cn)
-						switch cn.kind {
-						case layout.Files:
-							title = m.FilesPane(title)
+			}
+			return out
+		}, func(cn *conn) int { return cn.id }, func(cn *conn) {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				a.paneTile(tok, cn, 22)
+				ui.Column().Style(style.Gap(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+					ui.Text(val(func() string {
+						if cn.kind == layout.Files {
+							return m.FilesPane(a.connLabel(cn))
 						}
-						ui.Text(c, title).FontSize(theme.Footnote).FontWeight(600).SingleLine()
-						// In full what the tab's title shows in short.
-						if src := a.tabSource(cn); src != "" {
-							ui.Text(c, src).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-						}
-						var parts []string
-						if target := h.Target(); target != "" {
-							parts = append(parts, a.pv(target))
-						}
-						if _, text, ok := a.paneStatus(m, cn, c.Now()); ok {
-							parts = append(parts, a.pv(text))
-						}
+						return a.connLabel(cn)
+					})).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.SingleLine(true))
+					// In full what the tab's title shows in short.
+					line(func() string { return a.tabSource(cn) })
+					line(func() string {
+						parts := a.paneLines(m, cn, c.Now())
 						if a.paneCommandDone(cn) {
 							parts = append(parts, a.paneCommandDoneText(m, cn))
 						}
-						line := strings.Join(parts, " · ")
-						ui.Text(c, line).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-						if narrow {
-							if marks := a.paneMarks(m, cn); len(marks) > 0 {
-								ui.Text(c, strings.Join(marks, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted)
-							}
-						}
+						return strings.Join(parts, " · ")
 					})
+					if narrow {
+						line(func() string { return strings.Join(a.paneMarks(m, cn), " · ") })
+					}
 				})
-			}
+			})
 		})
 	})
+}
+
+// paneLines are where the host of pane cn logs in and how its connection
+// is, for the tabs' tip and list.
+func (a *App) paneLines(m locales.Messages, cn *conn, now time.Time) []string {
+	var parts []string
+	if target := a.liveHost(cn.host).Target(); target != "" {
+		parts = append(parts, a.pv(target))
+	}
+	if _, text, ok := a.paneStatus(m, cn, now); ok {
+		parts = append(parts, a.pv(text))
+	}
+	return parts
 }
 
 // moreTabWidth is the width of the popover listing the tabs that do not
@@ -735,100 +801,82 @@ func (a *App) moreTabsLabel(m locales.Messages, start, k int) (string, int) {
 }
 
 // moreTabs is the button after the tabs, whose popover lists those that
-// do not fit, the start .. start+k shown: each as its tip shows it, the
-// active one lit; choosing one shows it.
-func (a *App) moreTabs(c *ui.Context, m locales.Messages, tok theme.Tokens, start, k int) {
-	label, doneHidden := a.moreTabsLabel(m, start, k)
+// do not fit, all but those shown: each as its tip shows it, the active
+// one lit; choosing one shows it.
+func (a *App) moreTabs(m locales.Messages, tok theme.Tokens, shown func() []*layout.Tab) {
 	var b ui.Element
-	ui.Box(c.Key("moretabswrap")).Shrink(0).Children(func() {
-		b = (IconButton{Icon: icons.Collapse, Label: label, Active: a.tabsOpen}).Show(c, "moretabs")
-		if doneHidden > 0 {
-			dot(c, tok.Accent).Absolute().Top(2).Right(2).Border(1.5, tok.Sidebar).Size(8, 8).Radius(4).PassThrough()
-		}
+	label := func() (string, int) { return a.moreTabsLabel(m, a.tabStart, a.tabFit) }
+	open := bind(&a.winState.tabsOpen)
+	ui.Box().Style(style.NoShrink(true)).Children(func() {
+		b = liveIconButton(func() IconButton {
+			text, _ := label()
+			return IconButton{Icon: icons.Collapse, Label: text, Active: a.tabsOpen}
+		}, func() { open.Set(!open.Peek()) })
+		show(func() bool { _, done := label(); return done > 0 }, func() {
+			dot(tok.Accent).Style(style.Position(style.Absolute), style.Top(2), style.Right(2), style.BorderWidth(1.5), style.BorderColor(tok.Sidebar), style.Width(8), style.Height(8), style.Radius(4)).PassThrough(true)
+		})
 	})
-	if b.Clicked() {
-		a.tabsOpen = !a.tabsOpen
-	}
-	ui.PopoverBase(c.Key("moretabspop"), b, &a.tabsOpen, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(6, 0, 0, 0).Width(moreTabWidth).Padding(5).
-			Radius(theme.RadiusCard).Background(tok.Inset).Border(1, tok.GlassEdge)
-		tok.Lift.On(panel)
-		// A copy: closing a tab from its row changes the list as it builds.
-		tabs := slices.Clone(a.ws.Tabs)
-		panel.Children(func() {
-			gutterScroll(c, ui.Scroll(c.Key("list")).MaxHeight(moreTabsHeight).FillWidth()).Children(func() {
-				ui.Column(c).Gap(2).FillWidth().Children(func() {
-					for i, t := range tabs {
-						if i < start || i >= start+k {
-							a.moreTab(c, m, tok, t, i)
-						}
-					}
-				})
+	ui.PopoverBase(b, open, part2(func(panel ui.Element) {
+		panel.Style(style.Width(moreTabWidth), style.Padding(5), style.Radius(theme.RadiusCard), style.Background(tok.Inset), style.BorderWidth(1), style.BorderColor(tok.GlassEdge), tok.Lift.Attr())
+		gutterScroll(ui.ScrollView().Style(style.MaxHeight(moreTabsHeight), style.Width(style.Fill))).Children(func() {
+			ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
+				each(func() []*layout.Tab {
+					in := shown()
+					return slices.DeleteFunc(slices.Clone(a.ws.Tabs), func(t *layout.Tab) bool { return slices.Contains(in, t) })
+				}, func(t *layout.Tab) int { return t.ID }, func(t *layout.Tab) { a.moreTab(m, tok, t, open) })
 			})
 		})
-	})
+	}), ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 6})
 }
 
-// moreTab is the row of the i-th tab t in the popover of moreTabs: its
-// host, where it logs in and how it is connected, and its close button
-// under the pointer.
-func (a *App) moreTab(c *ui.Context, m locales.Messages, tok theme.Tokens, t *layout.Tab, i int) {
-	cn := a.conns[t.Focused().ID]
-	on := a.page == pageWorkspace && i == a.ws.Active
-	label := a.tabLabel(t)
-	row := ui.Row(c.Key("mt:"+strconv.Itoa(t.ID))).FillWidth().Padding(6, 6, 6, 8).Gap(10).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Cursor(ui.CursorPointer).Label(label)
-	hov := row.Hovered()
-	switch {
-	case on, row.Pressed():
-		row.Background(tok.Press)
-	case hov:
-		row.Background(tok.Hover)
-	}
-	row.HandleInput(a.middleClose(t, row.Bounds()))
-	closed := false
+// moreTab is the row of tab t in the popover of moreTabs, which open
+// shows: its host, where it logs in and how it is connected, and its close
+// button under the pointer.
+func (a *App) moreTab(m locales.Messages, tok theme.Tokens, t *layout.Tab, open *ui.Signal[bool]) {
+	c, w := ui.Current(), a.winState
+	conn := func() *conn { return a.conns[t.Focused().ID] }
+	label := val(func() string { return a.tabLabel(t) })
+	hov := ui.NewSignal(false)
+	row := ui.Row().Label(label).OnHover(hov.Set).OnClick(func() {
+		a.in(w, func() { a.chooseTab(t) })
+		open.Set(false)
+	}).Style(style.Width(style.Fill), style.Padding(6, 6, 6, 8), style.Gap(10), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Cursor(style.CursorPointer),
+		style.Dynamic(val(func() style.Attr {
+			if a.activeTabID() == t.ID {
+				return style.Background(tok.Press)
+			}
+			return style.Of(style.Hover(style.Background(tok.Hover)), style.Pressed(style.Background(tok.Press)))
+		})))
+	row.OnPointer(func(ev ui.PointerEvent) { a.in(w, func() { a.middleClose(t, row, ev) }) })
 	row.Children(func() {
-		kind, st := a.tabDotState(m, cn, t, c.Now())
-		var sub []string
-		if cn != nil {
-			h := a.liveHost(cn.host)
-			a.paneTile(c, tok, cn, 26)
-			if target := h.Target(); target != "" {
-				sub = append(sub, a.pv(target))
+		show(func() bool { return conn() != nil }, func() { a.paneTile(tok, conn(), 26) })
+		sub := func() string {
+			cn := conn()
+			var parts []string
+			if cn != nil {
+				parts = a.paneLines(m, cn, c.Now())
 			}
-			if _, text, ok := a.paneStatus(m, cn, c.Now()); ok {
-				sub = append(sub, a.pv(text))
+			if kind, _ := a.tabDotState(m, cn, t, c.Now()); kind == tabDotCommandDone {
+				if a.paneCommandDone(cn) {
+					parts = append(parts, a.paneCommandDoneText(m, cn))
+				} else {
+					parts = append(parts, m.TabCommandDone())
+				}
 			}
+			return strings.Join(parts, " · ")
 		}
-		if kind == tabDotCommandDone {
-			if a.paneCommandDone(cn) {
-				sub = append(sub, a.paneCommandDoneText(m, cn))
-			} else {
-				sub = append(sub, m.TabCommandDone())
-			}
-		}
-		ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, label).FontSize(theme.Footnote).FontWeight(600).SingleLine()
-			if len(sub) > 0 {
-				ui.Text(c, strings.Join(sub, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-			}
+		ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+			ui.Text(label).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.SingleLine(true))
+			show(func() bool { return sub() != "" }, func() {
+				ui.Text(val(sub)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+			})
 		})
-		a.drawTabDot(c, m, tok, kind, st)
-		x := (IconButton{Icon: icons.Close, Label: m.CloseTab(), Size: Small}).Show(c, "x")
-		if !hov {
-			x.Invisible()
-		}
-		if x.Clicked() {
-			a.closeTab(t)
-			closed = true
-		}
+		a.tabDot(m, tok, conn, t)
+		IconButton{Icon: icons.Close, Label: m.CloseTab(), Size: Small}.Show(func() {
+			a.in(w, func() { a.closeTab(t) })
+			changes.Changed()
+		}).Style(style.Invisible(func() bool { return !hov.Get() }))
 	})
-	if row.Clicked() && !closed {
-		a.ws.Active = i
-		a.page = pageWorkspace
-		a.focusReq = t.Focused().ID
-		a.tabsOpen = false
-	}
 }
 
 // tabDotKind classifies what a tab's status dot displays.
@@ -857,22 +905,26 @@ func (a *App) tabDotState(m locales.Messages, cn *conn, t *layout.Tab, now time.
 	return tabDotNone, session.Idle
 }
 
-// tabDot renders tab t's status dot with consistent priority across the tab
-// bar and overflow popover; the element is not Valid without one.
-func (a *App) tabDot(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn, t *layout.Tab) ui.Element {
-	kind, st := a.tabDotState(m, cn, t, c.Now())
-	return a.drawTabDot(c, m, tok, kind, st)
-}
-
-func (a *App) drawTabDot(c *ui.Context, m locales.Messages, tok theme.Tokens, kind tabDotKind, st session.State) ui.Element {
-	switch kind {
-	case tabDotCommandDone:
-		tip := m.TabCommandDone()
-		return dot(c, tok.Accent).Label(tip).Tooltip(tip)
-	case tabDotState:
-		return dot(c, stateColor(tok, st))
+// tabDot shows tab t's status dot, while it has one, with consistent
+// priority across the tab bar and overflow popover, attrs over its look.
+func (a *App) tabDot(m locales.Messages, tok theme.Tokens, conn func() *conn, t *layout.Tab, attrs ...style.Attr) {
+	c := ui.Current()
+	type look struct {
+		kind tabDotKind
+		st   session.State
 	}
-	return ui.Element{}
+	on(func() look {
+		kind, st := a.tabDotState(m, conn(), t, c.Now())
+		return look{kind, st}
+	}, func(l look) {
+		switch l.kind {
+		case tabDotCommandDone:
+			tip := m.TabCommandDone()
+			dot(tok.Accent).Label(tip).Tooltip(tip).Style(attrs...)
+		case tabDotState:
+			dot(stateColor(tok, l.st)).Style(attrs...)
+		}
+	})
 }
 
 // tabSynced reports whether what is typed goes to a terminal of tab t.
@@ -881,22 +933,22 @@ func (a *App) tabSynced(t *layout.Tab) bool {
 }
 
 // tabSyncMark marks tab t while what is typed goes to its terminals.
-func (a *App) tabSyncMark(c *ui.Context, t *layout.Tab, tok theme.Tokens, m locales.Messages) {
-	if a.tabSynced(t) {
-		ui.Icon(c, icons.KeyboardOn.SVG).Size(14, 14).Shrink(0).TextColor(tok.Accent).Label(m.BroadcastLiveOn()).Tooltip(m.BroadcastLiveOn())
-	}
+func (a *App) tabSyncMark(t *layout.Tab, tok theme.Tokens, m locales.Messages) {
+	show(func() bool { return a.tabSynced(t) }, func() {
+		ui.Icon(icons.KeyboardOn.SVG).Label(m.BroadcastLiveOn()).Tooltip(m.BroadcastLiveOn()).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Accent))
+	})
 }
 
 // paneTile is pane cn's tile in a list of panes: a terminal's host, the
 // kind of another in its host's color, or in the accent for a tool pane.
-func (a *App) paneTile(c *ui.Context, tok theme.Tokens, cn *conn, size float32) ui.Element {
+func (a *App) paneTile(tok theme.Tokens, cn *conn, size float32) ui.Element {
 	switch {
 	case cn.kind == layout.Terminal:
-		return hostAvatar(c, tok, a.liveHost(cn.host), size)
+		return hostAvatar(tok, a.liveHost(cn.host), size)
 	case isTool(cn.kind):
-		return softTile(c, kindIcon(cn.kind, false), tok.Accent, size)
+		return softTile(kindIcon(cn.kind, false), tok.Accent, size)
 	}
-	return softTile(c, kindIcon(cn.kind, false), hostTint(tok, a.liveHost(cn.host)), size)
+	return softTile(kindIcon(cn.kind, false), hostTint(tok, a.liveHost(cn.host)), size)
 }
 
 // tabHost is the host of a tab: its focused pane's.
@@ -1108,39 +1160,36 @@ func (a *App) saveTabRename() {
 	a.renaming = false
 }
 
-func (a *App) tabRenameView(c *ui.Context, m locales.Messages) {
-	f := a.tabRename
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &a.renaming, func() {
-		ui.Column(c).Gap(18).Width(380).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Rename, theme.Brand, 36)
-				sheetTitle(c, m.RenameTab())
+func (a *App) tabRenameView(m locales.Messages) {
+	ui.Watch(val(func() bool { return a.renaming }), func(open, was bool) {
+		if was && !open {
+			a.tabRename = nil
+		}
+	})
+	modal(&a.renaming, func(panel ui.Element) {
+		f := a.tabRename
+		if f == nil {
+			return
+		}
+		sheet(panel, currentTokens())
+		shut := func() { a.renaming = false; changes.Changed() }
+		save := func() { a.saveTabRename(); changes.Changed() }
+		ui.Column().Style(style.Gap(18), style.Width(380)).Children(func() {
+			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+				tile(icons.Rename, theme.Brand, 36)
+				sheetTitle(m.RenameTab())
 			})
-			ui.Form(c, func() {
-				ui.Field(c, m.TabName(), func() {
-					in := formTextInput(c.Key("tabname"), &f.name).Placeholder(m.TabNamePlaceholder()).AutoFocus()
-					a.tabRenameHold.apply(c, f, in)
-					if in.Submitted() {
-						a.saveTabRename()
-					}
+			ui.Form(func() {
+				ui.Field(m.TabName(), func() {
+					in := formTextInput(&f.name).Placeholder(m.TabNamePlaceholder()).OnSubmit(save)
+					a.tabRenameHold.apply(f, in.Element)
 				})
 			})
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.renaming = false
-				}
-				if pill(c, m.Save(), true, false, false) {
-					a.saveTabRename()
-				}
+			ui.Row().Style(style.Gap(8)).Children(func() {
+				ui.Spacer()
+				pill(m.Cancel(), false, false, false, shut)
+				pill(m.Save(), true, false, false, save)
 			})
 		})
-	}), tok)
-	if !a.renaming {
-		a.tabRename = nil
-	}
+	})
 }

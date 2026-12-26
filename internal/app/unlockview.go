@@ -9,93 +9,103 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) unlockView(c *ui.Context) {
-	base := *c.Theme()
-	base.Font = a.fonts.ui
-	tok := theme.For(a.settings.Theme, base.Dark)
-	c.SetTheme(tok.Apply(base))
+func (a *App) unlockView() {
+	c := ui.Current()
+	tok := currentTokens()
 	m := locales.In(c.Locale())
-	ui.Column(c).Fill().Background(tok.Canvas).TextColor(tok.Text).Children(func() {
-		ui.Row(c.Key("locked-title")).Height(bandHeight(c)).FillWidth().DragWindow().Children(func() {
-			ui.Spacer(c)
-			a.windowButtons(c, m, tok)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Canvas), s.TextColor(tok.Text)).Children(func() {
+		ui.Row().Key("locked-title").Style(s.Height(bandHeight()), s.Width(s.Fill)).DragWindow().Children(func() {
+			ui.Spacer()
+			a.windowButtons(m, tok)
 		})
-		ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Gap(theme.Space(4)).Children(func() {
-			sheetTitle(c, m.SecretsLockedTitle())
-			ui.Text(c, m.SecretsLockedBody()).FontSize(theme.Body).TextColor(tok.TextMuted).MaxWidth(480)
+		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(theme.Space(4))).Children(func() {
+			sheetTitle(m.SecretsLockedTitle())
+			ui.Text(m.SecretsLockedBody()).Style(s.FontSize(theme.Body), s.TextColor(tok.TextMuted), s.MaxWidth(480))
+			label := func() string {
+				label := m.SecretsRetry()
+				if a.unlock.busy {
+					label = m.SecretsAuthorizing()
+				}
+				return label
+			}
+			show(func() bool { return !a.unlock.modal }, func() {
+				pill(label, true, false, func() bool { return a.unlock.busy }, func() {
+					a.retryUnlock()
+				})
+			})
+		})
+	})
+	a.unlockModal(m, tok)
+	a.masterPasswordView(m)
+}
+
+func (a *App) secretsBanner(m locales.Messages, tok theme.Tokens) {
+	ui.Row().Key("secrets-status").Style(s.Width(s.Fill), s.Padding(theme.Space(2)), s.Gap(theme.Space(2)), s.Align(s.Center)).Children(func() {
+		ui.Text(m.SecretsLockedTitle()).Style(s.FontSize(theme.Caption), s.TextColor(tok.TextMuted))
+		ui.Spacer()
+		label := func() string {
 			label := m.SecretsRetry()
 			if a.unlock.busy {
 				label = m.SecretsAuthorizing()
 			}
-			if !a.unlock.modal && pill(c, label, true, false, a.unlock.busy) {
-				a.retryUnlock()
-			}
-		})
-	})
-	a.unlockModal(c, m, tok)
-	a.masterPasswordView(c, m)
-}
-
-func (a *App) secretsBanner(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	ui.Row(c.Key("secrets-status")).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, m.SecretsLockedTitle()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-		ui.Spacer(c)
-		label := m.SecretsRetry()
-		if a.unlock.busy {
-			label = m.SecretsAuthorizing()
+			return label
 		}
-		if !a.unlock.modal && pill(c, label, false, false, a.unlock.busy) {
-			a.withSecrets(nil)
-		}
-	})
-}
-
-func (a *App) unlockModal(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	if !a.unlock.modal {
-		return
-	}
-	sheet(ui.Modal(c.Key("unlock-error"), &a.unlock.modal, func() {
-		ui.Column(c).Width(440).Gap(theme.Space(4)).Children(func() {
-			sheetTitle(c, m.SecretsUnlockFailed())
-			ui.Text(c, m.SecretsUnlockSafety()).FontSize(theme.Body)
-			ui.Text(c, unlockErrorText(m, a.unlock.err)).FontSize(theme.Footnote).TextColor(tok.Danger)
-			var linux *keychain.LinuxServiceError
-			diagnose := errors.As(a.unlock.err, &linux)
-			fallback := masterStage(a.unlock.err) && a.kc != nil && a.kc.CanUsePassword()
-			if diagnose || fallback {
-				ui.Row(c).Gap(theme.Space(2)).Children(func() {
-					// The service's own message names no secret, only why it failed.
-					if diagnose && pill(c, m.CopyDiagnostics(), false, false, false) {
-						c.WriteClipboard(linux.Err.Error())
-						c.AddToast(ui.Toast{Title: m.Copied()})
-					}
-					ui.Spacer(c)
-					if fallback && pill(c, m.UseMasterPasswordEllipsis(), false, false, false) {
-						a.unlock.modal = false
-						a.openMasterPassword(masterPwSetup)
-					}
-				})
-			}
-			ui.Row(c).Gap(theme.Space(2)).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.unlock.modal = false
-					a.unlock.after = nil
-				}
-				b, clicked := pillEl(c, m.SecretsRetry(), true, false, false)
-				a.unlock.hold.apply(c, a.unlock.err, b)
-				if clicked {
-					a.retryUnlock()
-				}
+		show(func() bool { return !a.unlock.modal }, func() {
+			pill(label, false, false, func() bool { return a.unlock.busy }, func() {
+				a.withSecrets(nil)
 			})
 		})
-	}), tok)
-	if !a.unlock.modal && !a.unlock.busy && !a.masterPwOpen {
-		a.unlock.after = nil
-	}
+	})
+}
+
+func (a *App) unlockModal(m locales.Messages, tok theme.Tokens) {
+	c := ui.Current()
+	show(func() bool { return a.unlock.modal }, func() {
+		modal(&a.unlock.modal, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(s.Width(440), s.Gap(theme.Space(4))).Children(func() {
+				sheetTitle(m.SecretsUnlockFailed())
+				ui.Text(m.SecretsUnlockSafety()).Style(s.FontSize(theme.Body))
+				ui.Text(val(func() string { return unlockErrorText(m, a.unlock.err) })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.Danger))
+				var linux *keychain.LinuxServiceError
+				diagnose := func() bool { return errors.As(a.unlock.err, &linux) }
+				fallback := func() bool { return masterStage(a.unlock.err) && a.kc != nil && a.kc.CanUsePassword() }
+				show(func() bool { return diagnose() || fallback() }, func() {
+					ui.Row().Style(s.Gap(theme.Space(2))).Children(func() {
+						// The service's own message names no secret, only why it failed.
+						show(diagnose, func() {
+							pill(m.CopyDiagnostics(), false, false, false, func() {
+								c.WriteClipboard(linux.Err.Error())
+								c.AddToast(ui.Toast{Title: m.Copied()})
+							})
+						})
+						ui.Spacer()
+						show(fallback, func() {
+							pill(m.UseMasterPasswordEllipsis(), false, false, false, func() {
+								a.unlock.modal = false
+								a.openMasterPassword(masterPwSetup)
+							})
+						})
+					})
+				})
+				ui.Row().Style(s.Gap(theme.Space(2))).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.unlock.modal = false
+						a.unlock.after = nil
+					})
+					a.unlock.hold.apply(a.unlock.err, pill(m.SecretsRetry(), true, false, false, a.retryUnlock))
+				})
+			})
+		})
+		when(func() bool { return !a.unlock.modal && !a.unlock.busy && !a.masterPwOpen }, func() {
+			a.unlock.after = nil
+		})
+	})
 }
 
 // masterStage is a failure to read, create or check the system keychain's

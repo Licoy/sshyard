@@ -32,12 +32,12 @@ func TestHostDefaultDirs(t *testing.T) {
 
 	// The editor keeps them folded until opened.
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	if a.form.dirsOpen || tt.HasText(m.DefaultDirsHint()) {
 		t.Fatal("default folders open for a host without any")
 	}
 	mustClick(t, tt, m.DefaultDirs())
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{m.DefaultDirTerminal(), m.DefaultDirRemote(), m.DefaultDirLocal(), m.DefaultDirsHint()} {
 		if !tt.HasText(s) {
 			t.Fatalf("missing %q in %q", s, tt.Texts())
@@ -59,7 +59,7 @@ func TestHostDefaultDirs(t *testing.T) {
 
 	// A Files pane starts in both, a terminal changes to its own.
 	a.selected = h.ID
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Open Files")
 	fc := a.focused()
 	waitFor(t, tt, "files listed", func() bool { return fc.fs.remote.client != nil && fc.fs.local.loaded })

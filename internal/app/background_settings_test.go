@@ -15,16 +15,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func backgroundSettingsTester(a *App) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		a.drain()
-		s, changed := a.settings, false
-		a.backgroundSection(c, locales.In(c.Locale()), theme.For(a.settings.Theme, c.Theme().Dark), &s, &changed)
-		if changed {
-			if err := a.ApplySettings(s); err != nil {
-				c.AddToast(ui.Toast{Title: err.Error(), Type: "error"})
-			}
-		}
+func backgroundSettingsTester(t testing.TB, a *App) *ui.Tester {
+	return newTester(t, func() {
+		c := ui.Current()
+		always(a.drain)
+		s, changed := a.settingsDraft(func(err error) { c.AddToast(ui.Toast{Title: err.Error(), Type: "error"}) })
+		a.backgroundSection(locales.In(c.Locale()), theme.For(a.settings.Theme, c.Theme().Dark), s, changed)
 	}, 440, 650)
 }
 
@@ -45,9 +41,9 @@ func backgroundSettingsImage(t *testing.T) string {
 
 func TestBackgroundSettingsWorkflow(t *testing.T) {
 	a, _ := newTestApp(t)
-	tt := backgroundSettingsTester(a)
+	tt := backgroundSettingsTester(t, a)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	// Cancelling leaves the current settings untouched.
 	a.p.PickFile = func(string, ...string) (string, error) { return "", nil }
@@ -60,9 +56,9 @@ func TestBackgroundSettingsWorkflow(t *testing.T) {
 	a.p.PickFile = func(string, ...string) (string, error) { return path, nil }
 	mustClick(t, tt, m.BackgroundChoose())
 	waitFor(t, tt, "imported background", func() bool { return a.hasBackground() })
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.BackgroundContain())
-	tt.Frame()
+	frame(tt)
 	saved, err := settings.Load(filepath.Join(a.p.DataDir, "settings.json"))
 	if err != nil || saved.Background.Fit != "contain" {
 		t.Fatalf("fit not saved: %+v %v", saved.Background, err)
@@ -74,7 +70,7 @@ func TestBackgroundSettingsWorkflow(t *testing.T) {
 		t.Fatalf("failed replacement lost image or error: %v", a.background.err)
 	}
 	mustClick(t, tt, m.BackgroundRemove())
-	tt.Frame()
+	frame(tt)
 	if a.settings.Background.Image != "" || a.hasBackground() {
 		t.Fatal("remove kept the background")
 	}
@@ -96,14 +92,14 @@ func TestBackgroundOpacityCommit(t *testing.T) {
 	}
 	a.background.seq++
 	a.backgroundImported(locales.In("en"), a.background.seq, name, bmp, nil)
-	tt := backgroundSettingsTester(a)
+	tt := backgroundSettingsTester(t, a)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	label := locales.In("en").BackgroundChromeOpacity()
 	r := backgroundSliderRect(t, tt, label)
-	tt.Press(r.X+r.W*.3, r.Y+r.H/2)
-	tt.Move(r.X+r.W*.5, r.Y+r.H/2)
-	tt.Frame()
+	tt.Press(ui.Point{X: r.X + r.W*.3, Y: r.Y + r.H/2}, 0)
+	tt.MoveTo(ui.Point{X: r.X + r.W*.5, Y: r.Y + r.H/2})
+	frame(tt)
 	if a.background.preview == nil || a.effectiveBackground().ChromeOpacity == 70 {
 		t.Fatal("no live slider preview")
 	}
@@ -111,16 +107,16 @@ func TestBackgroundOpacityCommit(t *testing.T) {
 	if err != nil || saved.Background.ChromeOpacity != 70 || a.settings.Background.ChromeOpacity != 70 {
 		t.Fatal("drag persisted before release")
 	}
-	tt.Move(r.X+r.W*.6, r.Y+r.H/2)
-	tt.Release(r.X+r.W*.6, r.Y+r.H/2)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: r.X + r.W*.6, Y: r.Y + r.H/2})
+	tt.Release(ui.Point{X: r.X + r.W*.6, Y: r.Y + r.H/2})
+	frame(tt)
 	saved, err = settings.Load(filepath.Join(a.p.DataDir, "settings.json"))
 	if err != nil || saved.Background.ChromeOpacity == 70 || a.background.preview != nil {
 		t.Fatalf("release failed: %+v %v", saved.Background, err)
 	}
 	// Keyboard adjustment commits immediately, with no pointer drag to finish.
 	tt.Key(0, ui.KeyEnd)
-	tt.Frame()
+	frame(tt)
 	if a.settings.Background.ChromeOpacity != 100 {
 		t.Fatal("keyboard opacity not committed")
 	}
@@ -134,11 +130,11 @@ func TestBackgroundOpacityCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = backgroundSliderRect(t, tt, label)
-	tt.Press(r.X+r.W*.2, r.Y+r.H/2)
-	tt.Move(r.X+r.W*.4, r.Y+r.H/2)
-	tt.Frame()
-	tt.Release(r.X+r.W*.4, r.Y+r.H/2)
-	tt.Frame()
+	tt.Press(ui.Point{X: r.X + r.W*.2, Y: r.Y + r.H/2}, 0)
+	tt.MoveTo(ui.Point{X: r.X + r.W*.4, Y: r.Y + r.H/2})
+	frame(tt)
+	tt.Release(ui.Point{X: r.X + r.W*.4, Y: r.Y + r.H/2})
+	frame(tt)
 	if a.settings.Background.ChromeOpacity != 100 || a.background.preview != nil {
 		t.Fatal("failed save retained a preview or changed committed settings")
 	}
@@ -147,14 +143,14 @@ func TestBackgroundOpacityCommit(t *testing.T) {
 func TestCloseSettingsDiscardsBackgroundPreview(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(prefAppearance)
-	tt.Frame()
+	frame(tt)
 	name, bmp, err := a.importBackground(backgroundSettingsImage(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.background.seq++
 	a.backgroundImported(locales.In("en"), a.background.seq, name, bmp, nil)
-	tt.Frame()
+	frame(tt)
 	bg := a.settings.Background
 	bg.ChromeOpacity = 12
 	a.background.preview = &bg
@@ -166,12 +162,15 @@ func TestCloseSettingsDiscardsBackgroundPreview(t *testing.T) {
 
 func TestBackgroundPreviewInvalidatesWindows(t *testing.T) {
 	a, main := newTestApp(t)
-	var svc ui.Services
-	idle := ui.NewTester(func(c *ui.Context) { svc = c.Services() }, 100, 100)
-	idle.Frame()
+	var svc *window
+	idle := newTester(t, func() {
+		c := ui.Current()
+		svc = &window{c: c}
+	}, 100, 100)
+	frame(idle)
 	a.mu.Lock()
 	if a.winSvc == nil {
-		a.winSvc = make(map[int]ui.Services)
+		a.winSvc = make(map[int]*window)
 	}
 	a.winSvc[-9002] = svc
 	a.mu.Unlock()
@@ -179,12 +178,12 @@ func TestBackgroundPreviewInvalidatesWindows(t *testing.T) {
 	bg := a.settings.Background
 	bg.ChromeOpacity = 13
 	a.setBackgroundPreview(&bg)
-	if !idle.FramePending() {
+	if !idle.FrameRequested() {
 		t.Fatal("live preview did not invalidate idle window")
 	}
-	idle.Frame()
+	frame(idle)
 	a.setBackgroundPreview(&bg)
-	if idle.FramePending() {
+	if idle.FrameRequested() {
 		t.Fatal("unchanged preview caused redraw loop")
 	}
 	// The caller's later mutation must not change the displayed draft.
@@ -193,20 +192,20 @@ func TestBackgroundPreviewInvalidatesWindows(t *testing.T) {
 		t.Fatal("preview retained caller pointer")
 	}
 	a.closeSettings()
-	if a.background.preview != nil || !idle.FramePending() {
+	if a.background.preview != nil || !idle.FrameRequested() {
 		t.Fatal("closing settings did not redraw committed background")
 	}
-	idle.Frame()
+	frame(idle)
 	a.setBackgroundPreview(nil)
-	if idle.FramePending() {
+	if idle.FrameRequested() {
 		t.Fatal("empty preview caused redraw loop")
 	}
 	a.openSettings(prefAppearance)
 	a.setBackgroundPreview(&bg)
-	idle.Frame()
+	frame(idle)
 	a.pref = prefTerminal
-	main.Frame()
-	if a.background.preview != nil || !idle.FramePending() {
+	frame(main)
+	if a.background.preview != nil || !idle.FrameRequested() {
 		t.Fatal("leaving appearance did not restore idle window")
 	}
 }

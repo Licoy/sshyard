@@ -17,9 +17,9 @@ func TestWelcomeQuickMigrationStates(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, m.QuickMigration())
-		tt.Frame()
+		frame(tt)
 		if a.page != pageSettings || a.prefNow() != prefMigration {
 			t.Fatalf("saved=%v: quick migration did not open migration settings", saved)
 		}
@@ -27,24 +27,24 @@ func TestWelcomeQuickMigrationStates(t *testing.T) {
 			t.Fatal("navigation opened an import or authorization dialog")
 		}
 		mustClick(t, tt, m.Back())
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, m.QuickConnect())
-		tt.Frame()
+		frame(tt)
 		if !a.quicking {
 			t.Fatal("quick connect unavailable")
 		}
 		mustClick(t, tt, m.Cancel())
-		tt.Frame()
+		frame(tt)
 		if a.quicking {
 			t.Fatal("quick connect cancel did not return to welcome")
 		}
 		mustClick(t, tt, m.NewHost())
-		tt.Frame()
+		frame(tt)
 		if !a.editing {
 			t.Fatal("new host unavailable")
 		}
 		mustClick(t, tt, m.Cancel())
-		tt.Frame()
+		frame(tt)
 		if a.editing {
 			t.Fatal("host editor cancel did not return to welcome")
 		}
@@ -58,10 +58,10 @@ func TestWelcomeMigrationWhileSecretsLocked(t *testing.T) {
 	if _, err := a.store.Add(assets.Host{Name: "saved", Address: "host.example", User: "root"}); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	calls := backend.calls.Load()
 	mustClick(t, tt, "Quick Migration")
-	tt.Frame()
+	frame(tt)
 	if a.page != pageSettings || a.prefNow() != prefMigration || a.importing || a.unlock.busy || a.unlock.modal || a.unlock.after != nil || backend.calls.Load() != calls {
 		t.Fatal("migration navigation requested secret authorization")
 	}

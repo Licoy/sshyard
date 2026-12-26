@@ -66,7 +66,7 @@ func TestTerminalShownByTab(t *testing.T) {
 		return c
 	}
 	first := connect()
-	tt.Frame()
+	frame(tt)
 	if !first.wake.shown.Load() {
 		t.Fatal("the terminal shown is not")
 	}
@@ -74,7 +74,7 @@ func TestTerminalShownByTab(t *testing.T) {
 	if len(a.ws.Tabs) != 2 {
 		t.Fatalf("%d tabs", len(a.ws.Tabs))
 	}
-	tt.Frame()
+	frame(tt)
 	if first.wake.shown.Load() || !second.wake.shown.Load() {
 		t.Fatalf("shown: first %v, second %v", first.wake.shown.Load(), second.wake.shown.Load())
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -321,15 +322,15 @@ func (a *App) pasteHeld() {
 }
 
 // syncPasteDialog asks before a paste held.
-func (a *App) syncPasteDialog(c *ui.Context, m locales.Messages) {
-	if !a.bc.pasteAsk {
+func (a *App) syncPasteDialog(m locales.Messages) {
+	show(func() bool { return !a.bc.pasteAsk }, func() {
 		a.bc.paste = ""
-		return
-	}
-	n := len(a.syncSet())
-	if ui.AlertDialog(c, &a.bc.pasteAsk, m.BroadcastPasteTitle(), m.BroadcastPasteConfirm(strconv.Itoa(n)), m.Cancel(), m.Paste()) == 1 {
-		a.pasteHeld()
-	}
+	}, func() {
+		n := func() int { return len(a.syncSet()) }
+		confirm(&a.bc.pasteAsk, func() string { return m.BroadcastPasteTitle() }, func() string { return m.BroadcastPasteConfirm(strconv.Itoa(n())) }, m.Cancel(), m.Paste(), func() {
+			a.pasteHeld()
+		})
+	})
 }
 
 // broadcastErrorText says why a send to a terminal, or all of them,
@@ -347,105 +348,122 @@ func broadcastErrorText(m locales.Messages, err error) string {
 // broadcastPanel is what the broadcast pane shows: where the command
 // goes, the terminals it goes to, each with how the last send went, and
 // the command, which takes the keyboard when focus.
-func (a *App) broadcastPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, focus bool) {
-	panes := a.broadcastPanes()
-	targets := a.broadcastTargets()
-	ui.Column(c.Key("broadcast")).Fill().Children(func() {
+func (a *App) broadcastPanel(m locales.Messages, tok theme.Tokens, focus func() bool) {
+	panes := func() []*conn { return a.broadcastPanes() }
+	targets := func() []*conn { return a.broadcastTargets() }
+	ui.Column().Key("broadcast").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		// Short, the pane keeps the command: what is above it scrolls.
-		gutterScroll(c, ui.Scroll(c.Key("bc:list")).Grow(1).Shrink(1).MinHeight(0).FillWidth()).Children(func() {
-			ui.Column(c).FillWidth().Padding(theme.Space(2), theme.Space(3)).Gap(theme.Space(2)).Children(func() {
-				scope := 0
-				if a.bc.all {
-					scope = 1
-				}
-				formSegmented(c.Key("bc:scope"), &scope, false, m.BroadcastThisTab(), m.BroadcastAllTabs()).AlignSelf(ui.Start)
-				a.bc.all = scope == 1
-				ui.Row(c.Key("bc:live")).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-					ic := icons.Keyboard
-					if a.bc.live {
-						ic = icons.KeyboardOn
+		gutterScroll(ui.ScrollView().Key("bc:list").Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill))).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.Space(2), theme.Space(3)), style.Gap(theme.Space(2))).Children(func() {
+				var scope int
+				linked(&scope, func() int {
+					scope := 0
+					if a.bc.all {
+						scope = 1
 					}
-					ui.Icon(c, ic.SVG).Size(14, 14).Shrink(0).TextColor(tok.Accent)
-					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
-						ui.Text(c, m.BroadcastLive()).FontSize(theme.Footnote).SingleLine()
-						ui.Text(c, m.BroadcastLiveNote()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-					})
-					formSwitch(c.Key("bc:livesw"), &a.bc.live).Label(m.BroadcastLive()).Shrink(0)
+					return scope
 				})
-				if len(panes) > 0 {
-					ui.Text(c, m.BroadcastSelected(strconv.Itoa(len(targets)), strconv.Itoa(len(panes)))).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-				}
-			})
-			ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
-			ui.Column(c).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(0.5)).Children(func() {
-				if len(panes) == 0 {
-					ui.Column(c).FillWidth().Padding(theme.Space(8), theme.Space(4)).AlignItems(ui.Center).Children(func() {
-						panelNote(c, tok, m.BroadcastNoTarget())
+				formSegmented(&scope, false, m.BroadcastThisTab(), m.BroadcastAllTabs()).Style(style.AlignSelf(style.Start)).OnChange(func() { a.bc.all = scope == 1 })
+				ui.Row().Key("bc:live").Style(style.Width(style.Fill), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+					ic := func() *icons.Icon {
+						ic := icons.Keyboard
+						if a.bc.live {
+							ic = icons.KeyboardOn
+						}
+						return ic
+					}
+					ui.Icon(val(func() *ui.SVG { return ic().SVG })).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Accent))
+					ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(1)).Children(func() {
+						ui.Text(m.BroadcastLive()).Style(style.FontSize(theme.Footnote), style.SingleLine(true))
+						ui.Text(m.BroadcastLiveNote()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 					})
-					return
-				}
-				for _, cn := range panes {
-					a.broadcastRow(c, m, tok, cn)
-				}
+					formSwitch(&a.bc.live).Label(m.BroadcastLive()).Style(style.NoShrink(true))
+				})
+				show(func() bool { return len(panes()) > 0 }, func() {
+					ui.Text(val(func() string { return m.BroadcastSelected(strconv.Itoa(len(targets())), strconv.Itoa(len(panes()))) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+				})
+			})
+			ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.Space(2)), style.Gap(theme.Space(0.5))).Children(func() {
+				show(func() bool { return len(panes()) == 0 }, func() {
+					ui.Column().Style(style.Width(style.Fill), style.Padding(theme.Space(8), theme.Space(4)), style.Align(style.Center)).Children(func() {
+						panelNote(tok, m.BroadcastNoTarget())
+					})
+				}, func() {
+					rows(panes, func(_ int, cn *conn) {
+						a.broadcastRow(m, tok, cn)
+					})
+				})
 			})
 		})
-		ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
-		a.broadcastComposer(c, m, tok, len(targets), focus)
+		ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+		a.broadcastComposer(m, tok, func() int { return len(targets()) }, focus)
 	})
-	if a.bc.confirm && ui.AlertDialog(c, &a.bc.confirm, m.BroadcastConfirmTitle(), m.BroadcastConfirm(strconv.Itoa(len(targets))), m.Cancel(), m.BroadcastSend()) == 1 {
-		a.confirmBroadcast()
-	}
-	if !a.bc.confirm {
+	ask(&a.bc.confirm, func() string { return m.BroadcastConfirmTitle() }, func() string { return m.BroadcastConfirm(strconv.Itoa(len(targets()))) },
+		ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.BroadcastSend(), OnClick: a.confirmBroadcast})
+	when(func() bool { return !a.bc.confirm }, func() {
 		a.bc.held = ""
-	}
+	})
 }
 
 // broadcastRow is a terminal of the broadcast panel: whether the command
 // goes to it, and how the last send to it went.
-func (a *App) broadcastRow(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn) {
-	st := cn.s.Status().State
-	ui.Row(c.Key("bc:row:"+strconv.Itoa(cn.id))).FillWidth().MinHeight(32).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Children(func() {
-		on := !a.bc.left[cn.id]
-		formCheckbox(c.Key("bc:on"), &on, a.paneName(cn)).Grow(1).Shrink(1).MinWidth(0)
-		if on == a.bc.left[cn.id] {
-			if a.bc.left == nil {
-				a.bc.left = map[int]bool{}
-			}
-			if on {
-				delete(a.bc.left, cn.id)
-			} else {
+func (a *App) broadcastRow(m locales.Messages, tok theme.Tokens, cn *conn) {
+	st := func() session.State { return cn.s.Status().State }
+	ui.Row().Key("bc:row:"+strconv.Itoa(cn.id)).Style(style.Width(style.Fill), style.MinHeight(32), style.Padding(theme.Space(1), theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center), style.Radius(theme.RadiusControl)).Children(func() {
+		var on bool
+		linked(&on, func() bool { return !a.bc.left[cn.id] })
+		anew(func() string { return a.paneName(cn) }, func(name string) {
+			formCheckbox(&on, name).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0)).OnChange(func() {
+				if on {
+					delete(a.bc.left, cn.id)
+					return
+				}
+				if a.bc.left == nil {
+					a.bc.left = map[int]bool{}
+				}
 				a.bc.left[cn.id] = true
+			})
+		})
+		type sent struct {
+			connected, done bool
+			why             string
+		}
+		anew(func() sent {
+			err, done := a.bc.sent[cn.id]
+			v := sent{connected: st() == session.Connected, done: done}
+			if err != nil {
+				v.why = broadcastErrorText(m, err)
 			}
-		}
-		err, done := a.bc.sent[cn.id]
-		switch {
-		case st != session.Connected:
-			ui.Text(c, m.SnippetDisconnected()).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
-		case done && err != nil:
-			// Why, in its tooltip: the row keeps one line.
-			why := broadcastErrorText(m, err)
-			ui.Row(c.Key("bc:why")).Gap(theme.Space(1)).AlignItems(ui.Center).Shrink(0).Label(why).Tooltip(why).Children(func() {
-				ui.Icon(c, icons.Warning.SVG).Size(12, 12).TextColor(tok.Danger)
-				ui.Text(c, m.BroadcastNotSent()).FontSize(theme.Caption).TextColor(tok.Danger).SingleLine()
-			})
-		case done:
-			ui.Row(c).Gap(theme.Space(1)).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Icon(c, icons.Check.SVG).Size(12, 12).TextColor(tok.Success)
-				ui.Text(c, m.BroadcastSent()).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-			})
-		}
-		dot(c, stateColor(tok, st))
+			return v
+		}, func(v sent) {
+			switch {
+			case !v.connected:
+				ui.Text(m.SnippetDisconnected()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1))
+			case v.why != "":
+				// Why, in its tooltip: the row keeps one line.
+				ui.Row().Style(style.Gap(theme.Space(1)), style.Align(style.Center), style.NoShrink(true)).Label(v.why).Tooltip(v.why).Children(func() {
+					ui.Icon(icons.Warning.SVG).Style(style.Width(12), style.Height(12), style.TextColor(tok.Danger))
+					ui.Text(m.BroadcastNotSent()).Style(style.FontSize(theme.Caption), style.TextColor(tok.Danger), style.SingleLine(true))
+				})
+			case v.done:
+				ui.Row().Style(style.Gap(theme.Space(1)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					ui.Icon(icons.Check.SVG).Style(style.Width(12), style.Height(12), style.TextColor(tok.Success))
+					ui.Text(m.BroadcastSent()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+				})
+			}
+		})
+		anew(func() style.Color { return stateColor(tok, st()) }, func(v style.Color) {
+			dot(v)
+		})
 	})
 }
 
 // broadcastComposer is where the command is typed: Enter sends it,
 // Shift+Enter starts a new line.
-func (a *App) broadcastComposer(c *ui.Context, m locales.Messages, tok theme.Tokens, targets int, focus bool) {
-	ui.Column(c.Key("bc:composer")).FillWidth().Shrink(0).Padding(theme.Space(3)).Gap(theme.Space(2)).Children(func() {
-		in := ui.TextAreaBase(c.Key("bc:draft"), &a.bc.draft).Placeholder(m.BroadcastPlaceholder()).Label(m.BroadcastPlaceholder()).
-			FontSize(theme.Body).Font(a.termFamily()).Padding(theme.Space(1.5), theme.Space(2)).FillWidth().Lines(3, 8).
-			Radius(theme.RadiusControl).Background(tok.Fill).
+func (a *App) broadcastComposer(m locales.Messages, tok theme.Tokens, targets func() int, focus func() bool) {
+	ui.Column().Key("bc:composer").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(theme.Space(3)), style.Gap(theme.Space(2))).Children(func() {
+		in := ui.TextAreaBase(bind(&a.bc.draft)).Placeholder(m.BroadcastPlaceholder()).Lines(3, 8).
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Mods != 0 {
 					return false
@@ -469,25 +487,33 @@ func (a *App) broadcastComposer(c *ui.Context, m locales.Messages, tok theme.Tok
 					}
 				}
 				return false
-			})
-		if focus {
+			}).Key("bc:draft").Label(m.BroadcastPlaceholder()).Style(style.FontSize(theme.Body), style.Padding(theme.Space(1.5), theme.Space(2)), style.Width(style.Fill), style.Radius(theme.RadiusControl), style.Background(tok.Fill), style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) })))
+		when(focus, func() {
+			a.focusReq = 0
 			in.Focus()
-		}
-		ui.Row(c).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-			run := !a.bc.noEnter
-			formCheckbox(c.Key("bc:enter"), &run, m.BroadcastRun()).Shrink(1)
-			a.bc.noEnter = !run
-			ui.Spacer(c)
-			if a.bc.sending > 0 {
-				ui.Spinner(c)
-			}
-			a.menuButton(c, "bc:snippets", IconButton{Icon: icons.API, Label: m.BroadcastSnippet(), Disabled: targets == 0 || a.bc.sending > 0}, func() []menuEntry {
+		})
+		ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+			var run bool
+			linked(&run, func() bool {
+				run := !a.bc.noEnter
+				return run
+			})
+			formCheckbox(&run, m.BroadcastRun()).Style(style.Shrink(1)).OnChange(func() { a.bc.noEnter = !run })
+			ui.Spacer()
+			show(func() bool { return a.bc.sending > 0 }, func() {
+				ui.Spinner()
+			})
+			a.menuButton("bc:snippets", func() IconButton {
+				return IconButton{Icon: icons.API, Label: m.BroadcastSnippet(), Disabled: targets() == 0 || a.bc.sending > 0}
+			}, func() []menuEntry {
 				return a.broadcastSnippetEntries(m)
 			})
-			empty := strings.TrimSpace(a.bc.draft) == ""
-			if (IconButton{Icon: icons.Send, Label: m.BroadcastSend(), Prominent: true, Disabled: empty || targets == 0 || a.bc.sending > 0}).Clicked(c, "bc:send") {
+			empty := func() bool { return strings.TrimSpace(a.bc.draft) == "" }
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Send, Label: m.BroadcastSend(), Prominent: true, Disabled: empty() || targets() == 0 || a.bc.sending > 0}
+			}, func() {
 				a.submitBroadcast()
-			}
+			})
 		})
 	})
 }

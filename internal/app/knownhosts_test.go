@@ -29,7 +29,7 @@ func TestHostKeyChangedReview(t *testing.T) {
 	a.Connect(h.ID, openAt{})
 	c := a.focused()
 	waitFor(t, tt, "refused", func() bool { return session.Classify(c.s.Status().Err) == session.KindHostChanged })
-	tt.Frame()
+	frame(tt)
 	if a.changingKey || tt.HasText("Trust New Key and Connect") {
 		t.Fatal("the review opened by itself")
 	}
@@ -38,7 +38,7 @@ func TestHostKeyChangedReview(t *testing.T) {
 	offered := m.HostKeyOffered(srv.HostKey.PublicKey().Type(), ssh.FingerprintSHA256(srv.HostKey.PublicKey()))
 
 	mustClick(t, tt, "Review Host Key")
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{"Host key changed", saved, offered, "ssh-keygen -lf"} {
 		if !tt.HasText(s) {
 			t.Fatalf("review lacks %q: %q", s, tt.Texts())
@@ -46,7 +46,7 @@ func TestHostKeyChangedReview(t *testing.T) {
 	}
 	before, _ := os.ReadFile(a.known.Path())
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if a.keyChange != nil || tt.HasText(offered) {
 		t.Fatal("review still open after Cancel")
 	}
@@ -55,7 +55,7 @@ func TestHostKeyChangedReview(t *testing.T) {
 	}
 
 	mustClick(t, tt, "Review Host Key")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Trust New Key and Connect")
 	waitFor(t, tt, "connected", func() bool { return c.s.Status().State == session.Connected })
 	keys := a.known.For(srv.Addr)
@@ -79,7 +79,7 @@ func TestKnownHostsPage(t *testing.T) {
 	a.known.Add("web.lan:22", sshtest.NewHostKey().PublicKey())
 	a.known.Add("db.lan:2222", sshtest.NewHostKey().PublicKey())
 	a.openSettings(prefKnownHosts)
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{"Known Hosts", "web.lan", "[db.lan]:2222", "Used by web", "Used by db"} {
 		if !tt.HasText(s) {
 			t.Fatalf("page lacks %q: %q", s, tt.Texts())
@@ -91,12 +91,12 @@ func TestKnownHostsPage(t *testing.T) {
 
 	mustClick(t, tt, "Search hosts")
 	tt.Type("db.lan")
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("web.lan") || !tt.HasText("[db.lan]:2222") {
 		t.Fatalf("filtered: %q", tt.Texts())
 	}
 	mustClick(t, tt, "Remove This Key")
-	tt.Frame()
+	frame(tt)
 	if l := a.known.List(); len(l) != 1 || l[0].Hosts[0] != "web.lan" {
 		t.Fatalf("after remove %+v", l)
 	}
@@ -122,11 +122,11 @@ func TestKnownHostsPage(t *testing.T) {
 		t.Fatal("Forget Host Key disabled for a known host")
 	}
 	e.Do()
-	tt.Frame()
+	frame(tt)
 	if len(a.known.List()) != 0 || !tt.HasText("Forgot the host key of web") {
 		t.Fatalf("forget: %+v; %q", a.known.List(), strings.Join(tt.Texts(), " | "))
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("No host keys are trusted yet") {
 		t.Fatalf("empty page: %q", tt.Texts())
 	}
@@ -152,10 +152,10 @@ func TestInstallKeyHostKeyChanged(t *testing.T) {
 	}
 	a.known.Add(srv.Addr, sshtest.NewHostKey().PublicKey())
 	a.openInstall(h.ID)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Install")
 	waitFor(t, tt, "host key change shown", func() bool { return a.install.changed != nil })
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.HostKeyChanged("rebuilt")) || a.install.res != nil {
 		t.Fatalf("%q", tt.Texts())
 	}

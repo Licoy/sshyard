@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -128,53 +129,53 @@ func (a *App) askSudo(cn *conn) {
 
 // sudoHeldActions are the ways on from a pane whose sudo failed: typing
 // the password, or trying again.
-func (a *App) sudoHeldActions(c *ui.Context, cn *conn, m locales.Messages) {
-	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-		if (IconButton{Icon: icons.Key, Label: m.SudoEnterPassword()}).Clicked(c, "sudo-ask") {
+func (a *App) sudoHeldActions(cn *conn, m locales.Messages) {
+	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+		IconButton{Icon: icons.Key, Label: m.SudoEnterPassword()}.Show(func() {
 			a.askSudo(cn)
-		}
-		if (IconButton{Icon: icons.Reconnect, Label: m.SudoRetry()}).Clicked(c, "sudo-retry") {
+		})
+		IconButton{Icon: icons.Reconnect, Label: m.SudoRetry()}.Show(func() {
 			a.retrySudo(cn.host.ID)
-		}
+		})
 	})
 }
 
 // sudoPromptView is the sheet asking a sudo password.
-func (a *App) sudoPromptView(c *ui.Context, m locales.Messages) {
-	p := a.sudo
-	if p == nil {
-		return
-	}
-	tok := currentTokens(c)
-	title := m.SudoPromptTitle(a.pv(p.host.Target()))
-	sheet(ui.Modal(c, &a.sudoAsking, func() {
-		ui.Column(c).Gap(14).Width(380).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				hostAvatar(c, tok, a.liveHost(p.host), 36)
-				ui.Text(c, title).FontSize(theme.Title3).FontWeight(600).Shrink(1)
+func (a *App) sudoPromptView(m locales.Messages) {
+	anew(func() *sudoAsk { return a.sudo }, func(p *sudoAsk) {
+		if p == nil {
+			return
+		}
+		tok := currentTokens()
+		title := func() string { return m.SudoPromptTitle(a.pv(p.host.Target())) }
+		modal(&a.sudoAsking, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(14), style.Width(380)).Children(func() {
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					anewValue(func() assets.Host { return a.liveHost(p.host) }, func(v assets.Host) {
+						hostAvatar(tok, v, 36)
+					})
+					ui.Text(val(title)).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.Shrink(1))
+				})
+				show(func() bool { return p.refused }, func() {
+					ui.Text(m.SudoPasswordRefused()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+				})
+				in := formTextInput(&p.value).Password(true).OnSubmit(func() { a.submitSudo(p) }).AutoFocus().Label(val(title)).Style(style.Width(style.Fill))
+				a.sudoHold.apply(p, in)
+				ui.Text(m.TypedNotSaved()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+				ui.Row().Style(style.Gap(8), style.Margin(4, 0, 0, 0)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.sudoAsking = false
+					})
+					pill(m.SudoSubmit(), true, false, func() bool { return p.value == "" }, func() {
+						a.submitSudo(p)
+					})
+				})
 			})
-			if p.refused {
-				ui.Text(c, m.SudoPasswordRefused()).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			in := formTextInput(c.Key("sudo-secret"), &p.value).Password().AutoFocus().Label(title).FillWidth()
-			a.sudoHold.apply(c, p, in)
-			ui.Text(c, m.TypedNotSaved()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			submit := in.Submitted()
-			ui.Row(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.sudoAsking = false
-				}
-				if pill(c, m.SudoSubmit(), true, false, p.value == "") {
-					submit = true
-				}
-			})
-			if submit {
-				a.submitSudo(p)
-			}
 		})
-	}), tok)
-	if !a.sudoAsking {
-		a.sudo = nil
-	}
+		when(func() bool { return !a.sudoAsking }, func() {
+			a.sudo = nil
+		})
+	})
 }

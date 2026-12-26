@@ -76,7 +76,7 @@ func TestCostlyKeyAsksBeforeDeriving(t *testing.T) {
 	a.closeCost()
 	waitFor(t, tt, "derivation", func() bool { return n.Load() == 1 })
 	for range 5 {
-		tt.Frame()
+		frame(tt)
 	}
 	if len(a.store.Credentials()) != 0 || a.credForm != f || a.cost != nil {
 		t.Fatal("a cancelled derivation saved the key")
@@ -198,12 +198,12 @@ func TestBackupCloseCancelsOpening(t *testing.T) {
 	dst.RestoreBackup(en)
 	<-started
 	dst.backingUp = false
-	tt.Frame() // the sheet closes
+	frame(tt) // the sheet closes
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("opening not cancelled: %v", err)
 	}
 	for range 5 {
-		tt.Frame()
+		frame(tt)
 	}
 	if dst.backup != nil || dst.store.Len() != 0 {
 		t.Fatal("a closed sheet restored")

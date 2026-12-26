@@ -13,20 +13,24 @@ import (
 
 // Each pane owns its menu key and callbacks, so a later focus change cannot
 // redirect a choice to another terminal.
-func (a *App) outputEncodingChip(c *ui.Context, m locales.Messages) {
-	cn := a.focused()
-	key := ""
-	if cn != nil && cn.kind == layout.Terminal {
-		key = "output-encoding:" + strconv.Itoa(cn.id)
-	}
-	a.clearOutputEncodingMenu(key)
-	if a.page != pageWorkspace || cn == nil || cn.kind != layout.Terminal || cn.s == nil || cn.s.Term == nil {
-		return
-	}
-	label := string(cn.s.Term.OutputEncoding())
-	a.menuChip(c, key, chip{
-		Icon: icons.FileCode, Label: label, Tip: m.OutputEncodingTip(label), CompactMenu: true, FitMenu: true,
-	}, func() []menuEntry { return a.outputEncodingEntries(c, cn, m) })
+func (a *App) outputEncodingChip(m locales.Messages) {
+	anew(func() *conn { return a.focused() }, func(cn *conn) {
+		key := ""
+		if cn != nil && cn.kind == layout.Terminal {
+			key = "output-encoding:" + strconv.Itoa(cn.id)
+		}
+		a.clearOutputEncodingMenu(key)
+		show(func() bool {
+			return !(a.page != pageWorkspace || cn == nil || cn.kind != layout.Terminal || cn.s == nil || cn.s.Term == nil)
+		}, func() {
+			label := func() string { return string(cn.s.Term.OutputEncoding()) }
+			a.menuChip(key, func() chip {
+				return chip{
+					Icon: icons.FileCode, Label: label(), Tip: m.OutputEncodingTip(label()), CompactMenu: true, FitMenu: true,
+				}
+			}, func() []menuEntry { return a.outputEncodingEntries(cn, m) })
+		})
+	})
 }
 
 func (a *App) clearOutputEncodingMenu(currentKey string) {
@@ -35,7 +39,8 @@ func (a *App) clearOutputEncodingMenu(currentKey string) {
 	}
 }
 
-func (a *App) outputEncodingEntries(c *ui.Context, cn *conn, m locales.Messages) []menuEntry {
+func (a *App) outputEncodingEntries(cn *conn, m locales.Messages) []menuEntry {
+	c := ui.Current()
 	encodings := vt.OutputEncodings()
 	entries := make([]menuEntry, 0, len(encodings)+7)
 	for _, encoding := range encodings {

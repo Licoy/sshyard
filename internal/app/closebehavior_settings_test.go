@@ -11,7 +11,7 @@ import (
 func TestCloseBehaviorSettings(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(prefGeneral)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	for _, choice := range []struct{ label, behavior string }{{m.CloseQuit(), settings.CloseQuit}, {m.CloseToTray(), settings.CloseToTray}} {
 		current := m.CloseToTray()
@@ -19,9 +19,9 @@ func TestCloseBehaviorSettings(t *testing.T) {
 			current = m.CloseQuit()
 		}
 		mustClick(t, tt, current)
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, choice.label)
-		tt.Frame()
+		frame(tt)
 		if a.Settings().CloseBehavior != choice.behavior {
 			t.Fatalf("live close behavior %q, want %q", a.Settings().CloseBehavior, choice.behavior)
 		}

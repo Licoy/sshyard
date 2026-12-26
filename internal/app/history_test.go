@@ -205,7 +205,7 @@ func TestHistoryPanelReadsServer(t *testing.T) {
 	a, tt := newTestApp(t)
 	c := connected(t, a, tt, srv)
 	a.ToggleTool(layout.History)
-	tt.Frame()
+	frame(tt)
 	if a.hist == nil || a.hist.host != c.host.ID {
 		t.Fatalf("panel did not read the focused host: %+v", a.hist)
 	}

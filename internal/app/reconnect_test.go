@@ -39,7 +39,7 @@ func TestReconnectEnterOnDisconnectedTerminal(t *testing.T) {
 	if a.canReconnect(cn) {
 		t.Fatal("canReconnect must be false while connected")
 	}
-	if a.disconnectedTermKey(cn, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if a.disconnectedTermKey(cn, inputEvent{Kind: inputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("disconnectedTermKey must ignore Enter while connected")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -56,11 +56,11 @@ func TestReconnectEnterOnDisconnectedTerminal(t *testing.T) {
 	}
 
 	// Modifiers and IME preedit must not trigger reconnect.
-	if a.disconnectedTermKey(cn, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter, Mods: ui.Shift}) {
+	if a.disconnectedTermKey(cn, inputEvent{Kind: inputKeyDown, Key: ui.KeyEnter, Mods: ui.Shift}) {
 		t.Fatal("Shift+Enter must not trigger disconnected reconnect")
 	}
 	cn.tv.preedit = "zhong"
-	if a.disconnectedTermKey(cn, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if a.disconnectedTermKey(cn, inputEvent{Kind: inputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("Enter during IME composition must not trigger reconnect")
 	}
 	cn.tv.preedit = ""
@@ -101,12 +101,12 @@ func TestReconnectEnterDoesNotBroadcast(t *testing.T) {
 	a.bc.live = true
 	a.ws.Activate(c1.id)
 	a.focusReq = c1.id
-	tt.Frame()
+	frame(tt)
 	sh2.take()
 
 	srv1.Drop()
 	waitFor(t, tt, "srv1 disconnected", func() bool { return c1.s.Status().State == session.Disconnected })
-	tt.Frame()
+	frame(tt)
 
 	tt.Key(0, ui.KeyEnter)
 	waitFor(t, tt, "srv1 reconnected", func() bool {
@@ -132,7 +132,7 @@ func TestReconnectShortcutAction(t *testing.T) {
 
 	// No-op while connected.
 	tt.Key(appMods, ui.KeyR)
-	tt.Frame()
+	frame(tt)
 	if got := cn.s.Status().Connects; got != 1 {
 		t.Fatalf("shortcut reconnected live terminal: connects=%d", got)
 	}
@@ -155,7 +155,7 @@ func TestReconnectShortcutAction(t *testing.T) {
 	waitFor(t, tt, "files connected", func() bool { return fc.s.Status().State == session.Connected })
 	srv.Drop()
 	waitFor(t, tt, "files disconnected", func() bool { return fc.s.Status().State == session.Disconnected })
-	if a.disconnectedTermKey(fc, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if a.disconnectedTermKey(fc, inputEvent{Kind: inputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("disconnectedTermKey must not handle files panes")
 	}
 	a.runAction(actReconnect)
@@ -188,7 +188,7 @@ func TestReconnectSecurityGates(t *testing.T) {
 	if a.reconnectPane(c) {
 		t.Fatal("reconnectPane must refuse unreviewed changed host key")
 	}
-	if a.disconnectedTermKey(c, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if a.disconnectedTermKey(c, inputEvent{Kind: inputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("Enter must not bypass changed host key review")
 	}
 
@@ -240,7 +240,7 @@ func TestReconnectBannerSaveOutput(t *testing.T) {
 
 	srv.Drop()
 	waitFor(t, tt, "disconnected", func() bool { return cn.s.Status().State == session.Disconnected })
-	tt.Frame()
+	frame(tt)
 
 	m := locales.In("en")
 	mustClick(t, tt, m.LogSaveOutput())

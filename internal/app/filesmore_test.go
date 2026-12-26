@@ -31,8 +31,8 @@ func localPane(t *testing.T, files ...string) (*App, *ui.Tester, *conn, string) 
 		write(t, filepath.Join(dir, f), f)
 	}
 	a.listLocal(&fc.fs.local, dir)
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	return a, tt, fc, dir
 }
 
@@ -52,9 +52,9 @@ func TestFilesMultiSelect(t *testing.T) {
 	click := func(mods ui.Modifiers, name string) {
 		t.Helper()
 		x, y := nameAt(t, tt, name)
-		tt.ClickAtWith(mods, x, y)
+		clickAtWith(tt, mods, ui.Point{X: x, Y: y})
 		tt.Advance(time.Second) // the next is not a double click
-		tt.Frame()
+		frame(tt)
 	}
 	click(0, "a.txt")
 	click(ui.Shift, "c.txt")
@@ -66,7 +66,7 @@ func TestFilesMultiSelect(t *testing.T) {
 		t.Fatalf("toggle chose %q", got)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if l.chosen.Len() != 0 {
 		t.Fatalf("escape left %q", chosenNames(&l.sideList))
 	}
@@ -74,7 +74,7 @@ func TestFilesMultiSelect(t *testing.T) {
 	// The keys: Shift+Down extends from the row chosen.
 	click(0, "b.txt")
 	tt.Key(ui.Shift, ui.KeyDown)
-	tt.Frame()
+	frame(tt)
 	if got := chosenNames(&l.sideList); !slices.Equal(got, []string{"b.txt", "c.txt"}) {
 		t.Fatalf("shift+down chose %q", got)
 	}
@@ -83,11 +83,11 @@ func TestFilesMultiSelect(t *testing.T) {
 	ra, _ := tt.Find("a.txt")
 	rc, _ := tt.Find("c.txt")
 	x := ra.X + ra.W - 12
-	tt.Press(x, ra.Y+ra.H/2)
-	tt.Move(x, ra.Y+ra.H/2+8)
-	tt.Move(x, rc.Y+rc.H/2)
-	tt.Release(x, rc.Y+rc.H/2)
-	tt.Frame()
+	tt.Press(ui.Point{X: x, Y: ra.Y + ra.H/2}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: ra.Y + ra.H/2 + 8})
+	tt.MoveTo(ui.Point{X: x, Y: rc.Y + rc.H/2})
+	tt.Release(ui.Point{X: x, Y: rc.Y + rc.H/2})
+	frame(tt)
 	if got := chosenNames(&l.sideList); !slices.Equal(got, []string{"a.txt", "b.txt", "c.txt"}) {
 		t.Fatalf("drag chose %q", got)
 	}
@@ -100,10 +100,10 @@ func TestFilesMultiSelect(t *testing.T) {
 		t.Fatalf("chose %q, menu %q", chosenNames(&l.sideList), menuOf(a))
 	}
 	tt.Key(0, ui.KeyEscape) // closes the menu
-	tt.Frame()
+	frame(tt)
 
 	tt.Key(deleteMods, deleteKey) // the right click left the focus on the table
-	tt.Frame()
+	frame(tt)
 	if fc.fs.del == nil || len(fc.fs.del.paths) != 3 {
 		t.Fatalf("no confirmation for 3 items: %+v", fc.fs.del)
 	}
@@ -128,24 +128,24 @@ func TestFilesMenuClickAndInfo(t *testing.T) {
 	if err := tt.RightClick("a.txt"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Get Info")
-	tt.Frame()
+	frame(tt)
 	if info := fc.fs.info; info == nil || len(info.es) != 1 || info.es[0].Name != "a.txt" || info.size != 5 || info.files != 1 {
 		t.Fatalf("info %+v", fc.fs.info)
 	}
 	mustClick(t, tt, "Close")
-	tt.Frame()
+	frame(tt)
 	if fc.fs.info != nil {
 		t.Fatal("info stays")
 	}
 
 	// A folder's size is counted.
 	x, y := nameAt(t, tt, "d")
-	tt.ClickAt(x, y)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	frame(tt)
 	tt.Key(toggleMods, ui.KeyI)
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "folder size", func() bool {
 		info := fc.fs.info
 		return info != nil && !info.counting && len(info.es) == 1 && info.es[0].IsDir
@@ -162,8 +162,8 @@ func TestFilesCompressExtractLocal(t *testing.T) {
 	m := locales.In("en")
 	l := &fc.fs.local
 	x, y := nameAt(t, tt, "d")
-	tt.ClickAt(x, y)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	frame(tt)
 	if err := tt.RightClick("d"); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestFilesCompressExtractLocal(t *testing.T) {
 		t.Fatalf("ask %+v", ask)
 	}
 	mustClick(t, tt, "tar.gz")
-	tt.Frame()
+	frame(tt)
 	if ask.name != "d.tar.gz" {
 		t.Fatalf("name %q after tar.gz", ask.name)
 	}
@@ -231,7 +231,7 @@ func TestFilesCompressRemote(t *testing.T) {
 		t.Fatal(err)
 	}
 	fc.fs.compressOpen = false
-	tt.Frame()
+	frame(tt)
 	if fc.fs.working == nil && fc.fs.remote.err == "" {
 		t.Error("neither compressing nor failed")
 	}
@@ -270,14 +270,14 @@ func TestFilesImagePreview(t *testing.T) {
 	writePNG(t, filepath.Join(dir, "a.png"), 3, 2)
 	writePNG(t, filepath.Join(dir, "b.png"), 4, 5)
 	write(t, filepath.Join(dir, "broken.jpg"), "not a jpeg")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Refresh Local Files")
-	tt.Frame()
+	frame(tt)
 	x, y := nameAt(t, tt, "a.png")
-	tt.ClickAt(x, y)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	frame(tt)
 	tt.Key(0, ui.KeySpace)
-	tt.Frame()
+	frame(tt)
 	p := fc.fs.preview
 	if p == nil {
 		t.Fatal("no preview")
@@ -294,7 +294,7 @@ func TestFilesImagePreview(t *testing.T) {
 		t.Errorf("image %d, error %q", p.at, p.err)
 	}
 	mustClick(t, tt, "Close Preview")
-	tt.Frame()
+	frame(tt)
 	if fc.fs.preview != nil {
 		t.Fatal("preview stays")
 	}
@@ -329,19 +329,19 @@ func TestFilesBreadcrumbs(t *testing.T) {
 	s := &fc.fs.remote
 	a.listRemote(s, filepath.Join(root, "sub", "deep"))
 	waitFor(t, tt, "deep", func() bool { return tt.HasText("x.txt") })
-	tt.Frame()
+	frame(tt)
 
 	r, ok := tt.Find("sub")
 	if !ok {
 		t.Fatalf("no crumb in %q", tt.Texts())
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	frame(tt)
 	if strings.HasPrefix(a.menu.key, "crumb:") {
 		t.Fatal("menu at once")
 	}
 	tt.Advance(crumbRest + 50*time.Millisecond)
-	tt.Frame()
+	frame(tt)
 	if !strings.HasPrefix(a.menu.key, "crumb:") {
 		t.Fatalf("no menu, key %q", a.menu.key)
 	}
@@ -354,7 +354,7 @@ func TestFilesBreadcrumbs(t *testing.T) {
 	// A click goes there.
 	a.listRemote(s, filepath.Join(root, "sub", "deep"))
 	waitFor(t, tt, "deep again", func() bool { return tt.HasText("x.txt") })
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "sub")
 	waitFor(t, tt, "sub", func() bool { return s.dir == filepath.Join(root, "sub") })
 }
@@ -394,11 +394,11 @@ func TestFilesTypePath(t *testing.T) {
 	s := &fc.fs.remote
 	a.listRemote(s, root)
 	waitFor(t, tt, "the root", func() bool { return s.dir == root && tt.HasText("sub") })
-	tt.Frame()
+	frame(tt)
 
 	mustClick(t, tt, "Type a Path")
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	if !s.typing || s.typed != root {
 		t.Fatalf("field: typing %v on %q", s.typing, s.typed)
 	}
@@ -410,11 +410,11 @@ func TestFilesTypePath(t *testing.T) {
 	}
 
 	mustClick(t, tt, "Type a Path")
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	tt.Type("/nowhere")
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if s.typing || s.dir != filepath.Join(root, "sub", "deep") {
 		t.Errorf("Escape: typing %v in %q", s.typing, s.dir)
 	}

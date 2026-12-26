@@ -91,7 +91,7 @@ func (f *welcomeField) hold(el ui.Element, control bool) {
 // onControl reports whether (x, y) in the pane lies on a control.
 func (f *welcomeField) onControl(x, y float32) bool {
 	for _, r := range f.controls {
-		if r.Contains(f.pane.X+x, f.pane.Y+y) {
+		if r.Contains(ui.Point{X: f.pane.X + x, Y: f.pane.Y + y}) {
 			return true
 		}
 	}
@@ -114,16 +114,16 @@ func (f *welcomeField) wake(now time.Time) {
 
 // handle notes the pointer's moves and primary presses off the buttons,
 // unless still; it reports whether a frame should follow.
-func (f *welcomeField) handle(ev ui.InputEvent, still bool) bool {
+func (f *welcomeField) handle(ev inputEvent, still bool) bool {
 	if still {
 		return false
 	}
 	switch ev.Kind {
-	case ui.InputPointerMove:
+	case inputPointerMove:
 		calm := f.calm
 		f.move(ev.X, ev.Y, ev.Time)
 		return calm
-	case ui.InputPointerDown:
+	case inputPointerDown:
 		if ev.Button == 0 && !f.onControl(ev.X, ev.Y) {
 			f.tap(ev.X, ev.Y, ev.Time)
 			return true

@@ -27,7 +27,7 @@ func TestDropMenu(t *testing.T) {
 		t.Error("New Port Forward… is not disabled without a host")
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if a.menu.key != "" {
 		t.Error("Escape left the menu open")
 	}
@@ -37,19 +37,21 @@ func TestDropMenu(t *testing.T) {
 		t.Error("its button left the menu open")
 	}
 
-	// From the keyboard: the first entry has the focus, Down moves it.
+	// From the keyboard: Down goes to the first entry, then to the next.
 	mustClick(t, tt, "Add")
-	tt.Frame()
+	frame(tt)
+	tt.Key(0, ui.KeyDown)
+	frame(tt)
 	if !tt.Focused("New Host") {
-		t.Fatal("the first entry has not the focus")
+		t.Fatal("Down did not go to the first entry")
 	}
 	tt.Key(0, ui.KeyDown)
-	tt.Frame()
+	frame(tt)
 	if !tt.Focused("New group") {
 		t.Fatal("Down did not move to the next entry")
 	}
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if a.group == nil || a.menu.key != "" {
 		t.Fatalf("Enter did not choose New group, or left the menu: %q", tt.Texts())
 	}
@@ -87,19 +89,19 @@ func TestDropSubmenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.selected = h.ID
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "More Actions")
 	a.selected = ""
-	tt.Move(600, 700)
-	tt.Frame()
-	if a.menu.sub != -1 {
+	tt.MoveTo(ui.Point{X: 600, Y: 700})
+	frame(tt)
+	if tt.HasText("No group") {
 		t.Fatal("submenu open before asked")
 	}
 	mv := mustFind(t, tt, "Move to group")
-	tt.Move(mv.X+mv.W/2, mv.Y+mv.H/2)
-	tt.Frame()
-	tt.Frame()
-	if a.menu.sub == -1 {
+	tt.MoveTo(ui.Point{X: mv.X + mv.W/2, Y: mv.Y + mv.H/2})
+	frame(tt)
+	frame(tt)
+	if !tt.HasText("No group") {
 		t.Fatal("the submenu did not open on its entry")
 	}
 	mustClick(t, tt, "No group")

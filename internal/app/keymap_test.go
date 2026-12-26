@@ -127,26 +127,26 @@ func TestAltDigitTab(t *testing.T) {
 	var sent []byte
 	tv := newTermView(recordTarget{term: vt.New(20, 4), out: &sent}, 13)
 	tv.shortcuts = custom
-	down := ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.Key1, Mods: ui.Alt}
+	down := inputEvent{Kind: inputKeyDown, Key: ui.Key1, Mods: ui.Alt}
 	// The window's shortcut takes the key before the terminal gets it;
 	// the terminal sees it go by.
 	tv.appKey(down)
-	tv.input(ui.InputEvent{Kind: ui.InputText, Text: "¡"}, nil)
-	tv.input(ui.InputEvent{Kind: ui.InputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
+	tv.input(inputEvent{Kind: inputText, Text: "¡"}, nil)
+	tv.input(inputEvent{Kind: inputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
 	// Delivered to the terminal, it gives the key back to the app.
 	if tv.input(down, nil) {
 		t.Error("the terminal must leave the shortcut to the app")
 	}
-	tv.input(ui.InputEvent{Kind: ui.InputText, Text: "¡"}, nil)
-	tv.input(ui.InputEvent{Kind: ui.InputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
+	tv.input(inputEvent{Kind: inputText, Text: "¡"}, nil)
+	tv.input(inputEvent{Kind: inputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
 	if len(sent) != 0 {
 		t.Errorf("sent %q, want nothing", sent)
 	}
 	// Where no text follows, the key's release ends it: the next text
 	// is typed.
 	tv.appKey(down)
-	tv.input(ui.InputEvent{Kind: ui.InputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
-	tv.input(ui.InputEvent{Kind: ui.InputText, Text: "x"}, nil)
+	tv.input(inputEvent{Kind: inputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
+	tv.input(inputEvent{Kind: inputText, Text: "x"}, nil)
 	if string(sent) != "x" {
 		t.Errorf("sent %q, want %q", sent, "x")
 	}
@@ -154,12 +154,12 @@ func TestAltDigitTab(t *testing.T) {
 
 func TestRecordShortcut(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 1400)
+	tt.Resize(1200, 1400)
 	m := locales.In("en")
 	a.openSettings(prefShortcuts)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.ShortcutRecord(m.QuickConnect()))
-	tt.Frame()
+	frame(tt)
 	if a.recording != actQuickConnect || !tt.HasText(m.ShortcutPressKeys()) || !tt.HasText(m.ShortcutRecordHint()) {
 		t.Fatalf("recording %q; texts %q", a.recording, tt.Texts())
 	}
@@ -167,12 +167,12 @@ func TestRecordShortcut(t *testing.T) {
 	// Taken by another action, or without the modifiers: refused, and
 	// still recording.
 	tt.Key(appMods, ui.KeyT)
-	tt.Frame()
+	frame(tt)
 	if want := m.ShortcutTaken(shortcutText(runtime.GOOS, appMods, ui.KeyT), m.NewTab()); !tt.HasText(want) {
 		t.Errorf("no %q in %q", want, tt.Texts())
 	}
 	tt.Key(0, ui.KeyJ)
-	tt.Frame()
+	frame(tt)
 	if want := m.ShortcutNeedsMods(shortcutText(runtime.GOOS, shortcutMods(runtime.GOOS, false), 0)); !tt.HasText(want) {
 		t.Errorf("no %q in %q", want, tt.Texts())
 	}
@@ -182,7 +182,7 @@ func TestRecordShortcut(t *testing.T) {
 
 	rec := keymap.Combo{Mods: shortcutMods(runtime.GOOS, false) | ui.Alt, Key: ui.KeyJ}
 	tt.Key(rec.Mods, rec.Key)
-	tt.Frame()
+	frame(tt)
 	if a.recording != "" || a.settings.Shortcuts[actQuickConnect] != rec.String() {
 		t.Fatalf("recording %q, shortcuts %v", a.recording, a.settings.Shortcuts)
 	}
@@ -197,32 +197,32 @@ func TestRecordShortcut(t *testing.T) {
 
 	// The new shortcut opens quick connect, the old one no longer does.
 	a.closeSettings()
-	tt.Frame()
+	frame(tt)
 	tt.Key(appMods, ui.KeyK)
-	tt.Frame()
+	frame(tt)
 	if a.quicking {
 		t.Fatal("the replaced shortcut still opens quick connect")
 	}
 	tt.Key(rec.Mods, rec.Key)
-	tt.Frame()
+	frame(tt)
 	if !a.quicking {
 		t.Fatal("the recorded shortcut does not open quick connect")
 	}
 	a.quicking = false
-	tt.Frame()
+	frame(tt)
 
 	// Esc gives up recording; Reset goes back to the default.
 	a.openSettings(prefShortcuts)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.ShortcutRecord(m.Find()))
-	tt.Frame()
+	frame(tt)
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if a.recording != "" || len(a.settings.Shortcuts) != 1 {
 		t.Fatalf("after Esc: recording %q, shortcuts %v", a.recording, a.settings.Shortcuts)
 	}
 	mustClick(t, tt, m.ShortcutReset(m.QuickConnect()))
-	tt.Frame()
+	frame(tt)
 	if a.settings.Shortcuts != nil || a.keyOf(actQuickConnect) != (keymap.Combo{Mods: appMods, Key: ui.KeyK}) {
 		t.Fatalf("after reset: %v", a.settings.Shortcuts)
 	}
@@ -240,13 +240,13 @@ func TestRecordShortcutWaitsForKey(t *testing.T) {
 	mods := shortcutMods(runtime.GOOS, false)
 	a.recording = actQuickConnect
 	for _, code := range []ui.KeyCode{ui.CodeSuperLeft, ui.CodeShiftLeft, ui.CodeCapsLock} {
-		a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUnknown, Code: code, Mods: mods})
+		a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyUnknown, Code: code, Mods: mods})
 	}
 	if a.recording != actQuickConnect || a.recordErr != "" || len(a.settings.Shortcuts) != 0 {
 		t.Fatalf("after modifiers alone: recording %q, error %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
 	}
 	rec := keymap.Combo{Mods: mods | ui.Alt, Key: ui.KeyJ}
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: rec.Key, PhysicalKey: rec.Key, Mods: rec.Mods})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: rec.Key, PhysicalKey: rec.Key, Mods: rec.Mods})
 	if a.recording != "" || a.settings.Shortcuts[actQuickConnect] != rec.String() {
 		t.Fatalf("recording %q, shortcuts %v", a.recording, a.settings.Shortcuts)
 	}
@@ -273,9 +273,9 @@ func TestEditorRecordedSave(t *testing.T) {
 	waitFor(t, et, "editor connected", func() bool { return ec.fs.remote.client != nil })
 
 	ed.st.Buffer.Set("two\n")
-	et.Frame()
+	frame(et)
 	et.Key(saveMods, ui.KeyS)
-	et.Frame()
+	frame(et)
 	if ed.saving || read(file) != "one\n" {
 		t.Fatal("the replaced shortcut still saves")
 	}
@@ -309,14 +309,14 @@ func TestRecordTerminalClipboardShortcuts(t *testing.T) {
 
 	// Reject a bare key without modifiers.
 	a.recording = actTermPaste
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyV})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyV})
 	if a.recording != actTermPaste || a.recordErr != m.ShortcutTerminalNeedsMods() {
 		t.Fatalf("bare V: recording %q, err %q", a.recording, a.recordErr)
 	}
 
 	// Reject a key already taken by another action.
 	a.recordErr = ""
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyK, Mods: appMods})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyK, Mods: appMods})
 	wantTaken := m.ShortcutTaken(shortcutText(runtime.GOOS, appMods, ui.KeyK), m.QuickConnect())
 	if a.recording != actTermPaste || a.recordErr != wantTaken {
 		t.Fatalf("taken key: recording %q, err %q, want %q", a.recording, a.recordErr, wantTaken)
@@ -324,7 +324,7 @@ func TestRecordTerminalClipboardShortcuts(t *testing.T) {
 
 	// Record Alt+V for terminal paste; it must NOT become a main-window app shortcut.
 	a.recordErr = ""
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyV, Mods: ui.Alt})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyV, Mods: ui.Alt})
 	if a.recording != "" || a.recordErr != "" || a.settings.Shortcuts[actTermPaste] != "alt+v" {
 		t.Fatalf("record Alt+V: recording %q, err %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
 	}
@@ -334,19 +334,19 @@ func TestRecordTerminalClipboardShortcuts(t *testing.T) {
 
 	// Record Shift+Insert for terminal paste, and Ctrl+Insert for terminal copy.
 	a.recording = actTermPaste
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyInsert, Mods: ui.Shift})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyInsert, Mods: ui.Shift})
 	if a.recording != "" || a.settings.Shortcuts[actTermPaste] != "shift+insert" {
 		t.Fatalf("record Shift+Insert: recording %q, err %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
 	}
 	a.recording = actTermCopy
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyInsert, Mods: ui.Ctrl})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyInsert, Mods: ui.Ctrl})
 	if a.recording != "" || a.settings.Shortcuts[actTermCopy] != "ctrl+insert" {
 		t.Fatalf("record Ctrl+Insert: recording %q, err %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
 	}
 
 	// Conflict between terminal copy and paste is refused.
 	a.recording = actTermPaste
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyInsert, Mods: ui.Ctrl})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyInsert, Mods: ui.Ctrl})
 	if a.recording != actTermPaste || a.recordErr == "" {
 		t.Fatalf("duplicate copy/paste was accepted: recording %q, shortcuts %v", a.recording, a.settings.Shortcuts)
 	}
@@ -363,12 +363,12 @@ func TestRecordTerminalClipboardShortcuts(t *testing.T) {
 	// while pressing ⌘C for Quick Connect reports it as reserved.
 	if runtime.GOOS == "darwin" {
 		a.recording, a.recordErr = actTermPaste, ""
-		a.recordKey(m, ui.InputEvent{Kind: ui.InputCommand, Text: "paste"})
+		a.recordKey(m, inputEvent{Kind: inputCommand, Text: "paste"})
 		if a.recording != "" || a.recordErr != "" || a.settings.Shortcuts[actTermPaste] != "" {
 			t.Fatalf("macOS paste command: recording %q, err %q, shortcuts %v", a.recording, a.recordErr, a.settings.Shortcuts)
 		}
 		a.recording, a.recordErr = actQuickConnect, ""
-		a.recordKey(m, ui.InputEvent{Kind: ui.InputCommand, Text: "copy"})
+		a.recordKey(m, inputEvent{Kind: inputCommand, Text: "copy"})
 		wantReserved := m.ShortcutReserved(shortcutText("darwin", ui.Super, ui.KeyC))
 		if a.recording != actQuickConnect || a.recordErr != wantReserved {
 			t.Fatalf("macOS copy command for QuickConnect: recording %q, err %q, want %q", a.recording, a.recordErr, wantReserved)
@@ -504,7 +504,7 @@ func TestClosePaneWithSessionDoesNotHide(t *testing.T) {
 	a.p.HideMainWindow = func() { hidden++ }
 	a.settings.CloseBehavior = settings.CloseToTray
 	id := openLocal(t, a)
-	tt.Frame()
+	frame(tt)
 	a.runAction(actClosePane)
 	waitFor(t, tt, "pane closed", func() bool { return a.conns[id] == nil })
 	a.drain()

@@ -20,7 +20,7 @@ func TestJumpPickSameNameByID(t *testing.T) {
 		t.Fatal(err)
 	}
 	hosts := a.store.Search("hop")
-	tt.Frame()
+	frame(tt)
 	// The popup handles the choice between builds. End picks the second
 	// hop, then the first, excluding the target and the Telnet host.
 	want := []string{hosts[1].ID, hosts[0].ID}
@@ -67,8 +67,8 @@ func TestForwardPickSameNameByID(t *testing.T) {
 	addGroupedHost(t, a, "hop", "Prod/Web")
 	hosts := a.store.List()
 	a.openFwdForm(m, nil, hosts[0].ID)
-	tt := ui.NewTester(func(c *ui.Context) { a.fwdView(c, m) }, 900, 760)
-	tt.Frame()
+	tt := newTester(t, func() { a.fwdView(m) }, 900, 760)
+	frame(tt)
 	mustClick(t, tt, a.hostLabel(hosts[0].ID))
 	mustClick(t, tt, a.hostLabel(hosts[1].ID))
 	if got := a.fwdForm.hostID; got != hosts[1].ID {
@@ -120,7 +120,7 @@ func TestFlatHostChoicesFollowGroupChanges(t *testing.T) {
 		t.Helper()
 		a.newTabQuery = group
 		want := group + " / hop"
-		if got := menuLabels(a.newTabEntries(nil, m)); len(got) != 3 || got[2] != want {
+		if got := menuLabels(a.newTabEntries(m)); len(got) != 3 || got[2] != want {
 			t.Fatalf("new tab choices for %q = %q", group, got)
 		}
 		got := paletteMatches(a.paletteItems(m, theme.Tokens{}), group+" hop")

@@ -14,6 +14,7 @@ import (
 	"log"
 	"os"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,19 +31,20 @@ func main() {
 	check(err)
 
 	for _, style := range []string{"white", "black", "color"} {
-		t := ui.NewTester(func(c *ui.Context) {
+		t := ui.NewTester(func() {
+			c := ui.Current()
 			theme := *ui.LightTheme()
-			theme.Background = ui.Transparent
+			theme.Background = s.Transparent
 			c.SetTheme(&theme)
 			if style == "color" {
-				ui.Image(c, bitmap).Size(traySize, traySize).Radius(8)
+				ui.Image(bitmap).Style(s.Width(traySize), s.Height(traySize), s.Radius(8))
 				return
 			}
-			ink := ui.RGB(255, 255, 255)
+			ink := s.RGB(255, 255, 255)
 			if style == "black" {
-				ink = ui.RGB(0, 0, 0)
+				ink = s.RGB(0, 0, 0)
 			}
-			ui.Icon(c, svg).Size(traySize, traySize).TextColor(ink)
+			ui.Icon(svg).Style(s.Width(traySize), s.Height(traySize), s.TextColor(ink))
 		}, traySize, traySize)
 		f, err := os.Create("icon/tray-" + style + ".png")
 		check(err)

@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -154,14 +155,14 @@ func (a *App) pingOf(h assets.Host) (pingResult, bool) {
 // pingText is a host's latency at the end of its sidebar row: a spinner
 // while it is measured, then colored by how far it is, or unreachable
 // when it could not be connected to.
-func pingText(c *ui.Context, m locales.Messages, tok theme.Tokens, r pingResult) {
+func pingText(m locales.Messages, tok theme.Tokens, r pingResult) {
 	if r.busy {
-		ui.Spinner(c).Size(12, 12).Label(m.TestingLatency())
+		ui.Spinner().Style(s.Width(12), s.Height(12)).Label(m.TestingLatency())
 		return
 	}
 	text, color := m.HostUnreachable(), tok.Danger
 	if r.ok {
 		text, color = latencyValue(m, r.d, true), latencyColor(tok, r.d, true)
 	}
-	ui.Text(c, text).FontSize(theme.Caption).TextColor(color).SingleLine().MaxWidth(pingWidth).Shrink(0)
+	ui.Text(text).Style(s.FontSize(theme.Caption), s.TextColor(color), s.SingleLine(true), s.MaxWidth(pingWidth), s.NoShrink(true))
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sshconfig"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -267,72 +268,77 @@ func (a *App) promote(tmp string, h assets.Host) {
 	delete(a.temps, tmp)
 }
 
-func (a *App) quickView(c *ui.Context, m locales.Messages) {
-	f := a.quick
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &a.quicking, func() {
-		ui.Column(c).Gap(18).Width(460).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Quick, theme.Brand, 36)
-				ui.Column(c).Gap(1).Shrink(1).Children(func() {
-					sheetTitle(c, m.QuickConnect())
-					ui.Text(c, m.QuickConnectHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-				})
-			})
-			choices := a.quickChoices(m)
-			if f.auth == "" {
-				f.auth = choices[0].label
-			}
-			ui.Form(c, func() {
-				ui.Field(c, m.QuickTarget(), func() {
-					ui.Column(c).Gap(4).FillWidth().Children(func() {
-						in := formTextInput(c.Key("q:target"), &f.target).Placeholder("user@host:22").AutoFocus()
-						a.quickHold.apply(c, f, in)
-						if in.Submitted() {
-							a.QuickConnect(m)
-						}
-						ui.Text(c, m.QuickStreamHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+func (a *App) quickView(m locales.Messages) {
+	anew(func() *quickForm { return a.quick }, func(f *quickForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		modal(&a.quicking, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(18), style.Width(460)).Children(func() {
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					tile(icons.Quick, theme.Brand, 36)
+					ui.Column().Style(style.Gap(1), style.Shrink(1)).Children(func() {
+						sheetTitle(m.QuickConnect())
+						ui.Text(m.QuickConnectHint()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
 					})
 				})
-				ui.Field(c, m.FieldAuth(), func() {
-					var labels []string
-					for _, ch := range choices {
-						labels = append(labels, ch.label)
-					}
-					formSelect(c.Key("q:auth"), &f.auth, labels).Label(m.FieldAuth())
+				choices := func() []authChoice { return a.quickChoices(m) }
+				when(func() bool { return f.auth == "" }, func() {
+					f.auth = choices()[0].label
 				})
-				if f.auth == choices[0].label {
-					ui.Field(c, m.FieldPassword(), func() {
-						in := formTextInput(c.Key("q:pw"), &f.password).Password().Placeholder(m.QuickPasswordHint())
-						if in.Submitted() {
-							a.QuickConnect(m)
-						}
+				ui.Form(func() {
+					ui.Field(m.QuickTarget(), func() {
+						ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+							in := formTextInput(&f.target).Placeholder("user@host:22").OnSubmit(func() {
+								a.QuickConnect(m)
+							}).AutoFocus()
+							a.quickHold.apply(f, in)
+							ui.Text(m.QuickStreamHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+						})
 					})
-				}
-			})
-			ui.Text(c, m.QuickTempNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.quicking = false
-				}
-				if pill(c, m.Connect(), true, false, strings.TrimSpace(f.target) == "") {
-					a.QuickConnect(m)
-				}
+					ui.Field(m.FieldAuth(), func() {
+						labels := func() []string {
+							var labels []string
+							for _, ch := range choices() {
+								labels = append(labels, ch.label)
+							}
+							return labels
+						}
+						anewValue(labels, func(v []string) {
+							formSelect(&f.auth, v).Label(m.FieldAuth())
+						})
+					})
+					show(func() bool { return f.auth == choices()[0].label }, func() {
+						ui.Field(m.FieldPassword(), func() {
+							formTextInput(&f.password).Password(true).Placeholder(m.QuickPasswordHint()).OnSubmit(func() {
+								a.QuickConnect(m)
+							})
+						})
+					})
+				})
+				ui.Text(m.QuickTempNote()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+				})
+				ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.quicking = false
+					})
+					pill(m.Connect(), true, false, func() bool { return strings.TrimSpace(f.target) == "" }, func() {
+						a.QuickConnect(m)
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.quicking {
-		if f.password != "" {
-			f.password = ""
-		}
-		a.quick = nil
-	}
+		when(func() bool { return !a.quicking }, func() {
+			if f.password != "" {
+				f.password = ""
+			}
+			a.quick = nil
+		})
+	})
 }

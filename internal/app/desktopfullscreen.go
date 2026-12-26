@@ -6,6 +6,7 @@ import (
 	"github.com/Licoy/sshyard/internal/rdp"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -93,22 +94,29 @@ func keepDesktopScreen(st rdp.Status) bool {
 	return st.State == rdp.Connected || (st.State == rdp.Connecting || st.State == rdp.Reconnecting) && st.Err == nil
 }
 
-func (a *App) desktopScreenView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	t := a.ws.ActiveTab()
-	// Keep the controls outside the remote picture so no remote button
-	// is obscured. Escape and the rest of the input still go to desktopBody.
-	ui.Row(c.Key("desktop-controls")).Height(bandHeight(c)).FillWidth().Shrink(0).
-		Padding(0, toolbarTrail(c.TitleBar()), 0, c.TitleBar().Left+theme.Space(2)).
-		Background(tok.Inset).AlignItems(ui.Center).Gap(theme.Space(2)).Children(func() {
-		ui.Text(c, a.pv(cn.host.Label())).FontSize(theme.Body).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		if (IconButton{Icon: icons.SendKeys, Label: m.RdpSendCtrlAltDel(), Disabled: cn.rd.s.Status().State != rdp.Connected}).Clicked(c, "cad") {
-			cn.rd.s.CtrlAltDel()
-			a.focusReq = cn.id
-		}
-		if (IconButton{Icon: icons.CollapseAll, Label: m.RdpScreenExit(), Prominent: true}).Clicked(c, "desktop-exit") {
-			a.post(a.winState.leaveDesktopScreen)
-		}
-		a.windowButtons(c, m, tok)
+func (a *App) desktopScreenView(cn *conn, tok theme.Tokens, m locales.Messages) {
+	bar := ui.Current().TitleBar()
+	anew(func() *layout.Tab { return a.ws.ActiveTab() }, func(t *layout.Tab) {
+		// Keep the controls outside the remote picture so no remote button
+		// is obscured. Escape and the rest of the input still go to desktopBody.
+		ui.Row().Key("desktop-controls").Style(style.Height(bandHeight()), style.Width(style.Fill), style.NoShrink(true), style.Dynamic(func() style.Attr {
+			bar := bar.Get()
+			return style.Padding(0, toolbarTrail(bar), 0, bar.Left+theme.Space(2))
+		}), style.Background(tok.Inset), style.Align(style.Center), style.Gap(theme.Space(2))).Children(func() {
+			ui.Text(val(func() string { return a.pv(cn.host.Label()) })).Style(style.FontSize(theme.Body), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.SendKeys, Label: m.RdpSendCtrlAltDel(), Disabled: cn.rd.s.Status().State != rdp.Connected}
+			}, func() {
+				cn.rd.s.CtrlAltDel()
+				a.focusReq = cn.id
+			})
+			IconButton{Icon: icons.CollapseAll, Label: m.RdpScreenExit(), Prominent: true}.Show(func() {
+				a.post(a.winState.leaveDesktopScreen)
+			})
+			a.windowButtons(m, tok)
+		})
+		anew(func() *layout.Node { return t.Pane(t.Focus) }, func(v *layout.Node) {
+			a.desktopBody(t, v, cn, tok, m)
+		})
 	})
-	a.desktopBody(c, t, t.Pane(t.Focus), cn, tok, m)
 }

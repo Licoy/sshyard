@@ -30,7 +30,7 @@ func TestSkillText(t *testing.T) {
 
 func TestSkillInject(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1100, 2600)
+	tt.Resize(1100, 2600)
 	home := a.p.HomeDir
 	for _, d := range []string{".claude", ".agents"} {
 		if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
@@ -42,13 +42,13 @@ func TestSkillInject(t *testing.T) {
 
 	// Off: what is found shows, but nothing can be injected.
 	a.openSettings(prefAgents)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(filepath.FromSlash("~/.codex/skills/sshyard · Not found")) || !tt.HasText(filepath.FromSlash("~/.claude/skills/sshyard · Not installed")) ||
 		!tt.HasText(filepath.FromSlash("~/.agents/skills/sshyard · Not installed")) {
 		t.Fatalf("off: %q", tt.Texts())
 	}
 	mustClick(t, tt, "Inject into All Found Agents")
-	tt.Frame()
+	frame(tt)
 	if _, err := os.Stat(claude); err == nil {
 		t.Fatal("injected while off")
 	}
@@ -61,9 +61,9 @@ func TestSkillInject(t *testing.T) {
 	if err := a.setMCP(true); err != nil || a.mcp.srv == nil {
 		t.Fatalf("start: %v %v", err, a.mcp.err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Inject into All Found Agents")
-	tt.Frame()
+	frame(tt)
 	for _, f := range []string{claude, agents} {
 		b, err := os.ReadFile(f)
 		if err != nil || string(b) != a.mcp.skill || !strings.Contains(string(b), a.mcp.token) {
@@ -99,18 +99,18 @@ func TestSkillInject(t *testing.T) {
 	if b, _ := os.ReadFile(other); string(b) != "my own" {
 		t.Fatalf("overwrote another skill: %q", b)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(filepath.FromSlash("~/.codex/skills/sshyard · A file with this name is managed by the user and was not changed")) {
 		t.Fatalf("stale: %q", tt.Texts())
 	}
 
 	mustClick(t, tt, "Remove from Claude Code")
-	tt.Frame()
+	frame(tt)
 	if _, err := os.Stat(filepath.Dir(claude)); err == nil {
 		t.Fatal("not removed")
 	}
 	mustClick(t, tt, "Inject into Claude Code")
-	tt.Frame()
+	frame(tt)
 	if b, _ := os.ReadFile(claude); string(b) != a.mcp.skill {
 		t.Fatalf("single inject: %q", b)
 	}
@@ -119,9 +119,9 @@ func TestSkillInject(t *testing.T) {
 	if err := a.setMCP(false); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Remove from .agents")
-	tt.Frame()
+	frame(tt)
 	if _, err := os.Stat(agents); err == nil {
 		t.Fatal("not removed while off")
 	}

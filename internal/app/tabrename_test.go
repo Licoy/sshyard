@@ -18,21 +18,21 @@ func TestRenameTab(t *testing.T) {
 	if _, err := a.OpenLocalTerminal(); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	tab := a.ws.ActiveTab()
 	if got := a.tabLabel(tab); got != "Local terminal" {
 		t.Fatalf("tab named %q", got)
 	}
-	a.openContext(10, 10, func() []menuEntry { return a.tabEntries(m, 0) })
-	tt.Frame()
+	openContext(a, func() []menuEntry { return a.tabEntries(m, 0) })
+	frame(tt)
 	if err := chooseMenu(a, tt, "Rename Tab…"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustFind(t, tt, "Rename Tab")
 	tt.Type("build box")
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if tab.Title != "build box" || a.renaming {
 		t.Fatalf("title %q, sheet open %v", tab.Title, a.renaming)
 	}
@@ -42,19 +42,19 @@ func TestRenameTab(t *testing.T) {
 	if _, err := a.OpenLocalTerminal(); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.tabLabel(tab) != "build box" {
 		t.Errorf("after a split the tab is %q", a.tabLabel(tab))
 	}
 
 	// The sheet opens on the name, and Cancel keeps it.
 	a.openTabRename(tab)
-	tt.Frame()
+	frame(tt)
 	if a.tabRename.name != "build box" {
 		t.Errorf("sheet opened on %q", a.tabRename.name)
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if tab.Title != "build box" || a.tabRename != nil {
 		t.Errorf("Cancel: title %q, form %v", tab.Title, a.tabRename)
 	}

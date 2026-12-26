@@ -5,25 +5,27 @@ import (
 
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestIconButton(t *testing.T) {
 	var clicks, disabledClicks int
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		m := locales.In(c.Locale())
-		ui.Row(c).Padding(40).Gap(8).Children(func() {
-			if (IconButton{Icon: icons.SplitRight, Label: m.SplitRight()}).Clicked(c, "split") {
+		ui.Row().Style(s.Padding(40), s.Gap(8)).Children(func() {
+			IconButton{Icon: icons.SplitRight, Label: m.SplitRight()}.Show(func() {
 				clicks++
-			}
-			if (IconButton{Icon: icons.Delete, Label: m.DeleteHost(), Disabled: true}).Clicked(c, "del") {
+			})
+			IconButton{Icon: icons.Delete, Label: m.DeleteHost(), Disabled: true}.Show(func() {
 				disabledClicks++
-			}
+			})
 		})
 	}
-	tt := ui.NewTester(view, 400, 200)
+	tt := newTester(t, view, 400, 200)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	if err := tt.Click("Split Right"); err != nil {
 		t.Fatal(err)
 	}

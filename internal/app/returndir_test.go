@@ -182,7 +182,7 @@ func TestReturnToFolderAfterReconnect(t *testing.T) {
 	waitFor(t, tt, "the folder reported", func() bool { return cn.cwd == "/srv/it's here" })
 	const typed = `you said: cd '/srv/it'\''s here'`
 	time.Sleep(dirQuietForTest)
-	tt.Frame()
+	frame(tt)
 	if strings.Contains(cn.s.Term.ScreenText(), "you said: cd") {
 		t.Fatal("a cd typed at the first connect")
 	}
@@ -216,7 +216,7 @@ func TestReturnToFolderAfterReconnect(t *testing.T) {
 	noCd := func(why string) {
 		t.Helper()
 		time.Sleep(dirQuietForTest)
-		tt.Frame()
+		frame(tt)
 		if n := cds(); n != 1 {
 			t.Fatalf("%s: %d cds typed:\n%s", why, n, cn.s.Term.ScreenText())
 		}
@@ -282,7 +282,7 @@ func TestReturnToFolderProbed(t *testing.T) {
 	for range 3 {
 		tt.Advance(probeQuiet)
 		time.Sleep(20 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 	}
 	if n := reads.Load() - before; n != 0 {
 		t.Errorf("%d reads with the setting off", n)

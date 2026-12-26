@@ -142,9 +142,9 @@ func (a *App) checkIdle() time.Duration {
 
 // lockGate runs at the start of a window's frame: true when the lock
 // screen shows in place of the window.
-func (a *App) lockGate(c *ui.Context) bool {
+func (a *App) lockGate() bool {
 	if left := a.checkIdle(); left > 0 {
-		c.After(left)
+		a.wake(left)
 	}
 	return a.lock.locked
 }

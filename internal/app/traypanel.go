@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,8 +35,8 @@ type TrayPanel struct {
 	search, selected string
 	shown            hostsView // the hosts it shows
 	sections         map[string]*bool
-	ResizeHandle     func(*ui.Context)
-	SetMaterial      func(ui.Color)
+	ResizeHandle     func()
+	SetMaterial      func(s.Color)
 }
 
 func (a *App) NewTrayPanel(dispatch func(TrayAction)) *TrayPanel {
@@ -43,90 +44,102 @@ func (a *App) NewTrayPanel(dispatch func(TrayAction)) *TrayPanel {
 }
 
 // View reads host metadata only; opening the panel never unlocks secrets.
-func (p *TrayPanel) View(c *ui.Context) {
-	a := p.app
-	a.applyZoom(c, false)
-	base := *c.Theme()
-	base.Font = a.fonts.ui
-	tok := theme.For(a.settings.Theme, base.Dark)
-	c.SetTheme(tok.Apply(base))
-	fill := tok.Sidebar
-	if c.Vibrancy() && a.settings.TrayMaterial != settings.MaterialOpaque {
-		fill = ui.Transparent
-	}
-	c.Root().Background(fill)
-	if p.SetMaterial != nil {
-		p.SetMaterial(fill)
-	}
+func (p *TrayPanel) View() {
+	a, c := p.app, ui.Current()
 	// Store edits can happen in another window; schedule only while this view lives.
-	c.After(500 * time.Millisecond)
-	m := locales.In(c.Locale())
-	c.Root().ObserveInput(a.noteInput)
-	locked := a.lockGate(c)
-	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(fill).TextColor(tok.Text).Children(func() {
-		p.header(c, m, tok)
-		if locked {
-			ui.Text(c, m.AppLockedTitle()).FontSize(theme.Body).TextColor(tok.TextMuted).Padding(theme.Space(3), theme.Space(4))
-			ui.Spacer(c)
-		} else if a.ready() {
-			p.searchField(c, m, tok)
-			ui.Box(c.Key("hostviewport")).FillWidth().Grow(1).Shrink(1).MinWidth(0).MinHeight(0).Clip().Children(func() { p.hosts(c, m, tok) })
-		} else {
-			ui.Text(c, m.SecretsUnlockFailed()).FontSize(theme.Body).TextColor(tok.TextMuted).Padding(theme.Space(3), theme.Space(4))
-			ui.Spacer(c)
-		}
-		ui.Box(c).FillWidth().Height(1).Shrink(0).Background(tok.Line)
-		ui.Column(c).FillWidth().Shrink(0).Padding(theme.Space(2)).Gap(theme.Space(1)).Children(func() {
-			if locked {
-				p.actionRow(c, "open", icons.Lock, m.AppLockShowMain(), TrayOpenMain, tok)
-				return
+	tick(func() time.Duration { return 500 * time.Millisecond })
+	a.smallWindow(func(tok theme.Tokens, m locales.Messages) {
+		fill := func() s.Color {
+			if c.Vibrancy().Get() && a.settings.TrayMaterial != settings.MaterialOpaque {
+				return s.Transparent
 			}
-			p.actionRow(c, "open", icons.OpenInTab, m.TrayOpenPanel(), TrayOpenMain, tok)
-			p.actionRow(c, "settings", icons.Settings, m.Settings(), TraySettings, tok)
-		})
-		if p.ResizeHandle != nil {
-			p.ResizeHandle(c)
+			return tok.Sidebar
 		}
+		c.Root().Style(s.Dynamic(val(func() s.Attr { return s.Background(fill()) })))
+		if p.SetMaterial != nil {
+			ui.Watch(val(fill), func(fill, _ s.Color) { p.SetMaterial(fill) })
+		}
+		locked := func() bool { return a.lockGate() }
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.TextColor(tok.Text), s.Dynamic(val(func() s.Attr { return s.Background(fill()) }))).Children(func() {
+			p.header(m, tok)
+			show(locked, func() {
+				ui.Text(m.AppLockedTitle()).Style(s.FontSize(theme.Body), s.TextColor(tok.TextMuted), s.Padding(theme.Space(3), theme.Space(4)))
+				ui.Spacer()
+			}, func() {
+				show(a.ready, func() {
+					p.searchField(m, tok)
+					ui.Box().Key("hostviewport").Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+						p.hosts(m, tok)
+					})
+				}, func() {
+					ui.Text(m.SecretsUnlockFailed()).Style(s.FontSize(theme.Body), s.TextColor(tok.TextMuted), s.Padding(theme.Space(3), theme.Space(4)))
+					ui.Spacer()
+				})
+			})
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(tok.Line))
+			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(theme.Space(2)), s.Gap(theme.Space(1))).Children(func() {
+				show(locked, func() {
+					p.actionRow("open", icons.Lock, m.AppLockShowMain(), TrayOpenMain, tok)
+				}, func() {
+					p.actionRow("open", icons.OpenInTab, m.TrayOpenPanel(), TrayOpenMain, tok)
+					p.actionRow("settings", icons.Settings, m.Settings(), TraySettings, tok)
+				})
+			})
+			if p.ResizeHandle != nil {
+				p.ResizeHandle()
+			}
+		})
 	})
 }
 
-func (p *TrayPanel) header(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	ui.Row(c.Key("header")).FillWidth().MinWidth(0).Shrink(0).Padding(theme.Space(2), theme.Space(4)).Gap(theme.Space(.5)).AlignItems(ui.Center).Children(func() {
-		ui.Image(c, p.app.logo).Size(theme.Space(5), theme.Space(5)).Radius(theme.RadiusSmall).Shrink(0)
-		ui.Text(c, m.AppName()).FontSize(theme.Body).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
-		ui.Spacer(c)
-		ui.Row(c.Key("actions")).Shrink(0).Gap(theme.Space(.5)).AlignItems(ui.Center).Children(func() {
-			p.headerAction(c, "quick", icons.Quick, m.QuickConnect(), TrayQuickConnect)
-			p.headerAction(c, "local", icons.LocalShell, m.LocalTerminal(), TrayLocalTerminal)
-			p.headerAction(c, "new", icons.Add, m.NewHost(), TrayNewHost)
-			if (IconButton{Icon: icons.GitHub, Label: m.GitHubRepo(), Size: Small, InstantTooltip: true}).Clicked(c, "github") {
+func (p *TrayPanel) header(m locales.Messages, tok theme.Tokens) {
+	c := ui.Current()
+	ui.Row().Key("header").Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(theme.Space(2), theme.Space(4)), s.Gap(theme.Space(.5)), s.Align(s.Center)).Children(func() {
+		ui.Image(p.app.logo).Style(s.Width(theme.Space(5)), s.Height(theme.Space(5)), s.Radius(theme.RadiusSmall), s.NoShrink(true))
+		ui.Text(m.AppName()).Style(s.FontSize(theme.Body), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+		ui.Spacer()
+		ui.Row().Key("actions").Style(s.NoShrink(true), s.Gap(theme.Space(.5)), s.Align(s.Center)).Children(func() {
+			p.headerAction("quick", icons.Quick, m.QuickConnect(), TrayQuickConnect)
+			p.headerAction("local", icons.LocalShell, m.LocalTerminal(), TrayLocalTerminal)
+			p.headerAction("new", icons.Add, m.NewHost(), TrayNewHost)
+			IconButton{Icon: icons.GitHub, Label: m.GitHubRepo(), Size: Small, InstantTooltip: true}.Show(func() {
 				c.OpenURL(repoURL)
-			}
-			p.headerAction(c, "settings", icons.Settings, m.Settings(), TraySettings)
+			})
+			p.headerAction("settings", icons.Settings, m.Settings(), TraySettings)
 		})
 	})
 }
 
-func (p *TrayPanel) headerAction(c *ui.Context, key string, icon *icons.Icon, label string, action TrayAction) {
-	disabled := trayDisabled(p.app, action)
-	if (IconButton{Icon: icon, Label: label, Size: Small, Disabled: disabled, InstantTooltip: true}).Clicked(c, key) {
+func (p *TrayPanel) headerAction(key string, icon *icons.Icon, label string, action TrayAction) {
+	disabled := func() bool { return trayDisabled(p.app, action) }
+	liveIconButton(func() IconButton {
+		return IconButton{Icon: icon, Label: label, Size: Small, Disabled: disabled(), InstantTooltip: true}
+	}, func() {
 		p.app.post(func() { p.dispatch(action) })
-	}
+	})
 }
 
-func (p *TrayPanel) searchField(c *ui.Context, m locales.Messages, tok theme.Tokens) {
+func (p *TrayPanel) searchField(m locales.Messages, tok theme.Tokens) {
 	// FillWidth is 100% of the parent's content box; keep outer insets in
 	// the wrapper's padding so they cannot add to the search row's width.
-	ui.Box(c.Key("searchinset")).FillWidth().MinWidth(0).Shrink(0).Padding(0, theme.Space(2), theme.Space(2)).Children(func() {
-		ui.Row(c.Key("search")).FillWidth().MinWidth(0).Shrink(0).Height(theme.Space(8)).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).Radius(theme.RadiusControl).Background(tok.Fill).Children(func() {
-			ui.Icon(c, icons.Search.SVG).Size(theme.Space(4), theme.Space(4)).Shrink(0).TextColor(tok.TextMuted)
-			in := ui.TextInputBase(c.Key("query"), &p.search).AutoFocus().Placeholder(m.SearchHosts()).Label(m.SearchHosts()).Grow(1).Shrink(1).MinWidth(0)
-			if p.search != "" {
-				if (IconButton{Icon: icons.ClearText, Label: m.ClearSearch(), Size: Small, InstantTooltip: true}).Clicked(c, "clear") || in.Shortcut(0, ui.KeyEscape) {
-					p.search = ""
-					in.Focus()
+	ui.Box().Key("searchinset").Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Style(s.Padding(0, theme.Space(2), theme.Space(2))).Children(func() {
+		ui.Row().Key("search").Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Height(theme.Space(8)), s.Padding(theme.Space(1), theme.Space(2)), s.Gap(theme.Space(2)), s.Align(s.Center), s.Radius(theme.RadiusControl), s.Background(tok.Fill)).Children(func() {
+			ui.Icon(icons.Search.SVG).Style(s.Width(theme.Space(4)), s.Height(theme.Space(4)), s.NoShrink(true), s.TextColor(tok.TextMuted))
+			clear := func() { p.search = "" }
+			in := ui.TextInputBase(bind(&p.search)).Placeholder(m.SearchHosts()).AutoFocus().Label(m.SearchHosts()).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0))
+			in.OnKey(func(k ui.KeyEvent) bool {
+				if k.Mods != 0 || k.Key != ui.KeyEscape || p.search == "" {
+					return false
 				}
-			}
+				clear()
+				return true
+			})
+			show(func() bool { return p.search != "" }, func() {
+				IconButton{Icon: icons.ClearText, Label: m.ClearSearch(), Size: Small, InstantTooltip: true}.Show(func() {
+					clear()
+					in.Focus()
+				})
+			})
 		})
 	})
 }
@@ -140,83 +153,114 @@ func (p *TrayPanel) section(key string) *bool {
 	return &b
 }
 
-func (p *TrayPanel) hosts(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	favs, groups, byGroup := p.shown.get(p.app.store, p.search)
-	ui.Sidebar(c.Key("hosts"), &p.selected, func() {
-		if len(favs) > 0 {
-			ui.SidebarSection(c.Key("favorites"), m.Favorites(), p.section("fav"), func() {
-				for _, h := range favs {
-					p.host(c, h, "fav:", tok)
-				}
+func (p *TrayPanel) hosts(m locales.Messages, tok theme.Tokens) {
+	favs := func() []assets.Host { v, _, _ := p.shown.get(p.app.store, p.search); return v }
+	groups := func() []string { _, v, _ := p.shown.get(p.app.store, p.search); return v }
+	byGroup := func() map[string][]assets.Host { _, _, v := p.shown.get(p.app.store, p.search); return v }
+	// A group holding only subgroups shows as their sections.
+	listed := func(g string) bool {
+		return !(len(byGroup()[g]) == 0 && slices.ContainsFunc(groups(), func(sub string) bool { return assets.GroupParent(sub) == g }))
+	}
+	first := func(g string) bool {
+		at := slices.IndexFunc(groups(), listed)
+		return at >= 0 && groups()[at] == g
+	}
+	ui.Sidebar(bind(&p.selected), func() {
+		show(func() bool { return len(favs()) > 0 }, func() {
+			ui.SidebarSection(m.Favorites(), bind(p.section("fav")), func() {
+				sharedRows(favs, func(_ int, h assets.Host) {
+					p.host(h, "fav:", tok)
+				})
 			})
-		}
-		count := len(byGroup[""])
-		for _, g := range groups {
-			count += len(byGroup[g])
-			// A group holding only subgroups shows as their sections.
-			if len(byGroup[g]) == 0 && slices.ContainsFunc(groups, func(sub string) bool { return assets.GroupParent(sub) == g }) {
-				continue
+		})
+		rows(groups, func(_ int, g string) {
+			show(func() bool { return listed(g) }, func() {
+				sectionGap(ui.SidebarSection(val(func() string { return p.app.pv(g) }), bind(p.section("g:"+g)), func() {
+					sharedRows(func() []assets.Host { return byGroup()[g] }, func(_ int, h assets.Host) {
+						p.host(h, "", tok)
+					})
+					show(func() bool { return len(byGroup()[g]) == 0 }, func() {
+						ui.Text(m.EmptyGroup()).Style(s.FontSize(theme.Caption), s.TextColor(tok.TextMuted), s.Padding(theme.Space(2)))
+					})
+				}), func() bool { return len(favs()) > 0 || !first(g) })
+			})
+		})
+		show(func() bool {
+			hs := byGroup()[""]
+			return len(hs) > 0
+		}, func() {
+			hs := func() []assets.Host { return byGroup()[""] }
+			sectionGap(ui.SidebarSection(m.Ungrouped(), bind(p.section("none")), func() {
+				sharedRows(hs, func(_ int, h assets.Host) {
+					p.host(h, "", tok)
+				})
+			}), func() bool { return len(favs()) > 0 || len(groups()) > 0 })
+		})
+		show(func() bool {
+			n := 0
+			for _, hs := range byGroup() {
+				n += len(hs)
 			}
-			ui.SidebarSection(c.Key("group:"+g), p.app.pv(g), p.section("g:"+g), func() {
-				for _, h := range byGroup[g] {
-					p.host(c, h, "", tok)
+			return n == 0
+		}, func() {
+			ui.Text(val(func() string {
+				if p.search != "" {
+					return m.PaletteNoResults()
 				}
-				if len(byGroup[g]) == 0 {
-					ui.Text(c, m.EmptyGroup()).FontSize(theme.Caption).TextColor(tok.TextMuted).Padding(theme.Space(2))
-				}
-			})
-		}
-		if hs := byGroup[""]; len(hs) > 0 {
-			ui.SidebarSection(c.Key("ungrouped"), m.Ungrouped(), p.section("none"), func() {
-				for _, h := range hs {
-					p.host(c, h, "", tok)
-				}
-			})
-		}
-		if count == 0 {
-			label := m.NoHosts()
-			if p.search != "" {
-				label = m.PaletteNoResults()
-			}
-			ui.Text(c, label).FontSize(theme.Body).TextColor(tok.TextMuted).Padding(theme.Space(3), theme.Space(2))
-		}
-	}).Fill().MinWidth(0).MinHeight(0).Shrink(1).Padding(theme.Space(2.5), theme.Space(2)).Background(ui.Transparent)
+				return m.NoHosts()
+			})).Style(s.FontSize(theme.Body), s.TextColor(tok.TextMuted), s.Padding(theme.Space(3), theme.Space(2)))
+		})
+	}).Key("hosts").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1), s.Padding(theme.Space(2.5), theme.Space(2)), s.Background(s.Transparent))
 }
 
-func (p *TrayPanel) host(c *ui.Context, h assets.Host, prefix string, tok theme.Tokens) {
-	label := p.app.hostRowLabel(h, prefix != "")
-	row := ui.ButtonBase(c.Key(prefix+h.ID)).FillWidth().Justify(ui.Start).AlignItems(ui.Center).Padding(theme.Space(2), theme.Space(2)).Gap(theme.Space(2)).Radius(theme.RadiusControl).Label(label).Cursor(ui.CursorPointer)
-	if row.Hovered() || row.FocusVisible() {
-		row.Background(tok.Hover)
-	}
-	if row.Pressed() {
-		row.Background(tok.Press)
-	}
+func (p *TrayPanel) host(h assets.Host, prefix string, tok theme.Tokens) {
+	label := func() string { return p.app.hostRowLabel(h, prefix != "") }
+	row := ui.ButtonBase().Key(prefix+h.ID).Style(s.Width(s.Fill), s.Justify(s.Start), s.Align(s.Center), s.Padding(theme.Space(2), theme.Space(2)), s.Gap(theme.Space(2)), s.Radius(theme.RadiusControl), s.Cursor(s.CursorPointer)).Label(val(label))
+	rowOver := hoverOf(row)
+	row.Style(s.Dynamic(val(func() s.Attr {
+		if rowOver() || row.FocusVisible() {
+			return s.Of(s.Background(tok.Hover))
+		}
+		return s.Of()
+	})))
+	rowDown := pressOf(row)
+	row.Style(s.Dynamic(val(func() s.Attr {
+		if rowDown() {
+			return s.Of(s.Background(tok.Press))
+		}
+		return s.Of()
+	})))
 	row.Children(func() {
-		hostAvatar(c, tok, h, theme.Space(6))
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, label).FontSize(theme.Body).SingleLine()
-			ui.Text(c, p.app.pv(h.Target())).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+		hostAvatar(tok, h, theme.Space(6))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.Text(val(label)).Style(s.FontSize(theme.Body), s.SingleLine(true))
+			ui.Text(val(func() string { return p.app.pv(h.Target()) })).Style(s.FontSize(theme.Caption), s.TextColor(tok.TextMuted), s.SingleLine(true))
 		})
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		p.connect(h.ID)
-	}
+	})
 }
 
-func (p *TrayPanel) actionRow(c *ui.Context, key string, icon *icons.Icon, label string, action TrayAction, tok theme.Tokens) {
-	disabled := trayDisabled(p.app, action)
-	row := ui.ButtonBase(c.Key(key)).Disabled(disabled).FillWidth().Justify(ui.Start).Padding(theme.Space(2)).Gap(theme.Space(2)).Radius(theme.RadiusControl).Label(label).Cursor(ui.CursorPointer)
-	if row.Hovered() || row.FocusVisible() {
-		row.Background(tok.Hover)
-	}
+func (p *TrayPanel) actionRow(key string, icon *icons.Icon, label string, action TrayAction, tok theme.Tokens) {
+	disabled := func() bool { return trayDisabled(p.app, action) }
+	row := ui.ButtonBase().Key(key).Disabled(val(disabled)).Style(s.Width(s.Fill), s.Justify(s.Start), s.Padding(theme.Space(2)), s.Gap(theme.Space(2)), s.Radius(theme.RadiusControl), s.Cursor(s.CursorPointer)).Label(label)
+	rowOver := hoverOf(row)
+	row.Style(s.Dynamic(val(func() s.Attr {
+		if rowOver() || row.FocusVisible() {
+			return s.Of(s.Background(tok.Hover))
+		}
+		return s.Of()
+	})))
 	row.Children(func() {
-		ui.Icon(c, icon.SVG).Size(theme.Space(4), theme.Space(4)).TextColor(tok.TextMuted)
-		ui.Text(c, label).FontSize(theme.Body).SingleLine()
+		ui.Icon(icon.SVG).Style(s.Width(theme.Space(4)), s.Height(theme.Space(4)), s.TextColor(tok.TextMuted))
+		ui.Text(label).Style(s.FontSize(theme.Body), s.SingleLine(true))
 	})
-	if row.Clicked() && !disabled {
-		p.app.post(func() { p.dispatch(action) })
-	}
+	row.OnClick(func() {
+		if !disabled() {
+			p.app.post(func() { p.dispatch(action) })
+		}
+	})
 }
 
 func (p *TrayPanel) connect(hostID string) {

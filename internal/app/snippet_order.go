@@ -34,27 +34,24 @@ func (a *App) snippetDragOK() bool { return a.snippets.query == "" }
 // snippetRowDragDrop makes the row box of entry n take an entry dropped
 // on it, before it in its top half and after it in its bottom one.
 func (a *App) snippetRowDragDrop(tok theme.Tokens, box ui.Element, n assets.Snippet) {
-	if !a.snippetDragOK() {
-		return
+	other := func(v snippetDrop) (dragSnippet, bool) {
+		d, ok := v.(dragSnippet)
+		return d, ok && d.ID != n.ID && a.snippetDragOK()
 	}
-	_, y, _ := box.PointerPosition()
-	after := y >= box.Bounds().H/2
-	if d, ok := ui.DragOver[snippetDrop](box); ok {
-		if d, ok := d.(dragSnippet); ok && d.ID != n.ID {
-			box.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if after {
-					r.Y += r.H - 2
-				}
-				r.H = 2
-				p.Fill(r, tok.Accent, 1)
-			})
+	dropZone(box, func(p *ui.Painter, r ui.Rect, v snippetDrop, at dropAt) {
+		if _, ok := other(v); !ok {
+			return
 		}
-	}
-	if d, ok := ui.Drop[snippetDrop](box); ok {
-		if d, ok := d.(dragSnippet); ok && d.ID != n.ID {
-			a.snippetMoved(a.store.MoveSnippet(d.ID, n.ID, after))
+		if at.Down {
+			r.Y += r.H - 2
 		}
-	}
+		r.H = 2
+		p.Fill(r, tok.Accent, 1)
+	}, func(v snippetDrop, at dropAt) {
+		if d, ok := other(v); ok {
+			a.snippetMoved(a.store.MoveSnippet(d.ID, n.ID, at.Down))
+		}
+	})
 }
 
 // snippetGroupDragDrop makes el, which stands for group g (a section of
@@ -62,55 +59,58 @@ func (a *App) snippetRowDragDrop(tok theme.Tokens, box ui.Element, n assets.Snip
 // and takes an entry dropped on it, last in g, or a named group, before or
 // after g.
 func (a *App) snippetGroupDragDrop(tok theme.Tokens, el ui.Element, g string, across bool) {
-	if !a.snippetDragOK() {
-		return
-	}
 	if g != "" {
-		el.Drag(dragSnippetGroup{g})
+		el.DragFrom(func() any {
+			if !a.snippetDragOK() {
+				return nil
+			}
+			return dragSnippetGroup{g}
+		})
 	}
-	x, y, _ := el.PointerPosition()
-	after := y >= el.Bounds().H/2
-	if across {
-		after = x >= el.Bounds().W/2
-	}
-	if v, ok := ui.DragOver[snippetDrop](el); ok {
+	// ok is what is dropped on el that goes into it (an entry), or beside
+	// it (a group).
+	ok := func(v snippetDrop) bool {
 		switch d := v.(type) {
 		case dragSnippet:
-			if n, ok := a.store.Snippet(d.ID); ok && n.Group != g {
-				el.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Fill(r, tok.Accent.Alpha(0.12), theme.RadiusControl) })
-			}
+			n, ok := a.store.Snippet(d.ID)
+			return ok && n.Group != g && a.snippetDragOK()
 		case dragSnippetGroup:
-			if g != "" && d.Name != g {
-				el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					switch {
-					case across && after:
-						r.X += r.W - 2
-						r.W = 2
-					case across:
-						r.W = 2
-					case after:
-						r.Y += r.H - 2
-						r.H = 2
-					default:
-						r.H = 2
-					}
-					p.Fill(r, tok.Accent, 1)
-				})
-			}
+			return g != "" && d.Name != g && a.snippetDragOK()
 		}
+		return false
 	}
-	if v, ok := ui.Drop[snippetDrop](el); ok {
+	dropZone(el, func(p *ui.Painter, r ui.Rect, v snippetDrop, at dropAt) {
+		if !ok(v) {
+			return
+		}
+		if _, entry := v.(dragSnippet); entry {
+			p.Fill(r, tok.Accent.Alpha(0.12), theme.RadiusControl)
+			return
+		}
+		switch {
+		case across && at.Right:
+			r.X += r.W - 2
+			r.W = 2
+		case across:
+			r.W = 2
+		case at.Down:
+			r.Y += r.H - 2
+			r.H = 2
+		default:
+			r.H = 2
+		}
+		p.Fill(r, tok.Accent, 1)
+	}, func(v snippetDrop, at dropAt) {
+		if !ok(v) {
+			return
+		}
 		switch d := v.(type) {
 		case dragSnippet:
-			if n, ok := a.store.Snippet(d.ID); ok && n.Group != g {
-				a.snippetMoved(a.store.MoveSnippetToGroup(d.ID, g))
-			}
+			a.snippetMoved(a.store.MoveSnippetToGroup(d.ID, g))
 		case dragSnippetGroup:
-			if g != "" && d.Name != g {
-				a.snippetMoved(a.store.MoveSnippetGroup(d.Name, g, after))
-			}
+			a.snippetMoved(a.store.MoveSnippetGroup(d.Name, g, across && at.Right || !across && at.Down))
 		}
-	}
+	})
 }
 
 // snippetNeighbor is the entry step (-1 or 1) from n in its group.

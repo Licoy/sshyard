@@ -7,41 +7,47 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // hostGroupField chooses an existing group or names one in the host draft.
-func (a *App) hostGroupField(c *ui.Context, m locales.Messages, f *hostForm) {
-	ui.Row(c).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-		if f.addingGroup {
-			in := formTextInput(c.Key("f:newGroup"), &f.newGroup).Label(m.NewGroup()).Placeholder(m.GroupPlaceholder()).AutoFocus().Grow(1).Shrink(1)
-			a.editorHold.apply(c, &f.newGroup, in)
-			add := (IconButton{Icon: icons.Check, Label: m.SnippetAddGroup()}).Clicked(c, "f:group:add")
-			if in.Submitted() || add {
-				a.addHostGroup(m, f)
-			}
-			if (IconButton{Icon: icons.Close, Label: m.SnippetCancelGroup()}).Clicked(c, "f:group:cancel") {
+func (a *App) hostGroupField(m locales.Messages, f *hostForm) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(theme.Space(2)), s.Align(s.Center)).Children(func() {
+		show(func() bool { return f.addingGroup }, func() {
+			in := formTextInput(&f.newGroup).Placeholder(m.GroupPlaceholder()).OnSubmit(func() { a.addHostGroup(m, f) }).Label(m.NewGroup()).AutoFocus().Style(s.Grow(1), s.Shrink(1))
+			a.editorHold.apply(&f.newGroup, in)
+			ui.OnCleanup(func() { a.editorHold.release(&f.newGroup) })
+			IconButton{Icon: icons.Check, Label: m.SnippetAddGroup()}.Show(func() { a.addHostGroup(m, f) })
+			IconButton{Icon: icons.Close, Label: m.SnippetCancelGroup()}.Show(func() {
 				f.addingGroup, f.newGroup, f.err = false, "", ""
+			})
+		}, func() {
+			var group string
+			linked(&group, func() string {
+				group := f.group
+				if group == "" {
+					group = m.NoGroup()
+				}
+				return group
+			})
+			options := func() []string {
+				options := append([]string{m.NoGroup()}, a.store.Groups()...)
+				if f.group != "" && !slices.Contains(options, f.group) {
+					options = append(options, f.group)
+				}
+				return options
 			}
-			return
-		}
-		group := f.group
-		if group == "" {
-			group = m.NoGroup()
-		}
-		options := append([]string{m.NoGroup()}, a.store.Groups()...)
-		if f.group != "" && !slices.Contains(options, f.group) {
-			options = append(options, f.group)
-		}
-		if formCombobox(c.Key("f:group"), &group, options).Label(m.FieldGroup()).Grow(1).Shrink(1).Changed() {
-			f.group = group
-			if group == m.NoGroup() {
-				f.group = ""
-			}
-		}
-		if (IconButton{Icon: icons.NewFolder, Label: m.NewGroup()}).Clicked(c, "f:group:new") {
-			f.addingGroup, f.newGroup = true, ""
-		}
+			formCombobox(&group, options, s.Grow(1), s.Shrink(1), s.MinWidth(0)).Label(m.FieldGroup()).OnChange(func() {
+				f.group = group
+				if group == m.NoGroup() {
+					f.group = ""
+				}
+			})
+			IconButton{Icon: icons.NewFolder, Label: m.NewGroup()}.Show(func() {
+				f.addingGroup, f.newGroup = true, ""
+			})
+		})
 	})
 }
 

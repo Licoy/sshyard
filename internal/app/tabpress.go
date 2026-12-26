@@ -26,9 +26,10 @@ const (
 	tabDragFull
 )
 
-// tabPress decouples clicking a tab from dragging it. MyGo starts a drag
-// after 4 DIPs, so mounting chip.Drag unconditionally turns fast clicks and
-// slight downward trackpad slips into accidental pane splits or tear-outs.
+// tabPress decouples clicking a tab from dragging it: a fast click, or a
+// slight downward trackpad slip, must not split a pane or tear the tab out.
+// The tab drags from tabReorderSlop on, and what takes it asks its mode; a
+// drag let go before a gesture unlocked it is a click.
 //
 // Two explicit gestures unlock dragging:
 //   - Horizontal drag (>= tabReorderSlop, |dx| > 2*|dy|, inside the tab bar)
@@ -44,51 +45,72 @@ type tabPress struct {
 	start      ui.Point
 	stayedNear bool
 	mode       tabDragMode
-	clicked    bool
-	previewed  bool
+	// dragged is set while a drag that took this press lasts: one from the
+	// close button inside the tab never pressed the tab.
+	dragged bool
+	// previewed is when the drag first showed where it would split a pane,
+	// zero while it has not.
+	previewed time.Time
 }
 
-func (p *tabPress) input(ev ui.InputEvent, b ui.Rect, bandH float32) bool {
+// input follows ev, a pointer event of the tab at now, in a title bar
+// bandH high, and reports whether it ended as a click.
+func (p *tabPress) input(ev ui.PointerEvent, now time.Time, bandH float32) bool {
 	if p == nil || ev.Button != 0 {
 		return false
 	}
-	x, y := b.X+ev.X, b.Y+ev.Y
 	switch ev.Kind {
-	case ui.InputPointerDown:
-		p.down = true
-		p.downAt = ev.Time
-		p.start = ui.Point{X: x, Y: y}
-		p.stayedNear = true
-		p.mode = tabDragNone
-		p.clicked = false
-		p.previewed = false
-		return false
-	case ui.InputPointerMove:
+	case ui.PointerPress:
+		*p = tabPress{down: true, downAt: now, start: ev.Window, stayedNear: true}
+	case ui.PointerMove:
 		if !p.down {
 			return false
 		}
-		dx, dy := x-p.start.X, y-p.start.Y
-		if dx*dx+dy*dy >= tabHoldSlop*tabHoldSlop {
-			p.stayedNear = false
-		}
-		adx, ady := abs32(dx), abs32(dy)
-		if p.mode == tabDragNone && adx >= tabReorderSlop && adx > 2*ady && y >= 0 && y <= bandH {
-			p.mode = tabDragReorder
-			return true
-		}
-		return false
-	case ui.InputPointerUp:
+		p.move(ev.Window, bandH)
+	case ui.PointerRelease:
 		if !p.down {
 			return false
 		}
-		wasClick := !ev.Canceled && (p.mode == tabDragNone || (p.mode == tabDragFull && p.stayedNear))
-		p.reset()
-		if wasClick {
-			p.clicked = true
-			return true
+		p.down = false
+		return p.mode == tabDragNone || (p.mode == tabDragFull && p.stayedNear)
+	case ui.PointerCancel:
+		// A drag took the press, moved on to here, or it was given up.
+		if p.down {
+			p.move(ev.Window, bandH)
+			p.down, p.dragged = false, true
 		}
-		return false
 	}
+	return false
+}
+
+// move follows the pointer to at, pressed on the tab or dragging it.
+func (p *tabPress) move(at ui.Point, bandH float32) {
+	if p == nil || !p.down && !p.dragged {
+		return
+	}
+	dx, dy := at.X-p.start.X, at.Y-p.start.Y
+	if dx*dx+dy*dy >= tabHoldSlop*tabHoldSlop {
+		p.stayedNear = false
+	}
+	adx, ady := abs32(dx), abs32(dy)
+	if p.mode == tabDragNone && adx >= tabReorderSlop && adx > 2*ady && at.Y >= 0 && at.Y <= bandH {
+		p.mode = tabDragReorder
+	}
+}
+
+// drag follows the tab's drag beginning and ending, and reports whether it
+// ended as a click: let go before a gesture unlocked it. What is dropped
+// asks the mode after the end.
+func (p *tabPress) drag(on bool) bool {
+	if !on {
+		click := p.dragged && !p.canDrag()
+		p.dragged = false
+		return click
+	}
+	if !p.dragged {
+		*p = tabPress{}
+	}
+	p.previewed = time.Time{}
 	return false
 }
 
@@ -108,42 +130,6 @@ func (p *tabPress) arm(now time.Time) (wait time.Duration, armedNow bool) {
 	}
 	p.mode = tabDragFull
 	return 0, true
-}
-
-// sync reconciles gesture state with MyGo's press/drag state each frame.
-// Pressing a child control inside the tab (such as its close button) sends
-// InputPointerDown to the chip's handler while MyGo presses the child, so
-// held and dragging are both false; clearing down immediately prevents that
-// press from arming a drag. When a real drag has just ended, down is cleared
-// on the drop frame while mode and previewed stay intact for targets later in
-// the same frame, then reset runs on the next idle frame.
-func (p *tabPress) sync(held, dragging bool) {
-	if p == nil || held || dragging {
-		return
-	}
-	if p.down {
-		p.down = false
-		p.downAt = time.Time{}
-		p.stayedNear = false
-		if p.mode == tabDragNone {
-			p.previewed = false
-		}
-		return
-	}
-	p.reset()
-}
-
-// reset clears active gesture state while preserving a pending click.
-func (p *tabPress) reset() {
-	if p == nil {
-		return
-	}
-	p.down = false
-	p.downAt = time.Time{}
-	p.start = ui.Point{}
-	p.stayedNear = false
-	p.mode = tabDragNone
-	p.previewed = false
 }
 
 func (p *tabPress) canDrag() bool    { return p != nil && p.mode != tabDragNone }

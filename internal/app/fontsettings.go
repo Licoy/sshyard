@@ -1,9 +1,12 @@
 package app
 
 import (
+	"cmp"
+
 	"github.com/Licoy/sshyard/internal/fonts"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -80,7 +83,8 @@ func (a *App) termFamily() string {
 }
 
 // fontToasts tells of chosen families that are not installed.
-func (a *App) fontToasts(c *ui.Context, m locales.Messages) {
+func (a *App) fontToasts(m locales.Messages) {
+	c := ui.Current()
 	for _, n := range a.fonts.missing {
 		c.AddToast(ui.Toast{Title: m.ErrFontMissing(n), Type: "error"})
 	}
@@ -98,34 +102,37 @@ func fontOptions(def string, fs []fonts.Family) []string {
 	return opts
 }
 
-// fontPicker is a font setting's combobox, which typing filters; it
-// reports a new family, "" for the system's.
-func (a *App) fontPicker(c *ui.Context, key, label, def string, sel *string, cur string, fs []fonts.Family) (string, bool) {
-	*sel = cur
-	if cur == "" {
-		*sel = def
-	}
-	if !formCombobox(c.Key(key), sel, fontOptions(def, fs)).Label(label).Width(220).Changed() {
-		return cur, false
-	}
-	if *sel == def {
-		return "", true
-	}
-	return *sel, true
+// fontPicker is a font setting's combobox, which typing filters;
+// choose gets a new family, "" for the system's.
+func (a *App) fontPicker(label, def string, sel *string, cur func() string, fs func() []fonts.Family, choose func(string)) {
+	linked(sel, func() string { return cmp.Or(cur(), def) })
+	formCombobox(sel, func() []string { return fontOptions(def, fs()) }, s.Width(220)).Label(label).OnChange(func() {
+		if *sel == def {
+			choose("")
+			return
+		}
+		choose(*sel)
+	})
 }
 
 // uiFontPreview and termFontPreview show the fonts in effect: a line of the interface's, and
 // a few of the terminal's, in its colors at its size, CJK included.
-func (a *App) uiFontPreview(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	ui.Column(c.Key("uipreview")).FillWidth().Padding(10, 14).Gap(4).Children(func() {
-		el := ui.Text(c, m.FontPreviewText()).FontSize(theme.Title3)
-		if a.fonts.ui != "" {
-			el.Font(a.fonts.ui)
-		}
-		el = ui.Text(c, "The quick brown fox jumps over the lazy dog · 敏捷的棕色狐狸 0123456789").FontSize(theme.Body).TextColor(tok.TextMuted)
-		if a.fonts.ui != "" {
-			el.Font(a.fonts.ui)
-		}
+func (a *App) uiFontPreview(m locales.Messages, tok theme.Tokens) {
+	ui.Column().Key("uipreview").Style(s.Width(s.Fill), s.Padding(10, 14), s.Gap(4)).Children(func() {
+		el := ui.Text(m.FontPreviewText()).Style(s.FontSize(theme.Title3))
+		el.Style(s.Dynamic(val(func() s.Attr {
+			if a.fonts.ui != "" {
+				return s.Of(s.Font(a.fonts.ui))
+			}
+			return s.Of()
+		})))
+		el = ui.Text("The quick brown fox jumps over the lazy dog · 敏捷的棕色狐狸 0123456789").Style(s.FontSize(theme.Body), s.TextColor(tok.TextMuted))
+		el.Style(s.Dynamic(val(func() s.Attr {
+			if a.fonts.ui != "" {
+				return s.Of(s.Font(a.fonts.ui))
+			}
+			return s.Of()
+		})))
 	})
 }
 
@@ -136,30 +143,34 @@ func (a *App) spaceTerm(tv *termView) {
 	tv.charWidth = float32(a.settings.TerminalCharWidth) / 100
 }
 
-func (a *App) termFontPreview(c *ui.Context, tok theme.Tokens) {
-	pal := a.termPalette(tok)
-	fam := a.termFamily()
-	size := float32(a.settings.TerminalFontSize)
-	// The rows and the cells as the terminal measures them, the cells'
-	// extra width spread after each character.
-	tv := termView{fontSize: size, family: fam}
-	tv.metrics(1)
-	natural := tv.cellW
-	a.spaceTerm(&tv)
-	tv.metrics(1)
-	line := func(parts ...ui.Span) {
-		for i := range parts {
-			parts[i].Font = fam
-		}
-		ui.RichText(c, parts...).FontSize(size).LineHeight(tv.cellH / size).LetterSpacing(tv.cellW - natural)
+func (a *App) termFontPreview(tok theme.Tokens) {
+	type look struct {
+		family     string
+		size       float32
+		line, char int
+		pal        theme.Terminal
 	}
-	// The padding is the card's inset: a margin would add to the width.
-	ui.Column(c.Key("termpreview")).FillWidth().Padding(0, 14, 12, 14).Children(func() {
-		ui.Column(c.Key("box")).FillWidth().Padding(12, 14).Gap(2).Radius(theme.RadiusControl).
-			Background(pal.Background).TextColor(pal.Foreground).Border(1, tok.Line).Children(func() {
-			line(ui.Span{Text: "demo@sshyard", Color: pal.ANSI[10]}, ui.Span{Text: ":"}, ui.Span{Text: "~/projects", Color: pal.ANSI[12]}, ui.Span{Text: "$ ls -la"})
-			line(ui.Span{Text: "drwxr-xr-x  4 demo staff  128 "}, ui.Span{Text: "src/", Color: pal.ANSI[12], Weight: 700})
-			line(ui.Span{Text: "-rw-r--r--  1 demo staff 2.1K 你好世界.md  ", Color: pal.Foreground}, ui.Span{Text: "0O 1lI {}[] => != ✓", Color: pal.ANSI[11]})
+	anewValue(func() look {
+		return look{a.termFamily(), float32(a.settings.TerminalFontSize), a.settings.TerminalLineHeight, a.settings.TerminalCharWidth, a.termPalette(tok)}
+	}, func(v look) {
+		// The rows and the cells as the terminal measures them, the cells'
+		// extra width spread after each character.
+		tv := termView{fontSize: v.size, family: v.family}
+		tv.metrics(1)
+		natural := tv.cellW
+		a.spaceTerm(&tv)
+		tv.metrics(1)
+		line := func(parts ...ui.Span) {
+			ui.Spans(parts).Style(s.Font(v.family), s.LetterSpacing(tv.cellW-natural), s.FontSize(v.size), s.LineHeight(tv.cellH/v.size))
+		}
+		ansi := v.pal.ANSI
+		// The padding is the card's inset: a margin would add to the width.
+		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 14, 12, 14)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(12, 14), s.Gap(2), s.Radius(theme.RadiusControl), s.BorderWidth(1), s.BorderColor(tok.Line), s.Background(v.pal.Background), s.TextColor(v.pal.Foreground)).Children(func() {
+				line(ui.Span{Text: "demo@sshyard", Style: s.TextColor(ansi[10])}, ui.Span{Text: ":"}, ui.Span{Text: "~/projects", Style: s.TextColor(ansi[12])}, ui.Span{Text: "$ ls -la"})
+				line(ui.Span{Text: "drwxr-xr-x  4 demo staff  128 "}, ui.Span{Text: "src/", Style: s.Of(s.TextColor(ansi[12]), s.FontWeight(700))})
+				line(ui.Span{Text: "-rw-r--r--  1 demo staff 2.1K 你好世界.md  ", Style: s.TextColor(v.pal.Foreground)}, ui.Span{Text: "0O 1lI {}[] => != ✓", Style: s.TextColor(ansi[11])})
+			})
 		})
 	})
 }

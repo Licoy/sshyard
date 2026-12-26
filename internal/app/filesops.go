@@ -19,6 +19,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -321,93 +322,93 @@ func (a *App) doAsk(cn *conn, ask *nameAsk) error {
 	return nil
 }
 
-func (a *App) askView(c *ui.Context, cn *conn, m locales.Messages) {
-	fs := cn.fs
-	if fs.ask == nil {
-		return
-	}
-	ask := fs.ask
-	var title, label, button string
-	ic := icons.NewFolder
-	switch ask.kind {
-	case askMkdir:
-		title, label, button = m.LocalNewFolder(), m.FolderName(), m.Create()
-		if ask.remote {
-			title = m.RemoteNewFolder()
-		}
-	case askNewFile:
-		title, label, button, ic = m.NewFileTitle(), m.FileName(), m.Create(), icons.NewFile
-	case askRename:
-		title, label, button, ic = m.RenameTitle(path.Base(filepath.ToSlash(ask.path))), m.NewName(), m.RenameItem(), icons.Rename
-	case askChmod:
-		title, label, button, ic = m.PermissionsTitle(path.Base(ask.path)), m.ModeOctal(), m.Save(), icons.Chmod
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c.Key("ask"), &fs.askOpen, func() {
-		ui.Column(c).Gap(14).Width(360).Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				softTile(c, ic, tok.Accent, 30)
-				ui.Text(c, title).FontSize(theme.Title3).FontWeight(600).Shrink(1)
+func (a *App) askView(cn *conn, m locales.Messages) {
+	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
+		show(func() bool { return !(fs.ask == nil) }, func() {
+			anew(func() *nameAsk { return fs.ask }, func(ask *nameAsk) {
+				var title, label, button string
+				ic := icons.NewFolder
+				switch ask.kind {
+				case askMkdir:
+					title, label, button = m.LocalNewFolder(), m.FolderName(), m.Create()
+					if ask.remote {
+						title = m.RemoteNewFolder()
+					}
+				case askNewFile:
+					title, label, button, ic = m.NewFileTitle(), m.FileName(), m.Create(), icons.NewFile
+				case askRename:
+					title, label, button, ic = m.RenameTitle(path.Base(filepath.ToSlash(ask.path))), m.NewName(), m.RenameItem(), icons.Rename
+				case askChmod:
+					title, label, button, ic = m.PermissionsTitle(path.Base(ask.path)), m.ModeOctal(), m.Save(), icons.Chmod
+				}
+				tok := currentTokens()
+				modal(&fs.askOpen, func(panel ui.Element) {
+					sheet(panel, tok)
+					ui.Column().Style(style.Gap(14), style.Width(360)).Children(func() {
+						ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+							softTile(ic, tok.Accent, 30)
+							ui.Text(title).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.Shrink(1))
+						})
+						submit := func() {
+							if err := a.doAsk(cn, ask); err == nil {
+								fs.askOpen = false
+							} else if ask.kind == askMkdir && errors.Is(err, os.ErrExist) {
+								ask.err = m.ErrNameExists(ask.value)
+							} else {
+								ask.err = err.Error()
+							}
+						}
+						in := formTextInput(&ask.value).Placeholder(label).OnSubmit(submit).AutoFocus().Label(label).Style(style.Width(style.Fill))
+						a.mkdirHold.apply(ask, in)
+						show(func() bool { return ask.kind == askChmod }, func() {
+							ui.Text(m.ModeHint()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+						})
+						show(func() bool { return ask.err != "" }, func() {
+							ui.Text(val(func() string { return m.ErrGeneric(securityText(m, ask.err)) })).Style(style.TextColor(tok.Danger), style.FontSize(theme.Footnote))
+						})
+						ui.Row().Style(style.Gap(8), style.Margin(4, 0, 0, 0)).Children(func() {
+							ui.Spacer()
+							pill(m.Cancel(), false, false, false, func() {
+								fs.askOpen = false
+							})
+							pill(button, true, false, false, submit)
+						})
+					})
+				})
+				when(func() bool { return !fs.askOpen }, func() {
+					fs.ask = nil
+				})
 			})
-			in := formTextInput(c.Key("name"), &ask.value).AutoFocus().Label(label).Placeholder(label).FillWidth()
-			a.mkdirHold.apply(c, ask, in)
-			if ask.kind == askChmod {
-				ui.Text(c, m.ModeHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
-			if ask.err != "" {
-				ui.Text(c, m.ErrGeneric(securityText(m, ask.err))).TextColor(tok.Danger).FontSize(theme.Footnote)
-			}
-			submit := in.Submitted()
-			ui.Row(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					fs.askOpen = false
-				}
-				if pill(c, button, true, false, false) {
-					submit = true
-				}
-			})
-			if submit {
-				if err := a.doAsk(cn, ask); err == nil {
-					fs.askOpen = false
-				} else if ask.kind == askMkdir && errors.Is(err, os.ErrExist) {
-					ask.err = m.ErrNameExists(ask.value)
-				} else {
-					ask.err = err.Error()
-				}
-			}
 		})
-	}), tok)
-	if !fs.askOpen {
-		fs.ask = nil
-	}
+	})
 }
 
-func (a *App) deleteView(c *ui.Context, cn *conn, m locales.Messages) {
-	fs := cn.fs
-	if fs.del == nil {
-		return
-	}
-	del := fs.del
-	msg := m.DeleteFileConfirm(del.name)
-	switch {
-	case len(del.paths) > 1:
-		msg = m.DeleteItemsConfirm(len(del.paths))
-	case del.isDir:
-		msg = m.DeleteFolderConfirm(del.name)
-	}
-	var confirmed bool
-	if del.quick != nil {
-		confirmed = quickDeleteSheet(c, &fs.delOpen, del.quick, msg, m)
-	} else {
-		confirmed = ui.AlertDialog(c.Key("del"), &fs.delOpen, m.DeleteItem(), msg, m.Cancel(), m.Delete()) == 1
-	}
-	if confirmed {
-		a.deleteConfirmed(cn, del, m)
-	}
-	if !fs.delOpen {
-		fs.del = nil
-	}
+func (a *App) deleteView(cn *conn, m locales.Messages) {
+	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
+		show(func() bool { return !(fs.del == nil) }, func() {
+			anew(func() *deleteAsk { return fs.del }, func(del *deleteAsk) {
+				msg := func() string {
+					msg := m.DeleteFileConfirm(del.name)
+					switch {
+					case len(del.paths) > 1:
+						msg = m.DeleteItemsConfirm(len(del.paths))
+					case del.isDir:
+						msg = m.DeleteFolderConfirm(del.name)
+					}
+					return msg
+				}
+				remove := func() { a.deleteConfirmed(cn, del, m) }
+				if del.quick != nil {
+					quickDeleteSheet(&fs.delOpen, del.quick, msg(), m, remove)
+				} else {
+					confirm(&fs.delOpen, func() string { return m.DeleteItem() }, msg, m.Cancel(), m.Delete(), remove)
+				}
+				when(func() bool { return !fs.delOpen }, func() {
+					fs.del = nil
+				})
+			})
+		})
+	})
 }
 
 // deleteConfirmed deletes what del names: the server itself when the user
@@ -471,49 +472,55 @@ func (a *App) approveUnsafeDst(cn *conn, u *unsafeDstAsk) {
 	a.finishPlan(cn, next)
 }
 
-func (a *App) unsafeDstView(c *ui.Context, cn *conn, m locales.Messages) {
-	fs := cn.fs
-	u := fs.unsafeDst
-	if u == nil {
-		return
-	}
-	tok := currentTokens(c)
-	confirmed := false
-	sheet(ui.Modal(c.Key("unsafedst"), &fs.unsafeDstOpen, func() {
-		ui.Column(c).Gap(14).Width(440).Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				softTile(c, icons.Warning, tok.Warning, 30)
-				ui.Text(c, m.UnsafeUploadTitle()).FontSize(theme.Title3).FontWeight(600).Shrink(1)
+func (a *App) unsafeDstView(cn *conn, m locales.Messages) {
+	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
+		anew(func() *unsafeDstAsk { return fs.unsafeDst }, func(u *unsafeDstAsk) {
+			if u == nil {
+				return
+			}
+			tok := currentTokens()
+			confirmed := false
+			modal(&fs.unsafeDstOpen, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(14), style.Width(440)).Children(func() {
+					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+						softTile(icons.Warning, tok.Warning, 30)
+						ui.Text(m.UnsafeUploadTitle()).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.Shrink(1))
+					})
+					msg := m.UnsafeUploadMessage(shownName(u.dirs[0]))
+					rememberLabel := m.UnsafeUploadRememberOne()
+					if len(u.dirs) > 1 {
+						msg = m.UnsafeUploadMessageMany(shownName(u.dirs[0]), strconv.Itoa(len(u.dirs)-1))
+						rememberLabel = m.UnsafeUploadRememberMany()
+					}
+					ui.Text(msg)
+					ui.Text(m.UnsafeUploadAdvice()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+					formCheckbox(&u.remember, rememberLabel)
+					proceed := func() string {
+						proceed := m.UnsafeUploadProceed()
+						if u.ask.dir == sftpsvc.Relay {
+							proceed = m.UnsafeCopyProceed()
+						}
+						return proceed
+					}
+					ui.Row().Style(style.Gap(8), style.Margin(4, 0, 0, 0)).Children(func() {
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							fs.unsafeDstOpen = false
+						})
+						pill(proceed, true, false, false, func() {
+							confirmed = true
+							a.approveUnsafeDst(cn, u)
+						})
+					})
+				})
 			})
-			msg := m.UnsafeUploadMessage(shownName(u.dirs[0]))
-			rememberLabel := m.UnsafeUploadRememberOne()
-			if len(u.dirs) > 1 {
-				msg = m.UnsafeUploadMessageMany(shownName(u.dirs[0]), strconv.Itoa(len(u.dirs)-1))
-				rememberLabel = m.UnsafeUploadRememberMany()
-			}
-			ui.Text(c, msg).Wrap()
-			ui.Text(c, m.UnsafeUploadAdvice()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Wrap()
-			formCheckbox(c.Key("remember"), &u.remember, rememberLabel)
-			proceed := m.UnsafeUploadProceed()
-			if u.ask.dir == sftpsvc.Relay {
-				proceed = m.UnsafeCopyProceed()
-			}
-			ui.Row(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					fs.unsafeDstOpen = false
-				}
-				if pill(c, proceed, true, false, false) {
-					confirmed = true
-					a.approveUnsafeDst(cn, u)
-				}
+			when(func() bool { return !fs.unsafeDstOpen && !confirmed }, func() {
+				fs.unsafeDst = nil
+				fs.clearPlanSkips(u.ask)
 			})
 		})
-	}), tok)
-	if !fs.unsafeDstOpen && !confirmed {
-		fs.unsafeDst = nil
-		fs.clearPlanSkips(u.ask)
-	}
+	})
 }
 
 // transferLabel is what a transfer's row says of its state.
@@ -610,7 +617,7 @@ func countTransfers(ts []sftpsvc.Transfer) transferCounts {
 
 // transfersAction is the Files pane header's button for its transfer
 // queue, with how many are still to go on it.
-func (a *App) transfersAction(c *ui.Context, cn *conn, m locales.Messages) barAction {
+func (a *App) transfersAction(cn *conn, m locales.Messages) barAction {
 	n := countTransfers(cn.fs.transfers.List())
 	b := IconButton{Icon: icons.Transfers, Label: m.Transfers(), Active: cn.fs.queueOpen, Size: Tiny}
 	if n.active > 0 {
@@ -619,136 +626,188 @@ func (a *App) transfersAction(c *ui.Context, cn *conn, m locales.Messages) barAc
 		b.Badge, b.BadgeDanger = strconv.Itoa(n.failed), true
 	}
 	if n.running > 0 {
-		c.After(250 * time.Millisecond)
+		a.wake(250 * time.Millisecond)
 	}
 	return barAction{Key: "transfers", Button: b, Do: func() { cn.fs.queueOpen = true }}
 }
 
 // transfersSheet is the transfer queue of a files pane: what is going
 // on, buttons for all, and a row for each transfer.
-func (a *App) transfersSheet(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	fs := cn.fs
-	if !fs.queueOpen {
-		return
-	}
-	trs := fs.transfers
-	ts := trs.List()
-	n := countTransfers(ts)
-	active, paused, failed := n.active, n.paused, n.failed
-	sheet(ui.Modal(c, &fs.queueOpen, func() {
-		ui.Column(c.Key("transfers")).Gap(14).Width(720).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).FillWidth().Children(func() {
-				tile(c, icons.Transfers, theme.Brand, 36)
-				ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-					sheetTitle(c, m.Transfers())
-					summary := m.TransferSummary(strconv.Itoa(active), strconv.Itoa(n.done), strconv.Itoa(len(ts)))
-					if n.speed > 0 {
-						summary += " · " + humanSize(int64(n.speed)) + "/s"
-					}
-					if len(ts) > 0 {
-						ui.Text(c, summary).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
-					}
-				})
-				if (IconButton{Icon: icons.Pause, Label: m.PauseAll(), Disabled: active == paused, Size: Small}).Clicked(c, "pauseall") {
-					trs.PauseAll()
-				}
-				if (IconButton{Icon: icons.Resume, Label: m.ResumeAll(), Disabled: paused == 0, Size: Small}).Clicked(c, "resumeall") {
-					trs.ResumeAll()
-				}
-				if (IconButton{Icon: icons.Reconnect, Label: m.RetryAll(), Disabled: failed == 0, Size: Small}).Clicked(c, "retryall") {
-					for _, t := range ts {
-						if t.State == sftpsvc.Failed || t.State == sftpsvc.Canceled {
-							trs.Retry(t.ID)
-						}
-					}
-				}
-				if (IconButton{Icon: icons.Close, Label: m.CancelAll(), Disabled: active == 0, Size: Small}).Clicked(c, "cancelall") {
-					trs.CancelAll()
-				}
-				if (IconButton{Icon: icons.Clear, Label: m.ClearFinished(), Disabled: len(ts) == active, Size: Small}).Clicked(c, "clear") {
-					trs.ClearFinished()
-				}
-			})
-			box := ui.Column(c).Height(320).FillWidth().Padding(6).Radius(theme.RadiusCard - 2).Background(tok.Fill)
-			box.Children(func() {
-				if len(ts) == 0 {
-					ui.Column(c).Grow(1).Center().Children(func() {
-						ui.Text(c, m.NoTransfers()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-					})
-					return
-				}
-				// Rows past the box's height scroll, the buttons clear of
-				// the bar; a failed row's reason may take a second line.
-				end := float32(2)
-				if len(ts)*26+failed*10 > 320-2*6 {
-					end += scrollGutter
-				}
-				ui.List(c.Key("queue"), &fs.queue, len(ts), func(i int) {
-					t := ts[i]
-					// A failed row shows its whole reason where the progress
-					// was, wrapping, rather than cut to the status column.
-					broke := t.State == sftpsvc.Failed
-					row := ui.Row(c.Key("tr:" + strconv.Itoa(t.ID))).Gap(8).AlignItems(ui.Center).FillWidth()
-					if broke {
-						row.MinHeight(26).Padding(4, end, 4, 2)
-					} else {
-						row.Height(26).Padding(0, end, 0, 2)
-					}
-					row.Children(func() {
-						ic := icons.Upload
-						switch t.Dir {
-						case sftpsvc.Download:
-							ic = icons.Download
-						case sftpsvc.Relay:
-							ic = icons.Relay
-						}
-						ui.Icon(c, ic.SVG).Width(14).Height(14).Shrink(0).TextColor(tok.TextMuted)
-						name := ui.Text(c, t.Name).FontSize(theme.Footnote).SingleLine().Width(200).Shrink(0)
-						if tip := a.transferTip(m, t); tip != "" {
-							name.Tooltip(tip)
-						}
-						if broke {
-							ui.Text(c, transferLabel(m, t)).FontSize(theme.Caption).TextColor(tok.Danger).Grow(1).Shrink(1).MinWidth(0)
-						} else {
-							ui.Progress(c, float64(t.Percent())/100).Grow(1)
-							lbl := ui.Text(c, transferLabel(m, t)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Width(190)
-							if t.Err != nil {
-								lbl.Tooltip(securityErrorText(m, t.Err))
-							}
-						}
-						id := t.ID
-						ui.Row(c).Gap(2).Width(52).Justify(ui.End).Children(func() {
-							switch t.State {
-							case sftpsvc.Queued, sftpsvc.Running:
-								if (IconButton{Icon: icons.Pause, Label: m.PauseTransfer(t.Name), Size: Small}).Clicked(c, "pause") {
-									trs.Pause(id)
+func (a *App) transfersSheet(cn *conn, tok theme.Tokens, m locales.Messages) {
+	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
+		show(func() bool { return fs.queueOpen }, func() {
+			anew(func() *sftpsvc.Transfers { return fs.transfers }, func(trs *sftpsvc.Transfers) {
+				ts := computed(trs.List)
+				n := func() transferCounts { return countTransfers(ts()) }
+				active := func() int { return n().active }
+				paused := func() int { return n().paused }
+				failed := func() int { return n().failed }
+				modal(&fs.queueOpen, func(panel ui.Element) {
+					sheet(panel, tok)
+					ui.Column().Key("transfers").Style(style.Gap(14), style.Width(720)).Children(func() {
+						ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+							tile(icons.Transfers, theme.Brand, 36)
+							ui.Column().Style(style.Gap(2), style.Grow(1), style.Shrink(1)).Children(func() {
+								sheetTitle(m.Transfers())
+								summary := func() string {
+									summary := m.TransferSummary(strconv.Itoa(active()), strconv.Itoa(n().done), strconv.Itoa(len(ts())))
+									if n().speed > 0 {
+										summary += " · " + humanSize(int64(n().speed)) + "/s"
+									}
+									return summary
 								}
-							case sftpsvc.Paused:
-								if (IconButton{Icon: icons.Resume, Label: m.ResumeTransfer(t.Name), Size: Small}).Clicked(c, "resume") {
-									trs.Resume(id)
+								show(func() bool { return len(ts()) > 0 }, func() {
+									ui.Text(val(summary)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true))
+								})
+							})
+							liveIconButton(func() IconButton {
+								return IconButton{Icon: icons.Pause, Label: m.PauseAll(), Disabled: active() == paused(), Size: Small}
+							}, func() {
+								trs.PauseAll()
+							})
+							liveIconButton(func() IconButton {
+								return IconButton{Icon: icons.Resume, Label: m.ResumeAll(), Disabled: paused() == 0, Size: Small}
+							}, func() {
+								trs.ResumeAll()
+							})
+							liveIconButton(func() IconButton {
+								return IconButton{Icon: icons.Reconnect, Label: m.RetryAll(), Disabled: failed() == 0, Size: Small}
+							}, func() {
+								for _, t := range ts() {
+									if t.State == sftpsvc.Failed || t.State == sftpsvc.Canceled {
+										trs.Retry(t.ID)
+									}
 								}
-							case sftpsvc.Failed, sftpsvc.Canceled:
-								if (IconButton{Icon: icons.Reconnect, Label: m.RetryTransfer(t.Name), Size: Small}).Clicked(c, "retry") {
-									trs.Retry(id)
+							})
+							liveIconButton(func() IconButton {
+								return IconButton{Icon: icons.Close, Label: m.CancelAll(), Disabled: active() == 0, Size: Small}
+							}, func() {
+								trs.CancelAll()
+							})
+							liveIconButton(func() IconButton {
+								return IconButton{Icon: icons.Clear, Label: m.ClearFinished(), Disabled: len(ts()) == active(), Size: Small}
+							}, func() {
+								trs.ClearFinished()
+							})
+						})
+						box := ui.Column().Style(style.Height(320), style.Width(style.Fill), style.Padding(6), style.Radius(theme.RadiusCard-2), style.Background(tok.Fill))
+						box.Children(func() {
+							show(func() bool { return len(ts()) == 0 }, func() {
+								ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+									ui.Text(m.NoTransfers()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+								})
+							}, func() {
+								// Rows past the box's height scroll, the buttons clear of
+								// the bar; a failed row's reason may take a second line.
+								end := func() float32 {
+									end := float32(2)
+									if len(ts())*26+failed()*10 > 320-2*6 {
+										end += scrollGutter
+									}
+									return end
 								}
-							}
-							if t.Active() {
-								if (IconButton{Icon: icons.Close, Label: m.CancelTransfer(t.Name), Size: Small}).Clicked(c, "cancel") {
-									trs.Cancel(id)
+								ids := func() []int {
+									var ids []int
+									for _, t := range ts() {
+										ids = append(ids, t.ID)
+									}
+									return ids
 								}
-							}
+								ui.List(val(ids), func(id int) int { return id }, func(id int, _ ui.ListRow) {
+									var last sftpsvc.Transfer
+									t := func() sftpsvc.Transfer {
+										if i := slices.IndexFunc(ts(), func(t sftpsvc.Transfer) bool { return t.ID == id }); i >= 0 {
+											last = ts()[i]
+										}
+										return last
+									}
+									// A failed row shows its whole reason where the progress
+									// was, wrapping, rather than cut to the status column.
+									broke := func() bool { return t().State == sftpsvc.Failed }
+									row := ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Dynamic(val(func() style.Attr {
+										if broke() {
+											return style.Of(style.MinHeight(26), style.Padding(4, end(), 4, 2))
+										}
+										return style.Of(style.Height(26), style.Padding(0, end(), 0, 2))
+									})))
+									row.Children(func() {
+										ic := func() *icons.Icon {
+											ic := icons.Upload
+											switch t().Dir {
+											case sftpsvc.Download:
+												ic = icons.Download
+											case sftpsvc.Relay:
+												ic = icons.Relay
+											}
+											return ic
+										}
+										ui.Icon(val(func() *ui.SVG { return ic().SVG })).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+										ui.Text(val(func() string { return t().Name })).Tooltip(val(func() string { return a.transferTip(m, t()) })).Style(style.FontSize(theme.Footnote), style.SingleLine(true), style.Width(200), style.NoShrink(true))
+										show(broke, func() {
+											ui.Text(val(func() string { return transferLabel(m, t()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.Danger), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+										}, func() {
+											ui.ProgressBar(val(func() float64 { return float64(t().Percent()) / 100 })).Style(style.Grow(1))
+											ui.Text(val(func() string { return transferLabel(m, t()) })).Tooltip(val(func() string {
+												if t().Err == nil {
+													return ""
+												}
+												return securityErrorText(m, t().Err)
+											})).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Width(190))
+										})
+										ui.Row().Style(style.Gap(2), style.Width(52), style.Justify(style.End)).Children(func() {
+											anew(func() int {
+												switch t().State {
+												case sftpsvc.Queued, sftpsvc.Running:
+													return 1
+												case sftpsvc.Paused:
+													return 2
+												case sftpsvc.Failed, sftpsvc.Canceled:
+													return 3
+												}
+												return 0
+											}, func(v int) {
+												switch v {
+												case 1: // sftpsvc.Queued, sftpsvc.Running
+													liveIconButton(func() IconButton { return IconButton{Icon: icons.Pause, Label: m.PauseTransfer(t().Name), Size: Small} }, func() {
+														trs.Pause(id)
+													})
+												case 2: // sftpsvc.Paused
+													liveIconButton(func() IconButton {
+														return IconButton{Icon: icons.Resume, Label: m.ResumeTransfer(t().Name), Size: Small}
+													}, func() {
+														trs.Resume(id)
+													})
+												case 3: // sftpsvc.Failed, sftpsvc.Canceled
+													liveIconButton(func() IconButton {
+														return IconButton{Icon: icons.Reconnect, Label: m.RetryTransfer(t().Name), Size: Small}
+													}, func() {
+														trs.Retry(id)
+													})
+												}
+											})
+											show(func() bool { return t().Active() }, func() {
+												liveIconButton(func() IconButton {
+													return IconButton{Icon: icons.Close, Label: m.CancelTransfer(t().Name), Size: Small}
+												}, func() {
+													trs.Cancel(id)
+												})
+											})
+										})
+									})
+								}).Key("queue").Style(style.Grow(1), style.Width(style.Fill))
+							})
+						})
+						ui.Row().Style(style.Gap(8)).Children(func() {
+							ui.Spacer()
+							pill(m.Close(), true, false, false, func() {
+								fs.queueOpen = false
+							})
 						})
 					})
-				}).Grow(1).FillWidth()
-			})
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Close(), true, false, false) {
-					fs.queueOpen = false
-				}
+				})
 			})
 		})
-	}), tok)
+	})
 }
 
 // skippedShown is how many skipped items the notice names.
@@ -757,31 +816,31 @@ const skippedShown = 8
 // planningView shows that a transfer is being planned (folders listed
 // to the bottom, which a slow or silent server can make long), with a
 // way to cancel it.
-func (a *App) planningView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	run := cn.fs.planning
-	if run == nil {
-		return
-	}
-	col, icon, text := tok.Accent, icons.Download, m.PlanningDownload()
-	switch run.dir {
-	case sftpsvc.Upload:
-		icon, text = icons.Upload, m.PlanningUpload()
-	case sftpsvc.Relay:
-		icon, text = icons.Relay, m.PlanningCopy()
-	}
-	ui.Row(c.Key("planning")).FillWidth().Padding(6, 8, 6, 12).Gap(8).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-		ui.Icon(c, icon.SVG).Size(14, 14).Shrink(0).TextColor(col)
-		ui.Text(c, text).FontSize(theme.Footnote).Grow(1).Shrink(1)
-		if pill(c, m.CancelPlanning(), false, false, false) {
-			run.cancel()
-			cn.fs.planning = nil
-			if run.dir != sftpsvc.Upload {
-				cn.fs.skipped = nil // as when its question is canceled
-			} else {
-				cn.fs.uploadSkipped = nil
-			}
+func (a *App) planningView(cn *conn, tok theme.Tokens, m locales.Messages) {
+	anew(func() *planRun { return cn.fs.planning }, func(run *planRun) {
+		if run == nil {
+			return
 		}
+		col, icon, text := tok.Accent, icons.Download, m.PlanningDownload()
+		switch run.dir {
+		case sftpsvc.Upload:
+			icon, text = icons.Upload, m.PlanningUpload()
+		case sftpsvc.Relay:
+			icon, text = icons.Relay, m.PlanningCopy()
+		}
+		ui.Row().Key("planning").Style(style.Width(style.Fill), style.Padding(6, 8, 6, 12), style.Gap(8), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(col.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.22))).Children(func() {
+			ui.Icon(icon.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col))
+			ui.Text(text).Style(style.FontSize(theme.Footnote), style.Grow(1), style.Shrink(1))
+			pill(m.CancelPlanning(), false, false, false, func() {
+				run.cancel()
+				cn.fs.planning = nil
+				if run.dir != sftpsvc.Upload {
+					cn.fs.skipped = nil // as when its question is canceled
+				} else {
+					cn.fs.uploadSkipped = nil
+				}
+			})
+		})
 	})
 }
 
@@ -789,27 +848,27 @@ func (a *App) planningView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.
 // left undone: the file is missing and its last version at a backup. It
 // offers the first such file to restore or discard (the next shows once
 // that is done); nothing is put back unless asked.
-func (a *App) unfinishedView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
+func (a *App) unfinishedView(cn *conn, tok theme.Tokens, m locales.Messages) {
 	s := &cn.fs.remote
-	if len(s.unfinished) == 0 || s.client == nil {
-		return
-	}
-	u := s.unfinished[0]
-	col := tok.Warning
-	ui.Row(c.Key("unfinished")).FillWidth().Padding(6, 8, 6, 12).Gap(8).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-		ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(col)
-		ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
-			ui.Text(c, m.UnfinishedSave(shownName(u.Name))).FontSize(theme.Footnote).Selectable()
-			if n := len(s.unfinished) - 1; n > 0 {
-				ui.Text(c, m.SkippedMore(strconv.Itoa(n))).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
+	show(func() bool { return !(len(s.unfinished) == 0 || s.client == nil) }, func() {
+		u := func() sftpsvc.Unfinished { return s.unfinished[0] }
+		col := tok.Warning
+		ui.Row().Key("unfinished").Style(style.Width(style.Fill), style.Padding(6, 8, 6, 12), style.Gap(8), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(col.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.22))).Children(func() {
+			ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col))
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.Gap(2)).Children(func() {
+				ui.Text(val(func() string { return m.UnfinishedSave(shownName(u().Name)) })).Style(style.FontSize(theme.Footnote)).Selectable()
+				show(func() bool {
+					n := len(s.unfinished) - 1
+					return n > 0
+				}, func() {
+					n := func() int { return len(s.unfinished) - 1 }
+					ui.Text(val(func() string { return m.SkippedMore(strconv.Itoa(n())) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				})
+			})
+			fixing := func() bool { return s.fixing }
+			pill(m.RestoreUnfinished(), true, false, fixing, func() { a.fixUnfinished(cn, u(), true) })
+			pill(m.DiscardUnfinished(), false, false, fixing, func() { a.fixUnfinished(cn, u(), false) })
 		})
-		restore := pill(c, m.RestoreUnfinished(), true, false, s.fixing)
-		discard := pill(c, m.DiscardUnfinished(), false, false, s.fixing)
-		if (restore || discard) && !s.fixing {
-			a.fixUnfinished(cn, u, restore)
-		}
 	})
 }
 
@@ -842,70 +901,69 @@ func (a *App) fixUnfinished(cn *conn, u sftpsvc.Unfinished, restore bool) {
 
 // skippedView is the notice of what the last download left out: each
 // with why, the first skippedShown of them, and how many more.
-func (a *App) skippedView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	sk := cn.fs.skipped
-	if len(sk) == 0 {
-		return
-	}
-	col := tok.Warning
-	ui.Row(c.Key("skipped")).FillWidth().Padding(6, 8, 6, 12).Gap(8).AlignItems(ui.Start).
-		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-		ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(col).Margin(3, 0, 0, 0)
-		ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
-			head := m.DownloadSkipped(strconv.Itoa(len(sk)))
-			if cn.fs.skippedCopy {
-				head = m.CopySkipped(strconv.Itoa(len(sk)))
-			}
-			ui.Text(c, head).FontSize(theme.Footnote)
-			for i, s := range sk {
-				if i == skippedShown {
-					ui.Text(c, m.SkippedMore(strconv.Itoa(len(sk)-i))).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-					break
+func (a *App) skippedView(cn *conn, tok theme.Tokens, m locales.Messages) {
+	sk := func() []sftpsvc.Skip { return cn.fs.skipped }
+	show(func() bool { return !(len(sk()) == 0) }, func() {
+		col := tok.Warning
+		ui.Row().Key("skipped").Style(style.Width(style.Fill), style.Padding(6, 8, 6, 12), style.Gap(8), style.Align(style.Start), style.Radius(theme.RadiusControl), style.Background(col.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.22))).Children(func() {
+			ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col), style.Margin(3, 0, 0, 0))
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.Gap(2)).Children(func() {
+				head := func() string {
+					head := m.DownloadSkipped(strconv.Itoa(len(sk())))
+					if cn.fs.skippedCopy {
+						head = m.CopySkipped(strconv.Itoa(len(sk())))
+					}
+					return head
 				}
-				ui.Text(c, skipText(m, s)).FontSize(theme.Footnote).TextColor(tok.TextMuted).Selectable()
-			}
+				ui.Text(val(head)).Style(style.FontSize(theme.Footnote))
+				rows(func() []sftpsvc.Skip { all := sk(); return all[:min(len(all), skippedShown)] }, func(_ int, s sftpsvc.Skip) {
+					ui.Text(skipText(m, s)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted)).Selectable()
+				})
+				show(func() bool { return len(sk()) > skippedShown }, func() {
+					ui.Text(val(func() string { return m.SkippedMore(strconv.Itoa(len(sk()) - skippedShown)) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				})
+			})
+			IconButton{Icon: icons.Close, Label: m.DismissSkipped(), Size: Small}.Show(func() {
+				cn.fs.skipped = nil
+			})
 		})
-		if (IconButton{Icon: icons.Close, Label: m.DismissSkipped(), Size: Small}).Clicked(c, "dismissskipped") {
-			cn.fs.skipped = nil
-		}
 	})
 }
 
 // uploadSkippedView is the notice of what the last folder upload left
 // out by the upload filters (system files, .gitignore): how many, and the
 // paths when opened.
-func (a *App) uploadSkippedView(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	sk := cn.fs.uploadSkipped
-	if len(sk) == 0 {
-		return
-	}
-	col := tok.Accent
-	ui.Row(c.Key("uploadskipped")).FillWidth().Padding(6, 8, 6, 12).Gap(8).AlignItems(ui.Start).
-		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-		ui.Icon(c, icons.Info.SVG).Size(14, 14).Shrink(0).TextColor(col).Margin(3, 0, 0, 0)
-		ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
-			ui.Text(c, m.UploadSkipped(strconv.Itoa(len(sk)))).FontSize(theme.Footnote)
-			if !cn.fs.uploadSkippedOpen {
-				return
-			}
-			gutterScroll(c, ui.Scroll(c.Key("uploadskippedlist")).MaxHeight(theme.Space(30)).FillWidth()).Children(func() {
-				ui.Column(c).FillWidth().Gap(2).Children(func() {
-					for _, s := range sk {
-						ui.Text(c, shownName(s)).FontSize(theme.Footnote).TextColor(tok.TextMuted).Selectable()
-					}
+func (a *App) uploadSkippedView(cn *conn, tok theme.Tokens, m locales.Messages) {
+	sk := func() []string { return cn.fs.uploadSkipped }
+	show(func() bool { return !(len(sk()) == 0) }, func() {
+		col := tok.Accent
+		ui.Row().Key("uploadskipped").Style(style.Width(style.Fill), style.Padding(6, 8, 6, 12), style.Gap(8), style.Align(style.Start), style.Radius(theme.RadiusControl), style.Background(col.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.22))).Children(func() {
+			ui.Icon(icons.Info.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col), style.Margin(3, 0, 0, 0))
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.Gap(2)).Children(func() {
+				ui.Text(val(func() string { return m.UploadSkipped(strconv.Itoa(len(sk()))) })).Style(style.FontSize(theme.Footnote))
+				show(func() bool { return cn.fs.uploadSkippedOpen }, func() {
+					gutterScroll(ui.ScrollView().Key("uploadskippedlist").Style(style.MaxHeight(theme.Space(30)), style.Width(style.Fill))).Children(func() {
+						ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+							rows(sk, func(_ int, s string) {
+								ui.Text(shownName(s)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted)).Selectable()
+							})
+						})
+					})
 				})
 			})
+			liveIconButton(func() IconButton {
+				ic, label := icons.Collapse, m.ShowUploadSkipped()
+				if cn.fs.uploadSkippedOpen {
+					ic, label = icons.Expand, m.HideUploadSkipped()
+				}
+				return IconButton{Icon: ic, Label: label, Size: Small, Active: cn.fs.uploadSkippedOpen}
+			}, func() {
+				cn.fs.uploadSkippedOpen = !cn.fs.uploadSkippedOpen
+			})
+			IconButton{Icon: icons.Close, Label: m.DismissSkipped(), Size: Small}.Show(func() {
+				cn.fs.uploadSkipped, cn.fs.uploadSkippedOpen = nil, false
+			})
 		})
-		ic, label := icons.Collapse, m.ShowUploadSkipped()
-		if cn.fs.uploadSkippedOpen {
-			ic, label = icons.Expand, m.HideUploadSkipped()
-		}
-		if (IconButton{Icon: ic, Label: label, Size: Small, Active: cn.fs.uploadSkippedOpen}).Clicked(c, "toggleuploadskipped") {
-			cn.fs.uploadSkippedOpen = !cn.fs.uploadSkippedOpen
-		}
-		if (IconButton{Icon: icons.Close, Label: m.DismissSkipped(), Size: Small}).Clicked(c, "dismissuploadskipped") {
-			cn.fs.uploadSkipped, cn.fs.uploadSkippedOpen = nil, false
-		}
 	})
 }
 

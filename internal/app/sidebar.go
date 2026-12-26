@@ -9,8 +9,10 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
+	"slices"
 	"strings"
 	"time"
 )
@@ -41,104 +43,137 @@ func (a *App) section(key string) *bool {
 	return &b
 }
 
-func (a *App) sidebarView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	ui.Column(c).Fill().Children(func() {
+func (a *App) sidebarView(m locales.Messages, tok theme.Tokens) {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		// Choosing several and the search, each opening into its own bar
 		// across the row, then measuring the hosts, folding the groups and
 		// adding: a new host or group, a host typed on the spot, or the
 		// hosts of ~/.ssh/config.
-		ui.Row(c.Key("sbtools")).Padding(8, 8, 6, 8).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Row().Key("sbtools").Style(style.Padding(8, 8, 6, 8), style.Gap(4), style.Align(style.Center)).Children(func() {
 			// as high as the field, so that the row keeps its size
-			ui.Box(c).Size(0, 30).Shrink(0)
-			switch {
-			case a.multi.on:
-				a.multiSelectBar(c, m, tok)
-				return
-			case a.searchOpen || a.search != "":
-				a.searchBox(c, m, tok)
-				return
-			}
-			if (IconButton{Icon: icons.MultiSelect, Label: m.MultiSelect(), Disabled: a.store.Len()+len(a.store.Groups()) == 0}).Clicked(c, "multi") {
-				a.OpenMultiSelect()
-			}
-			search := IconButton{Icon: icons.Search, Label: m.SearchHosts()}.Show(c, "search")
-			if a.searchFocus {
-				search.Focus()
-				a.searchFocus = false
-			}
-			if search.Clicked() {
-				a.OpenSearch()
-			}
-			ui.Spacer(c)
-			if (IconButton{Icon: icons.TestLatency, Label: m.TestLatency(), Disabled: a.store.Len() == 0 || a.pinging()}).Clicked(c, "ping") {
-				a.PingAll()
-			}
-			a.sidebarSectionsButton(c, m)
-			a.menuButton(c, "newhost", IconButton{Icon: icons.Add, Label: m.AddMenu()}, func() []menuEntry {
-				return a.addEntries(m)
+			ui.Box().Style(style.Width(0), style.Height(30), style.NoShrink(true))
+			anew(func() int {
+				switch {
+				case a.multi.on:
+					return 1
+				case a.searchOpen || a.search != "":
+					return 2
+				}
+				return 0
+			}, func(v int) {
+				switch v {
+				case 1: // a.multi.on
+					a.multiSelectBar(m, tok)
+				case 2: // a.searchOpen || a.search != ""
+					a.searchBox(m, tok)
+				case 0:
+					liveIconButton(func() IconButton {
+						return IconButton{Icon: icons.MultiSelect, Label: m.MultiSelect(), Disabled: a.store.Len()+len(a.store.Groups()) == 0}
+					}, func() {
+						a.OpenMultiSelect()
+					})
+					search := IconButton{Icon: icons.Search, Label: m.SearchHosts()}.Show(a.OpenSearch)
+					when(func() bool { return a.searchFocus }, func() {
+						search.Focus()
+						a.searchFocus = false
+					})
+					ui.Spacer()
+					liveIconButton(func() IconButton {
+						return IconButton{Icon: icons.TestLatency, Label: m.TestLatency(), Disabled: a.store.Len() == 0 || a.pinging()}
+					}, func() {
+						a.PingAll()
+					})
+					a.sidebarSectionsButton(m)
+					a.menuButton("newhost", func() IconButton { return IconButton{Icon: icons.Add, Label: m.AddMenu()} }, func() []menuEntry {
+						return a.addEntries(m)
+					})
+				}
 			})
 		})
-		if a.store.Len() == 0 && len(a.store.Groups()) == 0 {
-			ui.Column(c).Padding(16).Gap(6).Children(func() {
-				ui.Text(c, m.NoHosts()).FontWeight(600)
-				ui.Text(c, m.NoHostsHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+		show(func() bool { return a.store.Len() == 0 && len(a.store.Groups()) == 0 }, func() {
+			ui.Column().Style(style.Padding(16), style.Gap(6)).Children(func() {
+				ui.Text(m.NoHosts()).Style(style.FontWeight(600))
+				ui.Text(m.NoHostsHint()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
 			})
-			ui.Spacer(c)
-		} else {
-			favs, groups, byGroup := a.sideHosts.get(a.store, a.search)
-			sb := ui.Sidebar(c.Key("hosts"), &a.selected, func() {
-				if len(favs) > 0 {
-					ui.SidebarSection(c.Key("s:fav"), m.Favorites(), a.section("fav"), func() {
-						for _, h := range favs {
-							a.hostItem(c, m, h, "fav:")
-						}
-					})
+			ui.Spacer()
+		}, func() {
+			favs := func() []assets.Host { v, _, _ := a.sideHosts.get(a.store, a.search); return v }
+			groups := func() []string { _, v, _ := a.sideHosts.get(a.store, a.search); return v }
+			byGroup := func() map[string][]assets.Host { _, _, v := a.sideHosts.get(a.store, a.search); return v }
+			sb := ui.Sidebar(bind(&a.selected), func() {
+				show(func() bool { return len(favs()) > 0 }, func() {
+					ui.SidebarSection(m.Favorites(), bind(a.section("fav")), func() {
+						sharedRows(favs, func(_ int, h assets.Host) {
+							a.hostItem(m, h, "fav:")
+						})
+					}).Key("s:fav")
+				})
+				tops := func() []string {
+					return slices.DeleteFunc(slices.Clone(groups()), func(g string) bool { return assets.GroupParent(g) != "" })
 				}
-				gap := len(favs) > 0
-				for _, g := range groups {
-					if assets.GroupParent(g) == "" {
-						a.groupTree(c, m, tok, g, groups, byGroup, gap)
-						gap = false
+				each(tops, func(g string) string { return g }, func(g string) {
+					type made struct {
+						groups  []string
+						byGroup map[string][]assets.Host
+						gap     bool
 					}
-				}
-				if hs := byGroup[""]; len(hs) > 0 {
-					title := m.Ungrouped()
-					if len(groups) == 0 {
-						title = m.Hosts()
-					}
-					sec := ui.SidebarSection(c.Key("s:none"), title, a.section("none"), func() {
-						for _, h := range hs {
-							a.hostItem(c, m, h, "")
-						}
+					anewValue(func() made {
+						return made{groups(), byGroup(), len(favs()) > 0 && slices.Index(tops(), g) == 0}
+					}, func(v made) {
+						a.groupTree(m, tok, g, v.groups, v.byGroup, v.gap)
 					})
-					a.ungroupedDrops(c, m, sec, tok)
+				})
+				show(func() bool {
+					hs := byGroup()[""]
+					return len(hs) > 0
+				}, func() {
+					hs := func() []assets.Host { return byGroup()[""] }
+					title := func() string {
+						title := m.Ungrouped()
+						if len(groups()) == 0 {
+							title = m.Hosts()
+						}
+						return title
+					}
+					sec := ui.SidebarSection(val(title), bind(a.section("none")), func() {
+						sharedRows(hs, func(_ int, h assets.Host) {
+							a.hostItem(m, h, "")
+						})
+					}).Key("s:none")
+					sectionGap(sec, func() bool { return len(favs()) > 0 || len(groups()) > 0 })
+					a.ungroupedDrops(m, sec, tok)
+				})
+				a.forwardsSection(m, tok, func() bool { return len(favs()) > 0 || len(groups()) > 0 || len(byGroup()[""]) > 0 })
+			}).Key("hosts").Style(style.Grow(1), style.Width(style.Fill))
+			sb.Style(style.Dynamic(val(func() style.Attr {
+				if a.hasBackground() {
+					return style.Of(style.Background(style.Transparent))
 				}
-				a.forwardsSection(c, m, tok)
-			}).Grow(1).FillWidth()
-			if a.hasBackground() {
-				// The sidebar region already owns its image tint; MyGo's
-				// sidebar scroll must not cover it with Theme.Surface.
-				sb.Background(ui.Transparent)
-			}
-		}
-
+				return style.Of()
+			})))
+		})
 		// The foot of the sidebar: host count and live SSH connections.
-		ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
-		ui.Row(c.Key("sbfoot")).Height(statusBarHeight).Shrink(0).Padding(0, 6, 0, 12).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.HostCount(a.store.Len())).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
-			ui.Spacer(c)
-			n := a.connectedCount()
-			color := tok.TextMuted
-			if n > 0 {
-				color = tok.Success
+		ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+		ui.Row().Key("sbfoot").Style(style.Height(statusBarHeight), style.NoShrink(true), style.Padding(0, 6, 0, 12), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+			ui.Text(val(func() string { return m.HostCount(a.store.Len()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1))
+			ui.Spacer()
+			n := func() int { return a.connectedCount() }
+			color := func() style.Color {
+				color := tok.TextMuted
+				if n() > 0 {
+					color = tok.Success
+				}
+				return color
 			}
-			ui.Row(c.Key("sbconnections")).Shrink(0).Gap(theme.Space(1)).AlignItems(ui.Center).Children(func() {
-				dot(c, color)
-				ui.Text(c, m.ConnectionCount(n)).FontSize(theme.Caption).TextColor(color).SingleLine()
+			ui.Row().Key("sbconnections").Style(style.NoShrink(true), style.Gap(theme.Space(1)), style.Align(style.Center)).Children(func() {
+				anew(color, func(v style.Color) {
+					dot(v)
+				})
+				ui.Text(val(func() string { return m.ConnectionCount(n()) })).Style(style.FontSize(theme.Caption), style.SingleLine(true), style.Dynamic(val(func() style.Attr { return style.TextColor(color()) })))
 			})
-			if (IconButton{Icon: icons.HideSidebar, Label: m.HideSidebar(), Size: Small}).Clicked(c, "hidesidebar") {
+			IconButton{Icon: icons.HideSidebar, Label: m.HideSidebar(), Size: Small}.Show(func() {
 				a.setSidebarHidden(true)
-			}
+			})
 		})
 	})
 }
@@ -163,7 +198,8 @@ func (a *App) connectedCount() int {
 
 // ungroupedDrops takes the hosts and groups dropped on the ungrouped
 // section: a host leaves its group, a group goes to the top level.
-func (a *App) ungroupedDrops(c *ui.Context, m locales.Messages, sec ui.Element, tok theme.Tokens) {
+func (a *App) ungroupedDrops(m locales.Messages, sec ui.Element, tok theme.Tokens) {
+	c := ui.Current()
 	movable := func(v sidebarDrop) bool {
 		switch d := v.(type) {
 		case dragHost:
@@ -174,7 +210,14 @@ func (a *App) ungroupedDrops(c *ui.Context, m locales.Messages, sec ui.Element, 
 		}
 		return false
 	}
-	if v, ok := ui.Drop[sidebarDrop](sec); ok && movable(v) {
+	dropZone(sec, func(p *ui.Painter, r ui.Rect, v sidebarDrop, _ dropAt) {
+		if movable(v) {
+			p.Fill(r, tok.Accent.Alpha(0.08), 0)
+		}
+	}, func(v sidebarDrop, _ dropAt) {
+		if !movable(v) {
+			return
+		}
 		var err error
 		switch d := v.(type) {
 		case dragHost:
@@ -188,10 +231,7 @@ func (a *App) ungroupedDrops(c *ui.Context, m locales.Messages, sec ui.Element, 
 		if err != nil {
 			c.AddToast(ui.Toast{Title: groupMoveError(m, err), Type: "error"})
 		}
-	}
-	if v, ok := ui.DragOver[sidebarDrop](sec); ok && movable(v) {
-		sec.Background(tok.Accent.Alpha(0.08))
-	}
+	})
 }
 
 // searchBox is the hosts' search, open across the toolbar: the text, then
@@ -200,21 +240,18 @@ func (a *App) ungroupedDrops(c *ui.Context, m locales.Messages, sec ui.Element, 
 // SearchField draws its clear button's cross in the theme's background,
 // which the sidebar's clear material makes invisible: hence a field of
 // the app's own.
-func (a *App) searchBox(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	row := ui.Row(c.Key("hostsearch")).Grow(1).Shrink(1).MinWidth(0).Height(30).Padding(0, 3, 0, 10).Gap(6).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(tok.Fill)
+func (a *App) searchBox(m locales.Messages, tok theme.Tokens) {
+	row := ui.Row().Key("hostsearch").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(30), style.Padding(0, 3, 0, 10), style.Gap(6), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(tok.Fill))
 	row.Children(func() {
-		in := ui.TextInputBase(c.Key("q"), &a.search).Placeholder(m.SearchHosts()).Label(m.SearchHosts()).Grow(1).Shrink(1).MinWidth(0)
-		if a.searchFocus {
+		in := ui.TextInputBase(bind(&a.search)).Placeholder(m.SearchHosts()).Label(m.SearchHosts()).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0)).OnShortcut(0, ui.KeyEscape, a.CloseSearch)
+		when(func() bool { return a.searchFocus }, func() {
 			in.Focus()
 			a.searchFocus = false
-		}
-		if (IconButton{Icon: icons.Search, Label: m.SearchHosts(), Size: Small}).Clicked(c, "find") {
+		})
+		IconButton{Icon: icons.Search, Label: m.SearchHosts(), Size: Small}.Show(func() {
 			a.searchFocus = true
-		}
-		if (IconButton{Icon: icons.Close, Label: m.CloseSearch(), Size: Small}).Clicked(c, "close") || in.Shortcut(0, ui.KeyEscape) {
-			a.CloseSearch()
-		}
+		})
+		IconButton{Icon: icons.Close, Label: m.CloseSearch(), Size: Small}.Show(a.CloseSearch)
 	})
 }
 
@@ -263,107 +300,152 @@ var renewalMarkWidth = 14 + theme.Space(1)
 // do not. The item lays its children out reversed, so that
 // the tile it is given (after its label, as a badge) comes first. Its path
 // favorites follow it, until folded.
-func (a *App) hostItem(c *ui.Context, m locales.Messages, h assets.Host, prefix string) {
-	tok := currentTokens(c)
-	label := a.hostRowLabel(h, prefix != "")
-	it := ui.SidebarItem(c.Key(prefix+h.ID), prefix+h.ID, nil, label).Reverse().Description(a.pv(a.hostTip(m, h))).Drag(dragHost{h.ID})
-	chosen := !a.multi.on && a.selected == prefix+h.ID
-	if chosen {
-		// Gray even while the sidebar has the focus, as the actions on
-		// it are drawn for the sidebar's ground, not the accent.
-		it.Background(tok.Press).TextColor(tok.Text)
-	}
-	if prefix == "" {
-		a.locateMark(c, tok, it, h.ID)
-	}
+func (a *App) hostItem(m locales.Messages, h assets.Host, prefix string) {
+	c := ui.Current()
+	tok := currentTokens()
 	more := "more:" + prefix + h.ID
+	// What the row shows is read at once: there are as many rows as hosts,
+	// and each change of the app has them all look.
+	type state struct {
+		label, tip      string
+		multi           bool
+		chosen, menu    bool
+		connected, soon bool
+		days            int
+		lat             pingResult
+		measured        bool
+	}
+	row := memo(func() state {
+		st := state{label: a.hostRowLabel(h, prefix != ""), tip: a.pv(a.hostTip(m, h)), multi: a.multi.on, menu: a.menu.key == more}
+		st.chosen = !st.multi && a.selected == prefix+h.ID
+		_, st.connected = a.hostState(h.ID)
+		st.days, st.soon = h.Renewal.Reminding(c.Now())
+		st.lat, st.measured = a.pingOf(h)
+		return st
+	})
+	label := func() string { return row().label }
+	it := ui.SidebarItem(prefix+h.ID, nil, label).Key(prefix + h.ID).Style(style.Reverse(true)).Description(func() string { return row().tip }).Drag(dragHost{h.ID})
+	it.Style(style.Dynamic(func() style.Attr {
+		if row().chosen {
+			return style.Of(style.Background(tok.Press), style.TextColor(tok.Text))
+		}
+		return style.Of()
+	}))
+	if prefix == "" {
+		a.locateMark(tok, it, h.ID)
+	}
 	// A host with path favorites has the arrow showing them at its end,
 	// after its marks and its actions.
-	fold := len(h.PathFavorites) > 0 && !a.multi.on
-	end := float32(0)
-	if fold {
-		end = pathFoldWidth
+	fold := func() bool { return len(h.PathFavorites) > 0 && !row().multi }
+	end := func() float32 {
+		end := float32(0)
+		if fold() {
+			end = pathFoldWidth
+		}
+		return end
 	}
-	shown := chosen || !a.multi.on && it.Hovered() || a.menu.key == more
-	days, soon := h.Renewal.Reminding(c.Now())
-	lat, measured := a.pingOf(h)
-	var marks float32
-	if soon {
-		marks += renewalMarkWidth
+	itOver := hoverOf(it)
+	shown := func() bool { st := row(); return st.chosen || !st.multi && itOver() || st.menu }
+	soon := func() bool { return row().soon }
+	measured := func() bool { return row().measured }
+	marks := func() float32 {
+		var marks float32
+		if soon() {
+			marks += renewalMarkWidth
+		}
+		if measured() {
+			marks += pingWidth
+		}
+		return marks
 	}
-	if measured {
-		marks += pingWidth
-	}
-	switch {
-	case shown:
-		it.Padding(theme.Space(1.5), hostActionsWidth+end, theme.Space(1.5), theme.Space(2))
-	case marks+end > 0:
-		it.Padding(theme.Space(1.5), marks+end+theme.Space(3), theme.Space(1.5), theme.Space(2))
-	}
+	it.Style(style.Dynamic(func() style.Attr {
+		switch {
+		case shown():
+			return style.Of(style.Padding(theme.Space(1.5), hostActionsWidth+end(), theme.Space(1.5), theme.Space(2)))
+		case marks()+end() > 0:
+			return style.Of(style.Padding(theme.Space(1.5), marks()+end()+theme.Space(3), theme.Space(1.5), theme.Space(2)))
+		}
+		return style.Of()
+	}))
 	it.Children(func() {
 		// Laid out reversed: the check box comes before the tile.
-		ui.Box(c.Key("avatar")).Shrink(0).Children(func() {
-			hostAvatar(c, tok, h, 20)
-			if st, ok := a.hostState(h.ID); ok {
-				dot(c, stateColor(tok, st)).Absolute().Top(-2).Right(-2).Border(1.5, tok.Sidebar).Size(9, 9).Radius(4.5).
-					Label(a.statusText(m, h, session.Status{State: st}, c.Now()))
-			}
-		})
-		if a.multi.on {
-			state := pickNone
-			if a.multi.hosts[h.ID] {
-				state = pickFull
-			}
-			pickBox(c, "pick", label, state, func(on bool) { a.pickHost(h.ID, on) })
-		}
-		if marks > 0 && !shown {
-			ui.Row(c.Key("marks")).Absolute().Top(0).Bottom(0).Right(theme.Space(2) + end).Gap(theme.Space(1)).AlignItems(ui.Center).Children(func() {
-				if soon {
-					ui.Box(c.Key("renewal")).Shrink(0).Label(m.RenewalSoon(renewWhen(m, days))).Children(func() {
-						ui.Icon(c, icons.Renewal.SVG).Size(14, 14).TextColor(renewalColor(tok, h.Renewal, c.Now()))
-					})
-				}
-				if measured {
-					pingText(c, m, tok, lat)
-				}
+		ui.Box().Key("avatar").Style(style.NoShrink(true)).Children(func() {
+			hostAvatar(tok, h, 20)
+			showOf(func() bool { return row().connected }, func() {
+				st := func() session.State { v, _ := a.hostState(h.ID); return v }
+				anew(func() style.Color { return stateColor(tok, st()) }, func(v style.Color) {
+					dot(stateColor(tok, st())).Style(style.Position(style.Absolute), style.Top(-2), style.Right(-2), style.BorderWidth(1.5), style.BorderColor(tok.Sidebar), style.Width(9), style.Height(9), style.Radius(4.5)).
+						Label(val(func() string { return a.statusText(m, h, session.Status{State: st()}, c.Now()) }))
+				})
 			})
-		}
-		// Shown while its menu is open, which outlives the hover.
-		acts := ui.Row(c.Key("acts")).Absolute().Top(0).Bottom(0).Right(4 + end).Gap(2).AlignItems(ui.Center)
-		if !shown {
-			acts.Invisible()
-		}
-		acts.Children(func() {
-			if (IconButton{Icon: icons.Folder, Label: m.OpenFiles(), Size: Small, Disabled: !h.SSH()}).Clicked(c, "files") {
-				a.OpenFiles(h.ID, openAt{}, nil)
+		})
+		showOf(func() bool { return row().multi }, func() {
+			state := func() pickState {
+				state := pickNone
+				if a.multi.hosts[h.ID] {
+					state = pickFull
+				}
+				return state
 			}
-			a.menuButton(c, more, IconButton{Icon: icons.More, Label: m.MoreActions(), Size: Small}, func() []menuEntry {
+			on(label, func(label string) { pickBox(label, state, func(on bool) { a.pickHost(h.ID, on) }) })
+		})
+		showOf(func() bool { return marks() > 0 && !shown() }, func() {
+			ui.Row().Key("marks").Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Gap(theme.Space(1)), style.Align(style.Center), style.Dynamic(func() style.Attr { return style.Right(theme.Space(2) + end()) })).Children(func() {
+				showOf(soon, func() {
+					ui.Box().Key("renewal").Style(style.NoShrink(true)).Label(func() string { return m.RenewalSoon(renewWhen(m, row().days)) }).Children(func() {
+						ui.Icon(icons.Renewal.SVG).Style(style.Width(14), style.Height(14), style.Dynamic(val(func() style.Attr { return style.TextColor(renewalColor(tok, h.Renewal, c.Now())) })))
+					})
+				})
+				showOf(measured, func() {
+					anew(func() pingResult { return row().lat }, func(v pingResult) {
+						pingText(m, tok, v)
+					})
+				})
+			})
+		})
+		// Shown while its menu is open, which outlives the hover.
+		acts := ui.Row().Key("acts").Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Gap(2), style.Align(style.Center), style.Dynamic(func() style.Attr { return style.Right(4 + end()) }))
+		acts.Style(style.Invisible(func() bool { return !shown() }))
+		acts.Children(func() {
+			IconButton{Icon: icons.Folder, Label: m.OpenFiles(), Size: Small, Disabled: !h.SSH()}.Show(func() {
+				a.OpenFiles(h.ID, openAt{}, nil)
+			})
+			a.menuButton(more, func() IconButton { return IconButton{Icon: icons.More, Label: m.MoreActions(), Size: Small} }, func() []menuEntry {
 				return a.hostEntries(m, h)
 			})
 		})
-		if fold {
-			open := a.section(pathSection(h.ID))
-			b := IconButton{Icon: icons.GroupClosed, Label: m.PathFavoritesShow(), Size: Tiny}
-			if *open {
-				b.Icon, b.Label = icons.GroupOpen, m.PathFavoritesHide()
-			}
-			ui.Row(c.Key("fold")).Absolute().Top(0).Bottom(0).Right(4).AlignItems(ui.Center).Children(func() {
-				if b.Clicked(c, "paths") {
-					*open = !*open
+		showOf(fold, func() {
+			anew(func() *bool { return a.section(pathSection(h.ID)) }, func(open *bool) {
+				b := func() IconButton {
+					b := IconButton{Icon: icons.GroupClosed, Label: m.PathFavoritesShow(), Size: Tiny}
+					if *open {
+						b.Icon, b.Label = icons.GroupOpen, m.PathFavoritesHide()
+					}
+					return b
 				}
+				ui.Row().Key("fold").Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Right(4), style.Align(style.Center)).Children(func() {
+					liveIconButton(b, func() {
+						*open = !*open
+					})
+				})
 			})
-		}
+		})
 	})
-	a.hostCardOn(c, m, tok, it, prefix+h.ID, h)
-	switch {
-	case a.multi.on && it.Clicked():
-		a.pickHost(h.ID, !a.multi.hosts[h.ID])
-		c.Invalidate() // the groups above and the toolbar, built already
-	case !a.multi.on && it.DoubleClicked():
-		a.Connect(h.ID, openAt{})
-	}
+	a.hostCardOn(m, tok, it, prefix+h.ID, h)
+	it.OnClick(part(func() {
+		if a.multi.on {
+			a.pickHost(h.ID, !a.multi.hosts[h.ID])
+			return
+		}
+		a.selected = prefix + h.ID
+	}))
+	onDoubleClick(it, part(func() {
+		if !a.multi.on {
+			a.Connect(h.ID, openAt{})
+		}
+	}))
 	a.contextMenu(it, func() []menuEntry { return a.hostEntries(m, h) })
-	a.hostPaths(c, m, tok, h, prefix)
+	a.hostPaths(m, tok, h, prefix)
 }
 
 // hostEntries are what can be done with a sidebar host: its context
@@ -539,23 +621,57 @@ func (a *App) locateHost(id string) {
 
 // locateMark scrolls to it, the sidebar item of host id, when the host
 // was just revealed, and lights it while it blinks.
-func (a *App) locateMark(c *ui.Context, tok theme.Tokens, it ui.Element, id string) {
+func (a *App) locateMark(tok theme.Tokens, it ui.Element, id string) {
+	c := ui.Current()
 	l := &a.locate
-	if l.id == "" || l.id != id {
-		return
+	lit := ui.NewSignal(false)
+	it.Style(style.Dynamic(func() style.Attr {
+		if lit.Get() {
+			return style.Background(tok.Accent.Alpha(0.24))
+		}
+		return style.Of()
+	}))
+	run, n := here(), 0
+	locate := func() {
+		if l.id != id {
+			lit.Set(false)
+			return
+		}
+		now := c.Now()
+		if l.scroll {
+			it.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			l.scroll, l.at = false, now
+		}
+		gone := now.Sub(l.at)
+		if gone >= 2*locateFlashes*locateBlink {
+			*l = hostLocate{}
+			lit.Set(false)
+			return
+		}
+		lit.Set(gone/locateBlink%2 == 0)
+		a.wake(locateBlink - gone%locateBlink)
 	}
-	now := c.Now()
-	if l.scroll {
-		it.ScrollIntoView()
-		l.scroll, l.at = false, now
-	}
-	gone := now.Sub(l.at)
-	if gone >= 2*locateFlashes*locateBlink {
-		*l = hostLocate{}
-		return
-	}
-	if gone/locateBlink%2 == 0 {
-		it.Background(tok.Accent.Alpha(0.24))
-	}
-	c.After(locateBlink - gone%locateBlink)
+	// As always, but only while it is this host's row, or no longer is.
+	ui.WatchFunc(func() int {
+		changes.Track()
+		if l.id != id {
+			return 0
+		}
+		n++
+		return n
+	}, func(_, _ int) {
+		run(func() { ui.Untrack(func() int { locate(); return 0 }) })
+	}, nil)
+}
+
+// sectionGap sets a sidebar's section apart from what is above it, while
+// there is something. MyGo does so only for sections built directly in the
+// sidebar, not for those a show or rows holds.
+func sectionGap(sec ui.Element, below func() bool) {
+	sec.Style(style.Dynamic(val(func() style.Attr {
+		if below() {
+			return style.Of(style.Padding(theme.Space(3), 0, 0, 0))
+		}
+		return style.Of()
+	})))
 }

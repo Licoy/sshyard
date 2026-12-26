@@ -9,6 +9,7 @@ import (
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -138,70 +139,84 @@ func (a *App) deleteGroup(name string) error {
 	return err
 }
 
-func (a *App) groupView(c *ui.Context, m locales.Messages) {
-	if f := a.group; f != nil {
-		tok := currentTokens(c)
-		sheet(ui.Modal(c, &a.grouping, func() {
-			ui.Column(c).Gap(18).Width(460).Children(func() {
-				title := m.NewGroup()
-				switch {
-				case f.old != "":
-					title = m.EditGroup()
-				case f.parent != "":
-					title = m.NewSubgroup()
-				}
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					// The group's icon as it will look.
-					ui.Box(c).Size(36, 36).Shrink(0).Radius(theme.RadiusControl).Background(tok.Fill).Center().Children(func() {
-						groupGlyph(c, tok, f.look(), 20)
-					})
-					ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-						sheetTitle(c, title)
-						if f.parent != "" {
-							ui.Text(c, m.SubgroupOf(f.parent)).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
+func (a *App) groupView(m locales.Messages) {
+	c := ui.Current()
+	show(func() bool {
+		f := a.group
+		return f != nil
+	}, func() {
+		anew(func() *groupForm { return a.group }, func(f *groupForm) {
+			tok := currentTokens()
+			modal(&a.grouping, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(s.Gap(18), s.Width(460)).Children(func() {
+					title := func() string {
+						title := m.NewGroup()
+						switch {
+						case f.old != "":
+							title = m.EditGroup()
+						case f.parent != "":
+							title = m.NewSubgroup()
 						}
+						return title
+					}
+					ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+						// The group's icon as it will look.
+						ui.Box().Style(s.Width(36), s.Height(36), s.NoShrink(true), s.Radius(theme.RadiusControl), s.Background(tok.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							anew(func() assets.GroupLook { return f.look() }, func(v assets.GroupLook) {
+								groupGlyph(tok, v, 20)
+							})
+						})
+						ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
+							anew(title, func(v string) {
+								sheetTitle(v)
+							})
+							show(func() bool { return f.parent != "" }, func() {
+								ui.Text(val(func() string { return m.SubgroupOf(f.parent) })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted), s.SingleLine(true))
+							})
+						})
 					})
-				})
-				ui.Form(c, func() {
-					ui.Field(c, m.FieldGroup(), func() {
-						in := formTextInput(c.Key("g:name"), &f.name).Placeholder(m.GroupPlaceholder()).AutoFocus()
-						a.groupHold.apply(c, f, in)
-						if in.Submitted() {
+					ui.Form(func() {
+						ui.Field(m.FieldGroup(), func() {
+							in := formTextInput(&f.name).Placeholder(m.GroupPlaceholder()).OnSubmit(func() {
+								a.SaveGroup(m)
+							}).AutoFocus()
+							a.groupHold.apply(f, in)
+						})
+						ui.Field(m.FieldAppearance(), func() {
+							a.lookFields(m, tok, &f.icon, &f.emoji, &f.color, m.GroupFolderIcon(), m.GroupDefaultColor())
+						})
+					})
+					show(func() bool { return f.err != "" }, func() {
+						ui.Text(val(func() string { return f.err })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.Danger))
+					})
+					ui.Row().Style(s.Gap(8)).Children(func() {
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							a.grouping = false
+						})
+						pill(m.Save(), true, false, false, func() {
 							a.SaveGroup(m)
-						}
+						})
 					})
-					ui.Field(c, m.FieldAppearance(), func() {
-						a.lookFields(c, m, tok, &f.icon, &f.emoji, &f.color, m.GroupFolderIcon(), m.GroupDefaultColor())
-					})
-				})
-				if f.err != "" {
-					ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-				}
-				ui.Row(c).Gap(8).Children(func() {
-					ui.Spacer(c)
-					if pill(c, m.Cancel(), false, false, false) {
-						a.grouping = false
-					}
-					if pill(c, m.Save(), true, false, false) {
-						a.SaveGroup(m)
-					}
 				})
 			})
-		}), tok)
-		if !a.grouping {
-			a.group = nil
+			when(func() bool { return !a.grouping }, func() {
+				a.group = nil
+			})
+		})
+	})
+	show(func() bool { return a.groupDeleting }, func() {
+		msg := func() string {
+			if slices.ContainsFunc(a.store.Groups(), func(g string) bool { return assets.GroupParent(g) == a.groupDelete }) {
+				return m.DeleteGroupTreeConfirm(a.groupDelete)
+			}
+			return m.DeleteGroupConfirm(a.groupDelete)
 		}
-	}
-	if a.groupDeleting {
-		msg := m.DeleteGroupConfirm(a.groupDelete)
-		if slices.ContainsFunc(a.store.Groups(), func(g string) bool { return assets.GroupParent(g) == a.groupDelete }) {
-			msg = m.DeleteGroupTreeConfirm(a.groupDelete)
-		}
-		switch ui.AlertDialog(c, &a.groupDeleting, m.DeleteGroup(), msg, m.Cancel(), m.Delete()) {
-		case 1:
+		ask(&a.groupDeleting, func() string { return m.DeleteGroup() }, msg, ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.Delete(), OnClick: func() {
 			if err := a.deleteGroup(a.groupDelete); err != nil {
 				c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
 			}
-		}
-	}
+		}})
+	})
 }
