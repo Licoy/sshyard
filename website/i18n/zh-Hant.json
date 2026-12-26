@@ -364,7 +364,7 @@
       ],
       [
         "平台",
-        "macOS 12 以上（Apple 晶片與 Intel）、Windows 與 Linux（x64 與 Arm64）"
+        "macOS 13 以上（Apple 晶片與 Intel）、Windows 與 Linux（x64 與 Arm64）"
       ],
       [
         "介面",
@@ -738,7 +738,7 @@
     "platforms": {
       "macos": {
         "name": "macOS",
-        "req": "macOS 12 以上 · 已簽署並通過公證",
+        "req": "macOS 13 以上 · 已簽署並通過公證",
         "description": "下載 macOS 版 SSHYard {version}：適用於 Apple 晶片和 Intel Mac 的已簽署、已公證 DMG。內建 AI 助理的免費 SSH / SFTP 用戶端。",
         "files": {
           "mac_arm64": "Apple 晶片",
@@ -768,7 +768,7 @@
       },
       "linux": {
         "name": "Linux",
-        "req": "x64（amd64）或 Arm64（aarch64）· .deb 套件或 .tar.gz 壓縮檔",
+        "req": "x64（amd64）或 Arm64（aarch64）· .deb 套件或 .tar.gz 壓縮檔 · 需要 GTK 4.14 以上",
         "description": "下載 Linux x64 與 Arm64 版 SSHYard {version}，提供 .deb 套件和 .tar.gz 壓縮檔。內建 AI 助理的免費 SSH / SFTP 用戶端。",
         "files": {
           "linux_deb": "x64 .deb 套件",
@@ -797,7 +797,7 @@
       },
       {
         "q": "SSHYard 支援哪些系統？",
-        "a": "支援 macOS 12 以上（Apple 晶片和 Intel Mac）、Windows x64 與 Arm64，以及 Linux x64 與 Arm64（提供 .deb 套件和 .tar.gz 壓縮檔）。"
+        "a": "支援 macOS 13 以上（Apple 晶片和 Intel Mac）、Windows x64 與 Arm64，以及 Linux x64 與 Arm64（提供 .deb 套件和 .tar.gz 壓縮檔）。"
       },
       {
         "q": "SSHYard 是用 Electron 或 WebView 做的嗎？",

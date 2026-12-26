@@ -112,9 +112,9 @@ SSHYardは、macOS、Windows、Linux向けのネイティブデスクトップSS
 
 SSHYardはrootや`sudo`を使わず、通常のデスクトップユーザーとして実行してください。認証情報の保存とロック解除には、libsecret 0.19以降（`libsecret-1.so.0`）、現在のユーザーのセッションD-Bus、そして利用可能でロック解除された[Secret Service](https://specifications.freedesktop.org/secret-service/latest/)プロバイダー（デスクトップに設定済みのGNOME Keyringやその他の互換プロバイダーなど）が必要です。libsecretをインストールしただけでは、実行中のSecret Serviceは用意されません。システムのサービスにはSSHYardのマスターキーだけが保存され、認証情報はローカルの`secrets.enc`に暗号化されたまま残ります。
 
-- **Debian / Ubuntu：** `.deb`はGTKに加えて`libsecret-1-0 (>= 0.19)`を依存関係として宣言しています。`sudo apt install ./sshyard_<version>_amd64.deb`のように依存関係を解決できるパッケージマネージャーでインストールし、ファイル名は実際にダウンロードしたものに置き換えてください
-- **Arch Linux：** 生成される`PKGBUILD`は`libsecret`と`gtk3`を宣言します。MyGoのDebianからArchへの対応付けではバージョン制約が外れるため、libsecretが0.19以降であることを確認してください
-- **アーカイブ / `install.sh`：** ユーザーごとに`~/.local`へインストールし、libsecret、GTK、Secret Serviceプロバイダーは自動でインストールしません。先に依存関係を用意し、スクリプトをrootで実行しないでください
+- **Debian / Ubuntu：** `.deb`はGTK 4.14以降（`libgtk-4-1 (>= 4.14)`、つまりUbuntu 24.04、Debian 13以降）と`libsecret-1-0 (>= 0.19)`を依存関係として宣言しています。`sudo apt install ./sshyard_<version>_amd64.deb`のように依存関係を解決できるパッケージマネージャーでインストールし、ファイル名は実際にダウンロードしたものに置き換えてください
+- **Arch Linux：** 生成される`PKGBUILD`は`libsecret`と`gtk4`を宣言します。MyGoのDebianからArchへの対応付けではバージョン制約が外れるため、libsecretが0.19以降、GTKが4.14以降であることを確認してください
+- **アーカイブ / `install.sh`：** ユーザーごとに`~/.local`へインストールし、libsecret、GTK 4.14、Secret Serviceプロバイダーは自動でインストールしません。先に依存関係を用意し、スクリプトをrootで実行しないでください
 
 システムパッケージが不足している場合や、テナントのポリシーでセッションD-Bus / Secret Serviceが無効になっている場合は、管理者による対応が必要になることがあります。コレクションのロック解除が必要なときは、デスクトップの既存のキーリングマネージャーを使ってください。SSHYardはネイティブUIを使うため、WebKitGTKは不要です。
 
