@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -185,90 +186,117 @@ func (a *App) setAllMCPGroupsOpen(keys []string, open bool) {
 
 // mcpHostTreeSection renders the sidebar-style host allowlist tree inside the
 // Allowed hosts settings card while s.MCPAllowlist is enabled.
-func (a *App) mcpHostTreeSection(c *ui.Context, m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
-	allHosts := a.store.List()
-	if len(allHosts) == 0 {
-		ui.Row(c).MinHeight(44).Padding(8, 14).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.NoHosts()).FontSize(theme.Body).TextColor(tok.TextMuted)
+func (a *App) mcpHostTreeSection(m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
+	allHosts := func() []assets.Host { return a.store.List() }
+	show(func() bool { return len(allHosts()) == 0 }, func() {
+		ui.Row().Style(style.MinHeight(44), style.Padding(8, 14), style.Align(style.Center)).Children(func() {
+			ui.Text(m.NoHosts()).Style(style.FontSize(theme.Body), style.TextColor(tok.TextMuted))
 		})
-		return
-	}
-
-	selected := mcpAllowedSet(allHosts, s.MCPAllowedHosts)
-	totalSelected := len(selected)
-	totalHosts := len(allHosts)
-
-	if totalSelected == 0 {
-		ui.Box(c).FillWidth().Padding(theme.Space(2.5), 14, 0, 14).Children(func() {
-			aiBanner(c, tok.Warning, icons.Warning, m.McpAllowlistEmpty(), nil)
-		})
-	}
-
-	_, rawGroups, byGroup := a.mcpTreeView.get(a.store, a.mcpTreeQuery)
-	visGroups := mcpVisibleGroups(rawGroups, byGroup)
-	ungrouped := byGroup[""]
-	visHosts := mcpVisibleHosts(visGroups, byGroup)
-	sectionKeys := mcpGroupSectionKeys(visGroups, len(ungrouped) > 0)
-
-	ui.Row(c.Key("mcp:toolbar")).FillWidth().Padding(theme.Space(2.5), 14, theme.Space(2), 14).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-		if len(visHosts) == 0 {
-			off := false
-			formDisabled(ui.Checkbox(c.Key("mcp:pickall"), &off, "").Label(m.SelectAll()).Shrink(0), true)
-		} else {
-			allState, _, _ := mcpPickState(visHosts, selected)
-			masterLabel := m.SelectAll()
-			if allState == pickFull {
-				masterLabel = m.McpDeselectAll()
-			}
-			pickBox(c, "mcp:pickall", masterLabel, allState, func(on bool) {
-				s.MCPAllowedHosts = mcpToggleHosts(allHosts, s.MCPAllowedHosts, visHosts, on)
-				*changed = true
+	}, func() {
+		selected := func() map[string]bool { return mcpAllowedSet(allHosts(), s.MCPAllowedHosts) }
+		totalSelected := func() int { return len(selected()) }
+		totalHosts := func() int { return len(allHosts()) }
+		show(func() bool { return totalSelected() == 0 }, func() {
+			ui.Box().Style(style.Width(style.Fill), style.Padding(theme.Space(2.5), 14, 0, 14)).Children(func() {
+				aiBanner(tok.Warning, icons.Warning, m.McpAllowlistEmpty(), nil)
 			})
-		}
-		ui.Text(c, m.McpAllowedSummary(strconv.Itoa(totalSelected), strconv.Itoa(totalHosts))).
-			FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Shrink(0)
-		ui.Box(c).Grow(1).Shrink(1).MinWidth(120).Children(func() {
-			searchField(c, m, tok, "mcp:search", &a.mcpTreeQuery, m.SearchHosts())
 		})
-		if len(sectionKeys) > 0 {
-			anyOpen := a.mcpAnyGroupOpen(sectionKeys)
-			icon, label := icons.ExpandAll, m.ExpandAllGroups()
-			if anyOpen {
-				icon, label = icons.CollapseAll, m.CollapseAllGroups()
-			}
-			if (IconButton{Icon: icon, Label: label, Size: Small}).Clicked(c, "mcp:sections") {
-				a.setAllMCPGroupsOpen(sectionKeys, !anyOpen)
-			}
-		}
-	})
-
-	ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-
-	ui.Column(c.Key("mcp:tree")).FillWidth().Padding(theme.Space(2), theme.Space(2.5)).Gap(theme.Space(0.5)).Children(func() {
-		if len(visHosts) == 0 {
-			ui.Row(c).MinHeight(36).Padding(theme.Space(1), theme.Space(2)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.McpAllowlistNoMatches()).FontSize(theme.Body).TextColor(tok.TextMuted)
-			})
-			return
-		}
-		for _, g := range visGroups {
-			if assets.GroupParent(g) == "" {
-				a.mcpGroupTree(c, m, tok, g, visGroups, byGroup, allHosts, selected, s, changed)
-			}
-		}
-		if len(ungrouped) > 0 {
-			if len(visGroups) == 0 {
-				for _, h := range ungrouped {
-					a.mcpHostRow(c, m, tok, h, allHosts, selected, s, changed)
+		rawGroups := func() []string { _, v, _ := a.mcpTreeView.get(a.store, a.mcpTreeQuery); return v }
+		byGroup := func() map[string][]assets.Host { _, _, v := a.mcpTreeView.get(a.store, a.mcpTreeQuery); return v }
+		visGroups := func() []string { return mcpVisibleGroups(rawGroups(), byGroup()) }
+		ungrouped := func() []assets.Host { return byGroup()[""] }
+		visHosts := func() []assets.Host { return mcpVisibleHosts(visGroups(), byGroup()) }
+		sectionKeys := func() []string { return mcpGroupSectionKeys(visGroups(), len(ungrouped()) > 0) }
+		ui.Row().Key("mcp:toolbar").Style(style.Width(style.Fill), style.Padding(theme.Space(2.5), 14, theme.Space(2), 14), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+			show(func() bool { return len(visHosts()) == 0 }, func() {
+				off := false
+				formDisabled(ui.Checkbox(bind(&off), "").Key("mcp:pickall").Label(m.SelectAll()).Style(style.NoShrink(true)), true)
+			}, func() {
+				allState := func() pickState { v, _, _ := mcpPickState(visHosts(), selected()); return v }
+				masterLabel := func() string {
+					masterLabel := m.SelectAll()
+					if allState() == pickFull {
+						masterLabel = m.McpDeselectAll()
+					}
+					return masterLabel
 				}
-			} else {
-				a.mcpUngroupedTree(c, m, tok, ungrouped, allHosts, selected, s, changed)
-			}
-		}
+				anew(masterLabel, func(label string) {
+					pickBox(label, allState, func(on bool) {
+						s.MCPAllowedHosts = mcpToggleHosts(allHosts(), s.MCPAllowedHosts, visHosts(), on)
+						*changed = true
+					})
+				})
+			})
+			ui.Text(val(func() string { return m.McpAllowedSummary(strconv.Itoa(totalSelected()), strconv.Itoa(totalHosts())) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			ui.Box().Style(style.Grow(1), style.Shrink(1), style.MinWidth(120)).Children(func() {
+				searchField(m, tok, &a.mcpTreeQuery, m.SearchHosts())
+			})
+			show(func() bool { return len(sectionKeys()) > 0 }, func() {
+				anyOpen := func() bool { return a.mcpAnyGroupOpen(sectionKeys()) }
+				liveIconButton(func() IconButton {
+					if anyOpen() {
+						return IconButton{Icon: icons.CollapseAll, Label: m.CollapseAllGroups(), Size: Small}
+					}
+					return IconButton{Icon: icons.ExpandAll, Label: m.ExpandAllGroups(), Size: Small}
+				}, func() {
+					a.setAllMCPGroupsOpen(sectionKeys(), !anyOpen())
+				})
+			})
+		})
+		ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+		ui.Column().Key("mcp:tree").Style(style.Width(style.Fill), style.Padding(theme.Space(2), theme.Space(2.5)), style.Gap(theme.Space(0.5))).Children(func() {
+			show(func() bool { return len(visHosts()) == 0 }, func() {
+				ui.Row().Style(style.MinHeight(36), style.Padding(theme.Space(1), theme.Space(2)), style.Align(style.Center)).Children(func() {
+					ui.Text(m.McpAllowlistNoMatches()).Style(style.FontSize(theme.Body), style.TextColor(tok.TextMuted))
+				})
+			}, func() {
+				rows(visGroups, func(_ int, g string) {
+					if assets.GroupParent(g) == "" {
+						{
+							type made struct {
+								a []string
+								b map[string][]assets.Host
+								c []assets.Host
+								d map[string]bool
+							}
+							anewValue(func() made { return made{visGroups(), byGroup(), allHosts(), selected()} }, func(v made) {
+								a.mcpGroupTree(m, tok, g, v.a, v.b, v.c, v.d, s, changed)
+							})
+						}
+					}
+				})
+				show(func() bool { return len(ungrouped()) > 0 }, func() {
+					show(func() bool { return len(visGroups()) == 0 }, func() {
+						rows(ungrouped, func(_ int, h assets.Host) {
+							{
+								type made struct {
+									a []assets.Host
+									b map[string]bool
+								}
+								anewValue(func() made { return made{allHosts(), selected()} }, func(v made) {
+									a.mcpHostRow(m, tok, h, v.a, v.b, s, changed)
+								})
+							}
+						})
+					}, func() {
+						{
+							type made struct {
+								a []assets.Host
+								b []assets.Host
+								c map[string]bool
+							}
+							anewValue(func() made { return made{ungrouped(), allHosts(), selected()} }, func(v made) {
+								a.mcpUngroupedTree(m, tok, v.a, v.b, v.c, s, changed)
+							})
+						}
+					})
+				})
+			})
+		})
 	})
 }
 
-func (a *App) mcpGroupTree(c *ui.Context, m locales.Messages, tok theme.Tokens, g string, groups []string, byGroup map[string][]assets.Host, allHosts []assets.Host, selected map[string]bool, s *settings.Settings, changed *bool) {
+func (a *App) mcpGroupTree(m locales.Messages, tok theme.Tokens, g string, groups []string, byGroup map[string][]assets.Host, allHosts []assets.Host, selected map[string]bool, s *settings.Settings, changed *bool) {
 	var subs []string
 	for _, sub := range groups {
 		if assets.GroupParent(sub) == g {
@@ -278,144 +306,153 @@ func (a *App) mcpGroupTree(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 	descendants := mcpGroupDescendantHosts(g, groups, byGroup)
 	state, selCount, total := mcpPickState(descendants, selected)
 	key := "g:" + g
-	open := a.mcpGroupOpen(key)
+	open := func() bool { return a.mcpGroupOpen(key) }
 	leaf := assets.GroupLeaf(g)
-
-	ui.Column(c.Key("mcp:s:" + key)).Gap(theme.Space(0.5)).Shrink(0).FillWidth().Children(func() {
-		head := ui.Row(c.Key("head")).FillWidth().Height(groupRowHeight).Shrink(0).Padding(0, theme.Space(2)).Gap(theme.Space(1.5)).
-			AlignItems(ui.Center).Radius(theme.RadiusControl).Role(ui.RoleTreeItem).Expanded(open).Cursor(ui.CursorPointer)
-		if head.Hovered() {
-			head.Background(tok.Hover)
-		}
-		toggled := false
-		head.Children(func() {
-			arrow := icons.GroupClosed
-			if open {
-				arrow = icons.GroupOpen
+	ui.Column().Key("mcp:s:"+key).Style(style.Gap(theme.Space(0.5)), style.NoShrink(true), style.Width(style.Fill)).Children(func() {
+		head := ui.Row().Key("head").Style(style.Width(style.Fill), style.Height(groupRowHeight), style.NoShrink(true), style.Padding(0, theme.Space(2)), style.Gap(theme.Space(1.5)), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Cursor(style.CursorPointer)).Role(ui.RoleTreeItem).Expanded(val(open))
+		headOver := hoverOf(head)
+		head.Style(style.Dynamic(val(func() style.Attr {
+			if headOver() {
+				return style.Of(style.Background(tok.Hover))
 			}
-			ui.Icon(c, arrow.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
-			pickBox(c, "pick", m.McpAllowItem(leaf), state, func(on bool) {
-				toggled = true
+			return style.Of()
+		})))
+		head.Children(func() {
+			arrow := func() *icons.Icon {
+				arrow := icons.GroupClosed
+				if open() {
+					arrow = icons.GroupOpen
+				}
+				return arrow
+			}
+			ui.Icon(val(func() *ui.SVG { return arrow().SVG })).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+			pickBox(m.McpAllowItem(leaf), func() pickState { return state }, func(on bool) {
 				s.MCPAllowedHosts = mcpToggleHosts(allHosts, s.MCPAllowedHosts, descendants, on)
 				*changed = true
 			})
-			groupGlyph(c, tok, a.store.GroupLook(g), 16)
-			ui.Text(c, leaf).FontSize(theme.Body).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-			ui.Text(c, strconv.Itoa(selCount)+"/"+strconv.Itoa(total)).FontSize(theme.Footnote).TextColor(tok.TextMuted).Shrink(0).
+			anew(func() assets.GroupLook { return a.store.GroupLook(g) }, func(v assets.GroupLook) {
+				groupGlyph(tok, v, 16)
+			})
+			ui.Text(leaf).Style(style.FontSize(theme.Body), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true))
+			ui.Text(strconv.Itoa(selCount)+"/"+strconv.Itoa(total)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.NoShrink(true)).
 				Label(m.McpAllowedSummary(strconv.Itoa(selCount), strconv.Itoa(total)))
 		})
-		if !toggled && head.Clicked() {
-			a.setMCPGroupOpen(key, !open)
-		}
-		if !open {
-			return
-		}
-		hosts := byGroup[g]
-		n, i := len(subs)+len(hosts), 0
-		branch := func(bkey string, fn func()) {
-			i++
-			first, last := i == 1, i == n
-			ui.Column(c.Key(bkey)).FillWidth().PaddingStart(groupIndent).Shrink(0).
-				DrawOver(func(p *ui.Painter, r ui.Rect) { groupGuide(p, r, tok, first, last) }).Children(fn)
-		}
-		for _, sub := range subs {
-			branch("b:g:"+sub, func() {
-				a.mcpGroupTree(c, m, tok, sub, groups, byGroup, allHosts, selected, s, changed)
-			})
-		}
-		for _, h := range hosts {
-			branch("b:h:"+h.ID, func() {
-				a.mcpHostRow(c, m, tok, h, allHosts, selected, s, changed)
-			})
-		}
+		head.OnClick(func() {
+			a.setMCPGroupOpen(key, !open())
+		})
+		show(open, func() {
+			hosts := byGroup[g]
+			n, i := len(subs)+len(hosts), 0
+			branch := func(bkey string, fn func()) {
+				i++
+				first, last := i == 1, i == n
+				ui.Column().Key(bkey).Style(style.Width(style.Fill), style.PaddingStart(groupIndent), style.NoShrink(true)).
+					DrawOver(func(p *ui.Painter, r ui.Rect) { groupGuide(p, r, tok, first, last) }).Children(fn)
+			}
+			for _, sub := range subs {
+				branch("b:g:"+sub, func() {
+					a.mcpGroupTree(m, tok, sub, groups, byGroup, allHosts, selected, s, changed)
+				})
+			}
+			for _, h := range hosts {
+				branch("b:h:"+h.ID, func() {
+					a.mcpHostRow(m, tok, h, allHosts, selected, s, changed)
+				})
+			}
+		})
 	})
 }
 
-func (a *App) mcpUngroupedTree(c *ui.Context, m locales.Messages, tok theme.Tokens, hosts []assets.Host, allHosts []assets.Host, selected map[string]bool, s *settings.Settings, changed *bool) {
+func (a *App) mcpUngroupedTree(m locales.Messages, tok theme.Tokens, hosts []assets.Host, allHosts []assets.Host, selected map[string]bool, s *settings.Settings, changed *bool) {
 	state, selCount, total := mcpPickState(hosts, selected)
 	key := "none"
-	open := a.mcpGroupOpen(key)
+	open := func() bool { return a.mcpGroupOpen(key) }
 	title := m.Ungrouped()
-
-	ui.Column(c.Key("mcp:s:" + key)).Gap(theme.Space(0.5)).Shrink(0).FillWidth().Children(func() {
-		head := ui.Row(c.Key("head")).FillWidth().Height(groupRowHeight).Shrink(0).Padding(0, theme.Space(2)).Gap(theme.Space(1.5)).
-			AlignItems(ui.Center).Radius(theme.RadiusControl).Role(ui.RoleTreeItem).Expanded(open).Cursor(ui.CursorPointer)
-		if head.Hovered() {
-			head.Background(tok.Hover)
-		}
-		toggled := false
-		head.Children(func() {
-			arrow := icons.GroupClosed
-			if open {
-				arrow = icons.GroupOpen
+	ui.Column().Key("mcp:s:"+key).Style(style.Gap(theme.Space(0.5)), style.NoShrink(true), style.Width(style.Fill)).Children(func() {
+		head := ui.Row().Key("head").Style(style.Width(style.Fill), style.Height(groupRowHeight), style.NoShrink(true), style.Padding(0, theme.Space(2)), style.Gap(theme.Space(1.5)), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Cursor(style.CursorPointer)).Role(ui.RoleTreeItem).Expanded(val(open))
+		headOver := hoverOf(head)
+		head.Style(style.Dynamic(val(func() style.Attr {
+			if headOver() {
+				return style.Of(style.Background(tok.Hover))
 			}
-			ui.Icon(c, arrow.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
-			pickBox(c, "pick", m.McpAllowItem(title), state, func(on bool) {
-				toggled = true
+			return style.Of()
+		})))
+		head.Children(func() {
+			arrow := func() *icons.Icon {
+				arrow := icons.GroupClosed
+				if open() {
+					arrow = icons.GroupOpen
+				}
+				return arrow
+			}
+			ui.Icon(val(func() *ui.SVG { return arrow().SVG })).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+			pickBox(m.McpAllowItem(title), func() pickState { return state }, func(on bool) {
 				s.MCPAllowedHosts = mcpToggleHosts(allHosts, s.MCPAllowedHosts, hosts, on)
 				*changed = true
 			})
-			ui.Icon(c, icons.Folder.SVG).Size(16, 16).Shrink(0).TextColor(tok.TextMuted)
-			ui.Text(c, title).FontSize(theme.Body).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-			ui.Text(c, strconv.Itoa(selCount)+"/"+strconv.Itoa(total)).FontSize(theme.Footnote).TextColor(tok.TextMuted).Shrink(0).
+			ui.Icon(icons.Folder.SVG).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.TextColor(tok.TextMuted))
+			ui.Text(title).Style(style.FontSize(theme.Body), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true))
+			ui.Text(strconv.Itoa(selCount)+"/"+strconv.Itoa(total)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.NoShrink(true)).
 				Label(m.McpAllowedSummary(strconv.Itoa(selCount), strconv.Itoa(total)))
 		})
-		if !toggled && head.Clicked() {
-			a.setMCPGroupOpen(key, !open)
-		}
-		if !open {
-			return
-		}
-		for i, h := range hosts {
-			first, last := i == 0, i == len(hosts)-1
-			ui.Column(c.Key("b:h:" + h.ID)).FillWidth().PaddingStart(groupIndent).Shrink(0).
-				DrawOver(func(p *ui.Painter, r ui.Rect) { groupGuide(p, r, tok, first, last) }).Children(func() {
-				a.mcpHostRow(c, m, tok, h, allHosts, selected, s, changed)
-			})
-		}
+		head.OnClick(func() {
+			a.setMCPGroupOpen(key, !open())
+		})
+		show(open, func() {
+			for i, h := range hosts {
+				first, last := i == 0, i == len(hosts)-1
+				ui.Column().Key("b:h:"+h.ID).Style(style.Width(style.Fill), style.PaddingStart(groupIndent), style.NoShrink(true)).
+					DrawOver(func(p *ui.Painter, r ui.Rect) { groupGuide(p, r, tok, first, last) }).Children(func() {
+					a.mcpHostRow(m, tok, h, allHosts, selected, s, changed)
+				})
+			}
+		})
 	})
 }
 
-func (a *App) mcpHostRow(c *ui.Context, m locales.Messages, tok theme.Tokens, h assets.Host, allHosts []assets.Host, selected map[string]bool, s *settings.Settings, changed *bool) {
+func (a *App) mcpHostRow(m locales.Messages, tok theme.Tokens, h assets.Host, allHosts []assets.Host, selected map[string]bool, s *settings.Settings, changed *bool) {
 	state := pickNone
 	if selected[h.ID] {
 		state = pickFull
 	}
 	rawLabel := h.Label()
 	rawTarget := h.Target()
-	label := a.pv(rawLabel)
-	target := ""
-	if rawTarget != "" && rawTarget != rawLabel {
-		target = a.pv(rawTarget)
-	}
-
-	row := ui.Row(c.Key("mcp:h:"+h.ID)).FillWidth().Height(groupRowHeight).Shrink(0).Padding(0, theme.Space(2)).Gap(theme.Space(1.5)).
-		AlignItems(ui.Center).Radius(theme.RadiusControl).Cursor(ui.CursorPointer)
-	if row.Hovered() {
-		row.Background(tok.Hover)
-	}
-	toggled := false
-	row.Children(func() {
-		pickBox(c, "pick", m.McpAllowItem(label), state, func(on bool) {
-			toggled = true
-			s.MCPAllowedHosts = mcpToggleHost(allHosts, s.MCPAllowedHosts, h.ID, on)
-			*changed = true
-		})
-		hostAvatar(c, tok, h, 20)
-		ui.Text(c, label).FontSize(theme.Body).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-		if target != "" {
-			ui.Text(c, target).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).MaxWidth(220)
+	label := func() string { return a.pv(rawLabel) }
+	target := func() string {
+		target := ""
+		if rawTarget != "" && rawTarget != rawLabel {
+			target = a.pv(rawTarget)
 		}
+		return target
+	}
+	row := ui.Row().Key("mcp:h:"+h.ID).Style(style.Width(style.Fill), style.Height(groupRowHeight), style.NoShrink(true), style.Padding(0, theme.Space(2)), style.Gap(theme.Space(1.5)), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Cursor(style.CursorPointer))
+	rowOver := hoverOf(row)
+	row.Style(style.Dynamic(val(func() style.Attr {
+		if rowOver() {
+			return style.Of(style.Background(tok.Hover))
+		}
+		return style.Of()
+	})))
+	row.Children(func() {
+		anew(func() string { return m.McpAllowItem(label()) }, func(v string) {
+			pickBox(v, func() pickState { return state }, func(on bool) {
+				s.MCPAllowedHosts = mcpToggleHost(allHosts, s.MCPAllowedHosts, h.ID, on)
+				*changed = true
+			})
+		})
+		hostAvatar(tok, h, 20)
+		ui.Text(val(label)).Style(style.FontSize(theme.Body), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true))
+		show(func() bool { return target() != "" }, func() {
+			ui.Text(val(target)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1), style.MaxWidth(220))
+		})
 		if !h.SSH() {
-			ui.Box(c.Key("proto")).Shrink(0).Padding(theme.Space(0.5), theme.Space(1.5)).Radius(theme.RadiusSmall).
-				Background(tok.Fill).Tooltip(m.McpNonSSHNote()).Children(func() {
-				ui.Text(c, protocolName(m, h.Protocol)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+			ui.Box().Key("proto").Style(style.NoShrink(true), style.Padding(theme.Space(0.5), theme.Space(1.5)), style.Radius(theme.RadiusSmall), style.Background(tok.Fill)).Tooltip(m.McpNonSSHNote()).Children(func() {
+				ui.Text(protocolName(m, h.Protocol)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 			})
 		}
 	})
-	if !toggled && row.Clicked() {
+	row.OnClick(func() {
 		s.MCPAllowedHosts = mcpToggleHost(allHosts, s.MCPAllowedHosts, h.ID, !selected[h.ID])
 		*changed = true
-		c.Invalidate()
-	}
+	})
 }

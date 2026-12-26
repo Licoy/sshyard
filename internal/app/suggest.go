@@ -7,7 +7,6 @@ import (
 	"os"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +19,7 @@ import (
 	"github.com/Licoy/sshyard/internal/shellhist"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 )
@@ -165,11 +165,10 @@ func (a *App) askPathList() {
 	}
 }
 
-// suggestFrame readies the completion of the terminal pane cn for this
-// frame, and shows its path list.
-func (a *App) suggestFrame(c *ui.Context, cn *conn, focused bool, tb ui.Rect, m locales.Messages) {
-	tv := cn.tv
-	s := &tv.suggest
+// suggestFrame readies the completion of the terminal pane cn as anything
+// changes; pathListView shows its path list.
+func (a *App) suggestFrame(cn *conn, focused bool) {
+	s := &cn.tv.suggest
 	// Asked for from the palette, the pane takes the focus back first.
 	ask := a.listAsk == cn.id && focused
 	if ask || a.listAsk == cn.id && a.focused() != cn {
@@ -195,9 +194,6 @@ func (a *App) suggestFrame(c *ui.Context, cn *conn, focused bool, tb ui.Rect, m 
 	}
 	s.refresh(t)
 	s.listPaths(ask)
-	if s.list.shows() {
-		a.pathListView(c, cn, tb, m)
-	}
 }
 
 // readSuggestHistory reads the history files of cn's host, when it is
@@ -421,64 +417,69 @@ func withSFTP[T any](client *ssh.Client, do func(context.Context, *sftpsvc.Clien
 	return do(ctx, cl)
 }
 
-// pathListView is the path list of the terminal pane cn, whose box is tb,
-// below its cursor (above when there is no room below): the entries
-// matching what is typed, each with its file icon, the one chosen lit,
-// or why there are none. A click types one; the terminal keeps the
-// keyboard.
-func (a *App) pathListView(c *ui.Context, cn *conn, tb ui.Rect, m locales.Messages) {
+// pathListView shows the path list of the terminal pane cn, which term
+// draws, at the caret while there is one: the entries, or why there are
+// none. It never takes the keyboard from the terminal.
+func (a *App) pathListView(cn *conn, term ui.Element, m locales.Messages) {
 	tv := cn.tv
 	l := &tv.suggest.list
-	tok := currentTokens(c)
-	cr := tv.caret()
-	key := "pathlist:" + strconv.Itoa(cn.id)
-	reveal := l.reveal
-	l.reveal = false
-	ui.Overlay(c, func() {
-		at := ui.Box(c.Key(key+":at")).Absolute().Left(tb.X+cr.X).Top(tb.Y+cr.Y).Size(cr.W, cr.H).PassThrough()
-		panel := ui.Column(c.Key(key)).AttachTo(at, ui.AnchorBottomStart, ui.AnchorTopStart).
-			MinWidth(200).MaxWidth(360).Padding(4).Radius(theme.RadiusCard).
-			Background(tok.Inset).Border(1, tok.GlassEdge).KeepFocus().Role(ui.RoleList).Label(m.CompletionList())
-		tok.Lift.On(panel)
-		panel.Children(func() {
-			if len(l.shown) == 0 {
-				note := m.CompletionNoMatches()
-				switch l.state {
-				case listReading:
-					note = m.Loading()
-				case listNone:
-					note = m.CompletionNoFolder()
-				}
-				ui.Text(c, note).FontSize(theme.Footnote).TextColor(tok.TextMuted).Padding(6, 8).SingleLine()
-				return
-			}
-			ui.Scroll(c.Key("scroll")).MaxHeight(pathListHeight).FillWidth().Children(func() {
-				for i, e := range l.shown {
-					row := ui.Row(c.Key("pe:"+e.Name)).FillWidth().AlignItems(ui.Center).Gap(theme.Space(2)).
-						Padding(4, 8).Radius(theme.RadiusSmall).Cursor(ui.CursorPointer).Role(ui.RoleListItem).Selected(i == l.sel)
-					switch {
-					case i == l.sel:
-						row.Background(tok.Accent.Alpha(0.12))
-						if reveal {
-							row.ScrollIntoView()
+	tok := currentTokens()
+	size := term.Size()
+	show(func() bool { return l.shows() }, func() {
+		ui.Overlay(func() {
+			at := ui.Box().PassThrough(true).Style(style.Position(style.Absolute), style.Dynamic(val(func() style.Attr {
+				size.Get()
+				tb, cr := term.Bounds(), tv.caret()
+				return style.Of(style.Left(tb.X+cr.X), style.Top(tb.Y+cr.Y), style.Width(cr.W), style.Height(cr.H))
+			})))
+			ui.AttachTo(at, ui.Placement{Side: ui.SideBottom, Align: style.Start}, part2(func(panel ui.Element) {
+				panel.Style(style.MinWidth(200), style.MaxWidth(360), style.Padding(4), style.Radius(theme.RadiusCard), style.Background(tok.Inset), style.BorderWidth(1), style.BorderColor(tok.GlassEdge), tok.Lift.Attr()).
+					KeepFocus().Role(ui.RoleList).Label(m.CompletionList())
+				show(func() bool { return len(l.shown) == 0 }, func() {
+					ui.Text(val(func() string {
+						switch l.state {
+						case listReading:
+							return m.Loading()
+						case listNone:
+							return m.CompletionNoFolder()
 						}
-					case row.Hovered():
-						row.Background(tok.Hover)
-					}
-					if row.Clicked() {
-						tv.acceptPath(i)
-						a.focusReq = cn.id
-					}
-					row.Children(func() {
-						fileImage(c, fileicons.Lookup(e.Name, e.Dir), 16)
-						name := shownName(e.Name)
-						if e.Dir {
-							name += "/"
-						}
-						ui.Text(c, name).FontSize(theme.Body).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+						return m.CompletionNoMatches()
+					})).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Padding(6, 8), style.SingleLine(true))
+				}, func() {
+					ui.ScrollView().Style(style.MaxHeight(pathListHeight), style.Width(style.Fill)).Children(func() {
+						rows(func() []cmdline.Entry { return l.shown }, func(i int, e cmdline.Entry) {
+							chosen := func() bool { return i == l.sel }
+							row := ui.Row().Role(ui.RoleListItem).Checked(val(chosen))
+							over := hoverOf(row)
+							row.Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.Space(2)), style.Padding(4, 8), style.Radius(theme.RadiusSmall), style.Cursor(style.CursorPointer), style.Dynamic(val(func() style.Attr {
+								switch {
+								case chosen():
+									return style.Background(tok.Accent.Alpha(0.12))
+								case over():
+									return style.Background(tok.Hover)
+								}
+								return style.Of()
+							})))
+							when(func() bool { return l.reveal && chosen() }, func() {
+								l.reveal = false
+								row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+							})
+							row.OnClick(func() {
+								tv.acceptPath(i)
+								a.focusReq = cn.id
+							})
+							row.Children(func() {
+								fileImage(fileicons.Lookup(e.Name, e.Dir), 16)
+								name := shownName(e.Name)
+								if e.Dir {
+									name += "/"
+								}
+								ui.Text(name).Style(style.FontSize(theme.Body), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true))
+							})
+						})
 					})
-				}
-			})
+				})
+			}))
 		})
 	})
 }

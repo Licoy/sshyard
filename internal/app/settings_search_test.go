@@ -49,21 +49,21 @@ func TestSettingsSearchOpensSetting(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	a.openSettings(prefGeneral)
-	tt.Frame()
+	frame(tt)
 
 	// Find focuses the field; typing searches and Enter opens the match.
 	a.runAction(actFind)
-	tt.Frame()
+	frame(tt)
 	if active, _ := tt.TextInputActive(); !active || a.prefSearch.focus {
 		t.Fatalf("find did not focus the search (active %v)", active)
 	}
 	tt.Type("keep alive")
-	tt.Frame()
+	frame(tt)
 	if a.prefSearch.query != "keep alive" || !tt.HasText(m.KeepAlive()) {
 		t.Fatalf("query %q; texts %q", a.prefSearch.query, tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	ps := a.prefSearch
 	if a.prefNow() != prefTerminal || ps.query != "" || ps.row != "" || ps.flash != m.KeepAlive() || ps.flashTill.IsZero() {
 		t.Fatalf("page %q, search %+v", a.prefNow(), ps)
@@ -71,7 +71,7 @@ func TestSettingsSearchOpensSetting(t *testing.T) {
 
 	// A row the page does not draw is not waited for.
 	a.openSetting(prefFiles, "no such row")
-	tt.Frame()
+	frame(tt)
 	if a.prefNow() != prefFiles || a.prefSearch.row != "" || a.prefSearch.flash != "" {
 		t.Fatalf("page %q, search %+v", a.prefNow(), a.prefSearch)
 	}
@@ -85,7 +85,7 @@ func TestSettingsSearchOpensSetting(t *testing.T) {
 
 	// Outside the settings, Find does not reach for their search.
 	a.closeSettings()
-	tt.Frame()
+	frame(tt)
 	a.runAction(actFind)
 	if a.prefSearch.focus {
 		t.Fatal("find focused the settings' search outside the settings")
@@ -132,7 +132,7 @@ func TestSettingsIndexCoversPages(t *testing.T) {
 		for _, it := range g.items {
 			drawn = nil
 			a.openSettings(it.page)
-			tt.Frame()
+			frame(tt)
 			seen := map[string]bool{}
 			for _, l := range drawn {
 				seen[l] = true

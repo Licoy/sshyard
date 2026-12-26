@@ -9,7 +9,6 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // loginState is what the settings know of the system's login item: read
@@ -55,30 +54,32 @@ func (a *App) setOpenAtLogin(on bool) error {
 }
 
 // loginPreferences are the rows that start the app at login.
-func (a *App) loginPreferences(c *ui.Context, m locales.Messages, g *settingsGroup, s *settings.Settings, changed *bool) {
-	if a.p.SetOpenAtLogin == nil {
-		return
-	}
-	on := a.openAtLogin()
-	g.row(m.OpenAtLogin(), m.OpenAtLoginNote(), func() {
-		if formSwitch(c.Key("openatlogin"), &on).Label(m.OpenAtLogin()).Changed() {
-			if err := a.setOpenAtLogin(on); err != nil {
-				log.Printf("open at login: %v", err)
-				msg := m.OpenAtLoginFailed()
-				if runtime.GOOS == "darwin" {
-					msg = m.OpenAtLoginApprove()
+func (a *App) loginPreferences(m locales.Messages, g *settingsGroup, s *settings.Settings, changed *bool) {
+	show(func() bool { return !(a.p.SetOpenAtLogin == nil) }, func() {
+		var on bool
+		linked(&on, func() bool {
+			on := a.openAtLogin()
+			return on
+		})
+		g.row(m.OpenAtLogin(), m.OpenAtLoginNote(), func() {
+			formSwitch(&on).Label(m.OpenAtLogin()).OnChange(func() {
+				if err := a.setOpenAtLogin(on); err != nil {
+					log.Printf("open at login: %v", err)
+					msg := m.OpenAtLoginFailed()
+					if runtime.GOOS == "darwin" {
+						msg = m.OpenAtLoginApprove()
+					}
+					a.toastError(msg)
 				}
-				a.toastError(msg)
-			}
-		}
-	})
-	if !a.openAtLogin() {
-		return
-	}
-	g.row(m.LoginShowWindow(), m.LoginShowWindowNote(), func() {
-		if formSwitch(c.Key("loginshowwindow"), &s.LoginShowWindow).Label(m.LoginShowWindow()).Changed() {
-			*changed = true
-		}
+			})
+		})
+		show(func() bool { return a.openAtLogin() }, func() {
+			g.row(m.LoginShowWindow(), m.LoginShowWindowNote(), func() {
+				formSwitch(&s.LoginShowWindow).Label(m.LoginShowWindow()).OnChange(func() {
+					*changed = true
+				})
+			})
+		})
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -190,37 +191,50 @@ var backspaceLabels = []string{"DEL (^?)", "BS (^H)"}
 
 // streamFacts are the connection card of a Telnet, serial or ADB host;
 // or stands in a dash for an empty value.
-func (a *App) streamFacts(c *ui.Context, m locales.Messages, tok theme.Tokens, h assets.Host, proxy string, panes int, or func(string) string) {
+func (a *App) streamFacts(m locales.Messages, tok theme.Tokens, h assets.Host, proxy string, panes int, or func(string) string) {
 	if h.Protocol == assets.ProtoADB {
-		facts(c, tok, "",
-			m.FieldProtocol(), protocolName(m, h.Protocol), m.FieldAdbDevice(), a.pv(h.Address),
-			m.FieldGroup(), or(h.Group), m.OpenPanes(), strconv.Itoa(panes))
+		anew(func() string { return a.pv(h.Address) }, func(v string) {
+			facts(tok, "",
+				m.FieldProtocol(), protocolName(m, h.Protocol), m.FieldAdbDevice(), v,
+				m.FieldGroup(), or(h.Group), m.OpenPanes(), strconv.Itoa(panes))
+		})
 		return
 	}
 	nl := newLineLabels[max(0, slices.Index(newLineChoices, h.NewLine))]
 	if h.Protocol == assets.ProtoSerial && h.Serial != nil {
-		sc := h.Serial.Config().Normalized()
-		facts(c, tok, "",
-			m.FieldProtocol(), protocolName(m, h.Protocol), m.FieldDevice(), sc.Device,
-			m.FieldBaud(), strconv.Itoa(sc.Baud), m.SerialSettings(), sc.Frame(),
-			m.FieldNewLine(), nl, m.FieldGroup(), or(h.Group),
-			m.OpenPanes(), strconv.Itoa(panes))
+		sc := func() serial.Config { return h.Serial.Config().Normalized() }
+		{
+			type made struct {
+				a string
+				b string
+				c string
+			}
+			anew(func() made { return made{sc().Device, strconv.Itoa(sc().Baud), sc().Frame()} }, func(v made) {
+				facts(tok, "",
+					m.FieldProtocol(), protocolName(m, h.Protocol), m.FieldDevice(), v.a,
+					m.FieldBaud(), v.b, m.SerialSettings(), v.c,
+					m.FieldNewLine(), nl, m.FieldGroup(), or(h.Group),
+					m.OpenPanes(), strconv.Itoa(panes))
+			})
+		}
 	} else {
-		facts(c, tok, "",
-			m.FieldProtocol(), protocolName(m, h.Protocol), m.SysAddress(), a.pv(h.Address),
-			m.FieldPort(), strconv.Itoa(h.Port), m.FieldUser(), or(h.User),
-			m.FieldProxy(), proxy, m.FieldNewLine(), nl,
-			m.FieldGroup(), or(h.Group), m.OpenPanes(), strconv.Itoa(panes))
+		anew(func() string { return a.pv(h.Address) }, func(v string) {
+			facts(tok, "",
+				m.FieldProtocol(), protocolName(m, h.Protocol), m.SysAddress(), v,
+				m.FieldPort(), strconv.Itoa(h.Port), m.FieldUser(), or(h.User),
+				m.FieldProxy(), proxy, m.FieldNewLine(), nl,
+				m.FieldGroup(), or(h.Group), m.OpenPanes(), strconv.Itoa(panes))
+		})
 	}
-	ui.Column(c).Gap(2).FillWidth().Children(func() {
-		ui.Text(c, m.FieldAuth()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-		ui.Text(c, a.authText(m, h)).FontSize(theme.Footnote)
+	ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
+		ui.Text(m.FieldAuth()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+		ui.Text(val(func() string { return a.authText(m, h) })).Style(style.FontSize(theme.Footnote))
 	})
 }
 
 // desktopFacts are the connection card of an RDP host; or stands in a
 // dash for an empty value.
-func (a *App) desktopFacts(c *ui.Context, m locales.Messages, tok theme.Tokens, h assets.Host, proxy, jumps string, panes int, or func(string) string) {
+func (a *App) desktopFacts(m locales.Messages, tok theme.Tokens, h assets.Host, proxy, jumps string, panes int, or func(string) string) {
 	o := rdpOptions(h)
 	user := h.User
 	if user != "" && o.Domain != "" {
@@ -230,17 +244,19 @@ func (a *App) desktopFacts(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 	if o.Width > 0 && o.Height > 0 {
 		size = strconv.Itoa(o.Width) + " × " + strconv.Itoa(o.Height)
 	}
-	facts(c, tok, "",
-		m.FieldProtocol(), protocolName(m, h.Protocol), m.SysAddress(), a.pv(h.Address),
-		m.FieldPort(), strconv.Itoa(h.Port), m.FieldUser(), or(user),
-		m.FieldProxy(), proxy, m.FieldRdpResolution(), size,
-		m.FieldGroup(), or(h.Group), m.OpenPanes(), strconv.Itoa(panes))
-	for _, kv := range [][2]string{{m.FieldAuth(), a.authText(m, h)}, {m.JumpHosts(), or(jumps)}} {
-		ui.Column(c).Gap(2).FillWidth().Children(func() {
-			ui.Text(c, kv[0]).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			ui.Text(c, kv[1]).FontSize(theme.Footnote)
+	anew(func() string { return a.pv(h.Address) }, func(v string) {
+		facts(tok, "",
+			m.FieldProtocol(), protocolName(m, h.Protocol), m.SysAddress(), v,
+			m.FieldPort(), strconv.Itoa(h.Port), m.FieldUser(), or(user),
+			m.FieldProxy(), proxy, m.FieldRdpResolution(), size,
+			m.FieldGroup(), or(h.Group), m.OpenPanes(), strconv.Itoa(panes))
+	})
+	rows(func() [][2]string { return [][2]string{{m.FieldAuth(), a.authText(m, h)}, {m.JumpHosts(), or(jumps)}} }, func(_ int, kv [2]string) {
+		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
+			ui.Text(kv[0]).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			ui.Text(kv[1]).Style(style.FontSize(theme.Footnote))
 		})
-	}
+	})
 }
 
 // streamAuthChoices are the logins of a Telnet or serial host: by hand,

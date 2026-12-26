@@ -279,7 +279,8 @@ func (a *App) tmuxSeen(c *conn, info session.TmuxInfo, now time.Time) {
 
 // watchTmux reads which session the terminals in a tmux session, or on a
 // host attaching one, are in, each every tmuxWatchEvery from its connect.
-func (a *App) watchTmux(c *ui.Context) {
+func (a *App) watchTmux() {
+	c := ui.Current()
 	now := c.Now()
 	for _, cn := range a.conns {
 		st := cn.start
@@ -298,7 +299,7 @@ func (a *App) watchTmux(c *ui.Context) {
 			continue
 		}
 		if wait := tmuxWatchEvery - now.Sub(cn.tmuxAt); wait > 0 {
-			c.After(wait)
+			a.wake(wait)
 			continue
 		}
 		cn.tmuxReading, cn.tmuxAt = true, now

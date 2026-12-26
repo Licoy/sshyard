@@ -27,17 +27,17 @@ func TestTabSysCharDispatch(t *testing.T) {
 	}
 	a.settings.Shortcuts = map[string]string{actTab + "1": "alt+0", actTab + "9": "alt+7"}
 	a.selectTabNumber(1)
-	tt.Frame()
+	frame(tt)
 	pressTabDigit(t, tt, a.main, '7', 1) // terminal to RDP
 	a.selectTabNumber(2)
-	tt.Frame()
+	frame(tt)
 	pressTabDigit(t, tt, a.main, '0', 0) // RDP to terminal
 	testTabSearch(t, tt, a)
 	a.CloseSearch()
-	tt.Frame()
+	frame(tt)
 	pressTabDigit(t, tt, a.main, '0', 0) // sidebar button to terminal
 	a.settings.Shortcuts = nil
-	tt.Frame()
+	frame(tt)
 	if a.tabKeys.bound('0') {
 		t.Fatal("reset left the old mnemonic blocked")
 	}
@@ -50,11 +50,13 @@ func TestTabSysCharDispatch(t *testing.T) {
 func testTabSearch(t *testing.T, tt *ui.Tester, a *App) {
 	t.Helper()
 	a.OpenSearch()
-	tt.Frame()
+	frame(tt)
 	tt.Type("term")
 	if runtime.GOOS == "darwin" {
 		// Option types text in a Mac field, even with that shortcut.
-		tt.TypeKey(ui.Alt, ui.Key0, "º")
+		tt.KeyPress(ui.Alt, ui.Key0)
+		tt.Type("º")
+		tt.KeyRelease(ui.Alt, ui.Key0)
 		if a.search != "termº" || a.ws.Active != 1 {
 			t.Fatalf("Option text: search %q, tab %d", a.search, a.ws.Active)
 		}
@@ -85,7 +87,7 @@ func pressTabDigit(t *testing.T, tt *ui.Tester, w *winState, digit uintptr, want
 	if !key.take(ch, justAlt) || key.take(ch, justAlt) || key.take(tabKeyMessage{wmSysKeyUp, digit, lp}, justAlt) {
 		t.Fatalf("Alt+%c: expected just one system character consumed", digit)
 	}
-	tt.Frame()
+	frame(tt)
 	if w.ws.Active != start {
 		t.Fatalf("Alt+%c switched a second time", digit)
 	}
@@ -105,9 +107,9 @@ func TestTabSysCharIsolation(t *testing.T) {
 		}
 	}
 	a.settings.Shortcuts = map[string]string{actTab + "1": "alt+1"}
-	tt.Frame()
-	other := ui.NewTester(func(c *ui.Context) { a.windowView(c, w) }, 900, 560)
-	other.Frame()
+	frame(tt)
+	other := newTester(t, func() { a.windowView(w) }, 900, 560)
+	frame(other)
 	pressTabDigit(t, other, w, '1', 0)
 	if a.main.ws.Active != 1 {
 		t.Fatal("second window switched the main window's tab")
@@ -115,21 +117,22 @@ func TestTabSysCharIsolation(t *testing.T) {
 	a.focusWindow(a.main)
 	a.settle()
 	a.OpenQuickConnect()
-	tt.Frame()
+	frame(tt)
 	tt.Key(ui.Alt, ui.Key1)
 	if !a.quicking || a.ws.Active != 1 || a.tabKeys.bound('1') {
 		t.Fatal("shortcut ran behind a sheet")
 	}
 	a.quicking = false
 	a.openSettings(prefShortcuts)
+	frame(tt)
 	a.recording = actQuickConnect
-	tt.Frame()
+	frame(tt)
 	tt.Key(ui.Alt, ui.Key1)
 	if a.recording != actQuickConnect || a.recordErr == "" || a.tabKeys.bound('1') || a.ws.Active != 1 {
 		t.Fatal("recording did not keep the key for itself")
 	}
 	a.recording, a.lock.locked = "", true
-	tt.Frame()
+	frame(tt)
 	tt.Key(ui.Alt, ui.Key1)
 	if a.tabKeys.bound('1') || a.ws.Active != 1 {
 		t.Fatal("a tab shortcut remained active behind the lock")

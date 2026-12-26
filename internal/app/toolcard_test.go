@@ -30,7 +30,7 @@ func TestAIToolCardStates(t *testing.T) {
 		{agent.ToolCard{Name: "read_file", Phase: "done", Exit: -1, Verdict: "user", Run: true, Status: "timeout"}, "Timed out"},
 	} {
 		cn.ai.items = []aiItem{{kind: "tool", tool: tc.card}}
-		tt.Frame()
+		frame(tt)
 		if !tt.HasText(tc.want) {
 			t.Fatalf("%+v missing %q in %q", tc.card, tc.want, tt.Texts())
 		}

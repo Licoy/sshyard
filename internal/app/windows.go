@@ -9,6 +9,7 @@ import (
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,7 +39,9 @@ type winState struct {
 	// tabStart is the first tab the title bar shows when not all fit, the
 	// others in its menu of more tabs; tabRoom the width they had
 	tabStart int
-	tabRoom  float32
+	// tabFit is how many show from tabStart on
+	tabRoom float32
+	tabFit  int
 	// tabWheeled is set once the wheel moves the tabs shown, which then
 	// stay where it left them until another tab than tabKept is active;
 	// tabWheel is what of a touchpad's scroll has yet to move them by one
@@ -56,8 +59,10 @@ type winState struct {
 	// finding shows the find bar of the focused terminal, query and match
 	// what it looks for and the match shown.
 	finding bool
-	query   string
-	match   int
+	// found is the query whose first match showed last
+	found string
+	query string
+	match int
 	// focusReq is the session whose terminal takes the focus next frame
 	focusReq int
 	// paneBounds are where the panes were last frame, by session
@@ -195,7 +200,7 @@ func (a *App) openNative(w *winState, x, y int, placed bool) {
 		X:         x,
 		Y:         y,
 		Placed:    placed,
-		View:      func(c *ui.Context) { a.windowView(c, w) },
+		View:      func() { a.windowView(w) },
 		Closing:   func() bool { return a.windowClosing(w) },
 		Closed: func() {
 			quitting := a.quitting.Load()
@@ -237,11 +242,11 @@ func (a *App) focusWindow(w *winState) {
 }
 
 // windowView builds another workspace window, as View builds the main one.
-func (a *App) windowView(c *ui.Context, w *winState) {
+func (a *App) windowView(w *winState) {
 	if !slices.Contains(a.wins, w) {
 		return // closed: the window goes too
 	}
-	a.frameView(c, w)
+	a.frameView(w)
 }
 
 // windowSessions counts the sessions of window w: its panes but the tool
@@ -493,9 +498,9 @@ func (a *App) mergeWindow(w *winState) {
 // the window, tear out into a window of its own, whose top-left corner
 // goes at x, y on the screen when placed. It reports whether p is
 // outside.
-func (a *App) tornOut(c *ui.Context, p ui.Point) (x, y int, placed, out bool) {
-	w, h := c.Size()
-	if p.X >= 0 && p.Y >= 0 && p.X < w && p.Y < h {
+func (a *App) tornOut(p ui.Point) (x, y int, placed, out bool) {
+	c := ui.Current()
+	if size := c.Size().Get(); p.X >= 0 && p.Y >= 0 && p.X < size.Width && p.Y < size.Height {
 		return 0, 0, false, false
 	}
 	var px, py int
@@ -518,42 +523,42 @@ func (a *App) tornOut(c *ui.Context, p ui.Point) (x, y int, placed, out bool) {
 // tearTab tears a tab released outside the window into a window of its
 // own once full drag is armed. A non-drag release inside the window keeps
 // its click if needed.
-func (a *App) tearTab(c *ui.Context, el ui.Element, s dragSession) {
-	p, ok := el.DragMissed()
-	if !ok {
-		return
-	}
-	x, y, placed, out := a.tornOut(c, p)
-	if !out {
-		if s.press != nil && !s.press.canDrag() {
-			s.press.clicked = true
-		}
-	} else if s.press.canTear() && (a.winState == a.main || len(a.ws.Tabs) > 1) {
-		a.post(func() { a.moveTabToNewWindow(s.Tab, x, y, placed) })
-	}
+func (a *App) tearTab(el ui.Element, s dragSession) {
+	run := here()
+	el.OnDragMissed(func(p ui.Point) {
+		run(func() {
+			x, y, placed, out := a.tornOut(p)
+			if out && s.press.canTear() && (a.winState == a.main || len(a.ws.Tabs) > 1) {
+				a.post(func() { a.moveTabToNewWindow(s.Tab, x, y, placed) })
+			}
+		})
+	})
 }
 
 // tearPane tears the pane showing id, whose header el is, out into a
 // window of its own once it is let go outside the window.
-func (a *App) tearPane(c *ui.Context, el ui.Element, id int) {
-	p, ok := el.DragMissed()
-	if !ok {
-		return
-	}
-	if x, y, placed, out := a.tornOut(c, p); out {
-		a.post(func() {
-			defer a.enterOf(id)()
-			if t, n := a.ws.Locate(id); t != nil && t.Root == n {
-				a.moveTabToNewWindow(t.ID, x, y, placed)
+func (a *App) tearPane(el ui.Element, id int) {
+	run := here()
+	el.OnDragMissed(func(p ui.Point) {
+		run(func() {
+			x, y, placed, out := a.tornOut(p)
+			if !out {
 				return
 			}
-			w := a.newWindowAt(x, y, placed)
-			if !a.movePane(id, w) {
-				a.dropWin(w)
-				a.closeWindow(w)
-			}
+			a.post(func() {
+				defer a.enterOf(id)()
+				if t, n := a.ws.Locate(id); t != nil && t.Root == n {
+					a.moveTabToNewWindow(t.ID, x, y, placed)
+					return
+				}
+				w := a.newWindowAt(x, y, placed)
+				if !a.movePane(id, w) {
+					a.dropWin(w)
+					a.closeWindow(w)
+				}
+			})
 		})
-	}
+	})
 }
 
 // windowEntries are the menu entries moving the tab of ID tabID, or the
@@ -608,35 +613,30 @@ func (a *App) windowEntries(m locales.Messages, tabID, id int) []menuEntry {
 
 // closeAskView asks, in window w closing with sessions, whether to close
 // them or move them to the main window.
-func (a *App) closeAskView(c *ui.Context, m locales.Messages, w *winState) {
-	if !w.closeAsk {
-		return
-	}
-	tok := currentTokens(c)
-	n := a.windowSessions(w)
-	sheet(ui.Modal(c.Key("closewindow"), &w.closeAsk, func() {
-		ui.Column(c).Gap(18).Width(400).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Close, tok.Danger, 36)
-				sheetTitle(c, m.CloseWindowTitle())
+func (a *App) closeAskView(m locales.Messages, w *winState) {
+	modal(&w.closeAsk, func(panel ui.Element) {
+		tok := currentTokens()
+		sheet(panel, tok)
+		ui.Column().Style(style.Gap(18), style.Width(400)).Children(func() {
+			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+				tile(icons.Close, tok.Danger, 36)
+				sheetTitle(m.CloseWindowTitle())
 			})
-			ui.Text(c, m.CloseWindowBody(strconv.Itoa(n))).FontSize(theme.Body).TextColor(tok.TextMuted)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					w.closeAsk = false
-				}
-				if pill(c, m.CloseWindowSessions(), false, true, false) {
+			ui.Text(val(func() string { return m.CloseWindowBody(strconv.Itoa(a.windowSessions(w))) })).Style(style.FontSize(theme.Body), style.TextColor(tok.TextMuted))
+			ui.Row().Style(style.Gap(8)).Children(func() {
+				ui.Spacer()
+				pill(m.Cancel(), false, false, false, func() { w.closeAsk = false })
+				pill(m.CloseWindowSessions(), false, true, false, func() {
 					w.closeAsk = false
 					a.closeWindowSessions(w)
-				}
-				if pill(c, m.MoveToMainWindow(), true, false, false) {
+				})
+				pill(m.MoveToMainWindow(), true, false, false, func() {
 					w.closeAsk = false
 					a.mergeWindow(w)
-				}
+				})
 			})
 		})
-	}), tok)
+	})
 }
 
 // closeWindowSessions closes the sessions of window w, and so w.

@@ -108,7 +108,7 @@ func TestLocalKeyPassphrase(t *testing.T) {
 
 	// The settings list it, and forget it.
 	a.openSettings(prefCredentials)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Passphrase of id_ed25519 remembered") {
 		t.Fatalf("settings: %q", tt.Texts())
 	}

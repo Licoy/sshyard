@@ -24,28 +24,28 @@ func TestPromptPasswordCheckbox(t *testing.T) {
 	}
 	m := locales.In("en")
 	a.prompt, a.prompting = passwordPromptFor(h), true
-	tt.Frame()
+	frame(tt)
 	if a.prompt.savePassword || !a.canSavePromptPassword(a.prompt) {
 		t.Fatal("saved host prompt: save on by default or not offered")
 	}
 	mustClick(t, tt, m.SavePasswordCredential())
-	tt.Frame()
+	frame(tt)
 	if !a.prompt.savePassword {
 		t.Fatal("checkbox did not turn on")
 	}
 	mustClick(t, tt, m.SavePasswordCredential())
-	tt.Frame()
+	frame(tt)
 	if a.prompt.savePassword {
 		t.Fatal("checkbox did not turn off")
 	}
 	mustClick(t, tt, m.SavePasswordCredential())
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.Cancel())
 	if a.kc.Has(keychain.Host(h.ID, keychain.Password)) {
 		t.Fatal("cancel saved a password")
 	}
 	a.prompt, a.prompting = passwordPromptFor(h), true
-	tt.Frame()
+	frame(tt)
 	if a.prompt.savePassword {
 		t.Fatal("save checkbox persisted across prompts")
 	}

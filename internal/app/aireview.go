@@ -17,7 +17,7 @@ import (
 	"github.com/Licoy/sshyard/internal/aibrands"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // newReviewer is the review model the settings choose: a chat model that
@@ -311,7 +311,6 @@ func (a *App) aiEarlier(c *conn) []string {
 type reviewControls struct {
 	custom     bool
 	model      string
-	modelFocus bool
 	kind       int
 	strictness int
 }
@@ -354,141 +353,177 @@ func openAIHost(base string) bool {
 // reviewSettings is the review model: none, a preset, or a custom one,
 // whose provider, kind and model are chosen in fields of their own, and
 // for a decision model how strict it is.
-func (a *App) reviewSettings(c *ui.Context, m locales.Messages, g *settingsGroup, s *settings.Settings, changed *bool) {
+func (a *App) reviewSettings(m locales.Messages, g *settingsGroup, s *settings.Settings, changed *bool) {
 	rc := &a.review
-	presets := reviewPresets(m, s.AIProviders)
-	p := a.providerByID(s.AIReviewProvider)
-	opts := []string{m.AiReviewNone()}
-	cur := m.AiReviewNone()
-	matched := false
-	for _, pr := range presets {
-		opts = append(opts, pr.label)
-		if p != nil && pr.provider == p.ID && pr.kind == s.AIReviewKind && pr.model == reviewModel(*s, p) {
-			cur, matched = pr.label, true
+	presets := func() []reviewPreset { return reviewPresets(m, s.AIProviders) }
+	provider := func() *settings.AIProvider { return a.providerByID(s.AIReviewProvider) }
+	// matched is the label of the preset in force, "" for none.
+	matched := func() string {
+		p := provider()
+		if p == nil {
+			return ""
 		}
+		for _, pr := range presets() {
+			if pr.provider == p.ID && pr.kind == s.AIReviewKind && pr.model == reviewModel(*s, p) {
+				return pr.label
+			}
+		}
+		return ""
 	}
-	opts = append(opts, m.AiReviewCustom())
-	custom := p != nil && (rc.custom || !matched)
-	if custom {
-		cur = m.AiReviewCustom()
+	custom := func() bool { return provider() != nil && (rc.custom || matched() == "") }
+	now := func() string {
+		switch {
+		case custom():
+			return m.AiReviewCustom()
+		case matched() != "":
+			return matched()
+		}
+		return m.AiReviewNone()
 	}
 	g.row(m.AiReviewProvider(), m.AiReviewProviderNote(), func() {
-		if !brandSelect(c.Key("aireview"), &cur, opts, func(label string) *aibrands.Icon {
-			for _, pr := range presets {
-				if pr.label == label {
-					if q := a.providerByID(pr.provider); q != nil {
-						return aibrands.Model(pr.model, *q)
+		anewValue(func() []string {
+			opts := []string{m.AiReviewNone()}
+			for _, pr := range presets() {
+				opts = append(opts, pr.label)
+			}
+			return append(opts, m.AiReviewCustom())
+		}, func(opts []string) {
+			var cur string
+			linked(&cur, now)
+			brandSelect(&cur, opts, func(label string) *aibrands.Icon {
+				for _, pr := range presets() {
+					if pr.label == label {
+						if q := a.providerByID(pr.provider); q != nil {
+							return aibrands.Model(pr.model, *q)
+						}
 					}
 				}
-			}
-			return nil
-		}).Label(m.AiReviewProvider()).Width(240).Changed() {
-			return
-		}
-		*changed = true
-		rc.custom = false
-		switch cur {
-		case m.AiReviewNone():
-			s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = "", "", ""
-		case m.AiReviewCustom():
-			rc.custom = true
-			if p == nil && len(s.AIProviders) > 0 {
-				first := s.AIProviders[0]
-				s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = first.ID, settings.ReviewKinds(first.Format)[0], ""
-			}
-		default:
-			for _, pr := range presets {
-				if pr.label == cur {
-					s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = pr.provider, pr.kind, pr.model
-				}
-			}
-		}
-	})
-	if custom {
-		a.reviewCustom(c, m, g, s, p, changed)
-	}
-	if p != nil && s.AIReviewKind != settings.AIReviewChat {
-		levels := []string{settings.AIReviewLoose, settings.AIReviewStandard, settings.AIReviewStrict}
-		rc.strictness = slices.Index(levels, s.AIReviewStrictness)
-		g.row(m.AiReviewStrictness(), m.AiReviewStrictnessNote(), func() {
-			if formSegmented(c.Key("aistrict"), &rc.strictness, false, m.AiReviewLoose(), m.AiReviewStandard(), m.AiReviewStrict()).Label(m.AiReviewStrictness()).Changed() {
-				s.AIReviewStrictness = levels[rc.strictness]
+				return nil
+			}).Label(m.AiReviewProvider()).Style(style.Width(240)).OnChange(func() {
 				*changed = true
+				rc.custom = false
+				switch cur {
+				case m.AiReviewNone():
+					s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = "", "", ""
+				case m.AiReviewCustom():
+					rc.custom = true
+					if provider() == nil && len(s.AIProviders) > 0 {
+						first := s.AIProviders[0]
+						s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = first.ID, settings.ReviewKinds(first.Format)[0], ""
+					}
+				default:
+					for _, pr := range presets() {
+						if pr.label == cur {
+							s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = pr.provider, pr.kind, pr.model
+						}
+					}
+				}
+				if provider() == nil {
+					cur = m.AiReviewNone()
+				}
+			})
+		})
+	})
+	show(custom, func() {
+		anew(provider, func(p *settings.AIProvider) {
+			if p != nil {
+				a.reviewCustom(m, g, s, p, changed)
 			}
 		})
-	}
+	})
+	show(func() bool { return provider() != nil && s.AIReviewKind != settings.AIReviewChat }, func() {
+		levels := []string{settings.AIReviewLoose, settings.AIReviewStandard, settings.AIReviewStrict}
+		linked(&rc.strictness, func() int { return slices.Index(levels, s.AIReviewStrictness) })
+		g.row(m.AiReviewStrictness(), m.AiReviewStrictnessNote(), func() {
+			formSegmented(&rc.strictness, false, m.AiReviewLoose(), m.AiReviewStandard(), m.AiReviewStrict()).Label(m.AiReviewStrictness()).OnChange(func() {
+				s.AIReviewStrictness = levels[rc.strictness]
+				*changed = true
+			})
+		})
+	})
 }
 
 // reviewCustom is the custom review's provider, kind and model.
-func (a *App) reviewCustom(c *ui.Context, m locales.Messages, g *settingsGroup, s *settings.Settings, p *settings.AIProvider, changed *bool) {
+func (a *App) reviewCustom(m locales.Messages, g *settingsGroup, s *settings.Settings, p *settings.AIProvider, changed *bool) {
 	rc := &a.review
 	g.row(m.AiReviewWith(), "", func() {
-		names := make([]string, len(s.AIProviders))
-		cur := ""
-		for i, q := range s.AIProviders {
-			names[i] = providerName(q)
-			if q.ID == p.ID {
-				cur = names[i]
+		anewValue(func() []string {
+			names := make([]string, len(s.AIProviders))
+			for i, q := range s.AIProviders {
+				names[i] = providerName(q)
 			}
-		}
-		if brandSelect(c.Key("aireviewp"), &cur, names, func(label string) *aibrands.Icon {
-			for _, q := range s.AIProviders {
-				if providerName(q) == label {
-					return aibrands.Provider(q)
+			return names
+		}, func(names []string) {
+			var cur string
+			linked(&cur, func() string { return providerName(*p) })
+			brandSelect(&cur, names, func(label string) *aibrands.Icon {
+				for _, q := range s.AIProviders {
+					if providerName(q) == label {
+						return aibrands.Provider(q)
+					}
+				}
+				return nil
+			}).Label(m.AiReviewWith()).Style(style.Width(240)).OnChange(func() {
+				if i := slices.Index(names, cur); i >= 0 {
+					q := s.AIProviders[i]
+					s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = q.ID, settings.ReviewKinds(q.Format)[0], ""
+					*changed = true
+				}
+			})
+		})
+	})
+	kinds := func() []string { return settings.ReviewKinds(p.Format) }
+	show(func() bool { return len(kinds()) > 1 }, func() {
+		g.row(m.AiReviewKind(), "", func() {
+			labels := func() []string {
+				labels := make([]string, len(kinds()))
+				for i, k := range kinds() {
+					labels[i] = reviewKindName(m, k)
+				}
+				return labels
+			}
+			linked(&rc.kind, func() int { return max(slices.Index(kinds(), s.AIReviewKind), 0) })
+			formSegmented(&rc.kind, false, labels()...).Label(m.AiReviewKind()).OnChange(func() {
+				s.AIReviewKind, s.AIReviewModel = kinds()[rc.kind], ""
+				*changed = true
+			})
+		})
+	})
+	g.row(m.AiReviewModelName(), m.AiReviewModelNote(), func() {
+		suggest := func() []string {
+			var suggest []string
+			switch s.AIReviewKind {
+			case settings.AIReviewJev:
+				suggest = append([]string(nil), jevModels...)
+			case settings.AIReviewDecisions:
+				suggest = []string{settings.AIDecisionsModel}
+			}
+			for _, id := range append([]string{p.Model}, p.Models...) {
+				if id != "" && !slices.Contains(suggest, id) && (s.AIReviewKind == settings.AIReviewChat || p.Format == settings.AIFormatTypeSafe) {
+					suggest = append(suggest, id)
 				}
 			}
-			return nil
-		}).Label(m.AiReviewWith()).Width(240).Changed() {
-			if i := slices.Index(names, cur); i >= 0 {
-				q := s.AIProviders[i]
-				s.AIReviewProvider, s.AIReviewKind, s.AIReviewModel = q.ID, settings.ReviewKinds(q.Format)[0], ""
-				*changed = true
-			}
+			return suggest
 		}
-	})
-	kinds := settings.ReviewKinds(p.Format)
-	if len(kinds) > 1 {
-		g.row(m.AiReviewKind(), "", func() {
-			labels := make([]string, len(kinds))
-			for i, k := range kinds {
-				labels[i] = reviewKindName(m, k)
-			}
-			rc.kind = max(slices.Index(kinds, s.AIReviewKind), 0)
-			if formSegmented(c.Key("aireviewk"), &rc.kind, false, labels...).Label(m.AiReviewKind()).Changed() {
-				s.AIReviewKind, s.AIReviewModel = kinds[rc.kind], ""
-				*changed = true
-			}
+		seeded(&rc.model, func() string { return reviewModel(*s, p) })
+		anew(func() *aibrands.Icon { return aibrands.Model(rc.model, *p) }, func(v *aibrands.Icon) {
+			brandImage(v, 16)
 		})
-	}
-	g.row(m.AiReviewModelName(), m.AiReviewModelNote(), func() {
-		var suggest []string
-		switch s.AIReviewKind {
-		case settings.AIReviewJev:
-			suggest = append([]string(nil), jevModels...)
-		case settings.AIReviewDecisions:
-			suggest = []string{settings.AIDecisionsModel}
-		}
-		for _, id := range append([]string{p.Model}, p.Models...) {
-			if id != "" && !slices.Contains(suggest, id) && (s.AIReviewKind == settings.AIReviewChat || p.Format == settings.AIFormatTypeSafe) {
-				suggest = append(suggest, id)
-			}
-		}
-		if !rc.modelFocus {
-			rc.model = reviewModel(*s, p)
-		}
-		brandImage(c, aibrands.Model(rc.model, *p), 16)
-		in := brandAutocomplete(c.Key("aireviewm"), &rc.model, suggest, *p).Label(m.AiReviewModelName()).Width(240)
-		focused := in.Focused()
-		focusLeft := in.FocusLeft()
+		in := brandAutocomplete(&rc.model, suggest, *p)
+		in.Label(m.AiReviewModelName()).Style(style.Width(240))
 		// Enter, the caret leaving the field, or a suggestion picked.
-		if in.Submitted() || focusLeft || in.Changed() && !focused || (rc.modelFocus && !focused) {
+		commit := func() {
 			model := strings.TrimSpace(rc.model)
 			rc.model = model
 			if model != reviewModel(*s, p) {
-				s.AIReviewModel = model
-				*changed = true
+				s.AIReviewModel, *changed = model, true
 			}
 		}
-		rc.modelFocus = focused
+		settled(in, commit, func() bool { return false }, nil)
+		in.OnChange(func() {
+			if slices.Contains(suggest(), rc.model) {
+				commit()
+			}
+		})
 	})
 }

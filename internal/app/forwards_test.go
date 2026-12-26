@@ -87,10 +87,10 @@ func TestForwardSheetLocal(t *testing.T) {
 	m := locales.In("en")
 	h := addHost(t, a, srv, "box", "secret")
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
-	tt.Frame()
+	frame(tt)
 	// The host's context menu opens the sheet with the host chosen.
 	a.openFwdForm(m, nil, h.ID)
-	tt.Frame()
+	frame(tt)
 	if f := a.fwdForm; f.hostID != h.ID || a.hostLabel(f.hostID) != "box" || f.listenAddr != "127.0.0.1" {
 		t.Fatalf("defaults: host %q listen %q", f.hostID, f.listenAddr)
 	}
@@ -109,7 +109,7 @@ func TestForwardSheetLocal(t *testing.T) {
 	if fw.Kind != assets.ForwardLocal || fw.HostID != h.ID || fw.ListenAddr != "127.0.0.1" || fw.TargetPort != webPort {
 		t.Fatalf("saved %+v", fw)
 	}
-	tt.Frame()
+	frame(tt)
 	// The sidebar lists it, stopped; its switch starts it.
 	if _, on := a.ForwardStatus(fw.ID); on {
 		t.Fatal("started on saving")
@@ -136,12 +136,12 @@ func TestForwardSheetLocal(t *testing.T) {
 	}
 	// A click on the row lists its connections.
 	mustClick(t, tt, "Port forward web")
-	tt.Frame()
+	frame(tt)
 	if !a.fwdOpen[fw.ID] || len(a.forwardConns(fw.ID)) != 0 {
 		t.Fatalf("expanded %v, %d connections", a.fwdOpen[fw.ID], len(a.forwardConns(fw.ID)))
 	}
 	mustClick(t, tt, "Stop")
-	tt.Frame()
+	frame(tt)
 	if _, on := a.ForwardStatus(fw.ID); on {
 		t.Fatal("not stopped")
 	}
@@ -170,7 +170,7 @@ func TestForwardPortInUse(t *testing.T) {
 	if err := a.StartForward(fw.ID); !errors.Is(err, forward.ErrPortInUse) {
 		t.Fatalf("started on a port in use: %v", err)
 	}
-	tt.Frame()
+	frame(tt)
 	if st, _ := a.ForwardStatus(fw.ID); st.State != forward.Error || !errors.Is(st.Err, forward.ErrPortInUse) {
 		t.Fatalf("status %v %v", st.State, st.Err)
 	}
@@ -191,7 +191,7 @@ func TestForwardDynamicAuthKeychain(t *testing.T) {
 	f.kind, f.listenAddr = 2, "0.0.0.0"
 	port := freeTCPPort(t)
 	f.listenPort = strconv.Itoa(port)
-	tt.Frame()
+	frame(tt)
 	f = a.fwdForm
 	f.kind, f.listenAddr, f.listenPort, f.user = 2, "0.0.0.0", strconv.Itoa(port), "u"
 	// A user needs a password.
@@ -231,25 +231,25 @@ func TestForwardDynamicAuthKeychain(t *testing.T) {
 	// Deleting it, from its sheet, asks first; Cancel keeps everything.
 	ff := fw
 	a.openFwdForm(m, &ff, "")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Delete")
-	tt.Frame()
+	frame(tt)
 	if !a.fwdDeleting {
 		t.Fatal("no confirmation")
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if a.fwdDeleting || !a.kc.Has(keychain.ForwardPassword(fw.ID)) || len(a.Store().Forwards()) != 1 {
 		t.Fatal("cancel deleted")
 	}
 	// Confirmed, it stops and takes its password.
 	ff = fw
 	a.openFwdForm(m, &ff, "")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Delete")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Delete")
-	tt.Frame()
+	frame(tt)
 	if a.kc.Has(keychain.ForwardPassword(fw.ID)) || len(a.Store().Forwards()) != 0 || a.fwds[fw.ID] != nil {
 		t.Error("delete left something")
 	}
@@ -290,7 +290,7 @@ func TestForwardAsksPasswordAndListsConns(t *testing.T) {
 	if cs := a.forwardConns(fw.ID); cs[0].Source != c.LocalAddr().String() {
 		t.Fatalf("connection from %q, want %q", cs[0].Source, c.LocalAddr())
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Disconnect")
 	c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if _, err := io.Copy(io.Discard, c); err != nil {
@@ -323,8 +323,8 @@ func TestForwardAutoStart(t *testing.T) {
 	}
 	defer b.Close()
 	b.Start()
-	tt := ui.NewTester(b.View, 1200, 760)
-	tt.Frame()
+	tt := newTester(t, b.View, 1200, 760)
+	frame(tt)
 	if _, on := b.ForwardStatus(fw.ID); on || b.unlocked() {
 		t.Fatal("auto-forward started before explicit unlock")
 	}

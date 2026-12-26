@@ -4,7 +4,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
-	"github.com/egoist/mygo/ui"
 	"io"
 	"net"
 	"os"
@@ -160,7 +159,7 @@ func TestOldDataDiscarded(t *testing.T) {
 	}
 	defer a.Close()
 	a.Start()
-	tt := ui.NewTester(a.View, 1200, 760)
+	tt := newTester(t, a.View, 1200, 760)
 	waitFor(t, tt, "metadata ready", a.ready)
 	if a.Store().Len() != 0 {
 		t.Errorf("%d hosts kept from the old file", a.Store().Len())
@@ -182,12 +181,12 @@ func TestDeleteHostInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.deleteID, a.deleting = bastion.ID, true
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Delete bastion? Its credential is kept for other hosts.") {
 		t.Fatalf("confirm: %q", tt.Texts())
 	}
 	mustClick(t, tt, "Delete")
-	tt.Frame()
+	frame(tt)
 	if _, ok := a.Store().Get(bastion.ID); !ok {
 		t.Fatal("deleted a host in use")
 	}

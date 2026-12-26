@@ -50,7 +50,7 @@ func TestEditorCreateFolderPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	parent := filepath.Join(root, "first", "second")
-	if tree.root != root || tree.want != filepath.Join(parent, "third") || !tree.out.Open.Has(parent) {
+	if tree.root != root || tree.want != filepath.Join(parent, "third") || !tree.open.Has(parent) {
 		t.Fatalf("unexpected tree root %q, wanted path %q", tree.root, tree.want)
 	}
 }

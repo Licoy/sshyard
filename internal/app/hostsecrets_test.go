@@ -134,7 +134,7 @@ func TestHostOwnedAuthMouseFields(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	a.openEditor(nil)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, a.askLabel(m))
 	mustClick(t, tt, m.CredKindPassword())
 	if a.form.auth != m.CredKindPassword() {

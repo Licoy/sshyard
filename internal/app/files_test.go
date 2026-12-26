@@ -54,7 +54,7 @@ func filesPaneAs(t *testing.T, dual bool, setup func(*sshtest.Server)) (*App, *u
 	if dual {
 		showLocal(a)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Open Files")
 	fc := a.focused()
 	waitFor(t, tt, "files connected", func() bool { return fc.fs.remote.client != nil })
@@ -136,7 +136,7 @@ func TestFilesContextMenu(t *testing.T) {
 		if err := chooseMenu(a, tt, item); err != nil {
 			t.Fatalf("%v: menu %q", err, menuOf(a))
 		}
-		tt.Frame()
+		frame(tt)
 	}
 	got := menu()
 	for _, want := range []string{"Edit", "Open With Default App", "Download", "Rename", "Permissions…", "Copy Path", "Delete…", "New Folder…", "New File…", "Refresh"} {
@@ -145,7 +145,7 @@ func TestFilesContextMenu(t *testing.T) {
 		}
 	}
 	chooseMenu(a, tt, "Copy Path")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != remote {
 		t.Errorf("clipboard %q, want %q", tt.Clipboard(), remote)
 	}
@@ -161,7 +161,7 @@ func TestFilesContextMenu(t *testing.T) {
 		t.Fatalf("permissions dialog %+v", fc.fs.ask)
 	}
 	fc.fs.ask.value = "600"
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Save")
 	if fi, err := os.Stat(filepath.Join(root, "a.txt")); err != nil || fi.Mode().Perm() != mode {
 		t.Errorf("mode %v %v", fi.Mode(), err)
@@ -172,7 +172,7 @@ func TestFilesContextMenu(t *testing.T) {
 	// A bad mode is said in the dialog.
 	choose("Permissions…")
 	fc.fs.ask.value = "999"
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Save")
 	if fc.fs.ask == nil || fc.fs.ask.err == "" {
 		t.Error("bad mode taken")
@@ -185,7 +185,7 @@ func TestFilesContextMenu(t *testing.T) {
 		t.Fatalf("rename dialog %+v", fc.fs.ask)
 	}
 	fc.fs.ask.value = "b.txt"
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Rename")
 	waitFor(t, tt, "rename", func() bool { return read(filepath.Join(root, "b.txt")) == "hello" && tt.HasText("b.txt") })
 
@@ -194,9 +194,9 @@ func TestFilesContextMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	chooseMenu(a, tt, "New File…")
-	tt.Frame()
+	frame(tt)
 	tt.Type("new.txt")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Create")
 	waitFor(t, tt, "new file", func() bool { _, err := os.Stat(filepath.Join(root, "new.txt")); return err == nil })
 
@@ -205,7 +205,7 @@ func TestFilesContextMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	chooseMenu(a, tt, "Delete…")
-	tt.Frame()
+	frame(tt)
 	if _, err := os.Stat(filepath.Join(root, "b.txt")); err != nil {
 		t.Fatalf("deleted before confirming: %v", err)
 	}
@@ -280,7 +280,7 @@ func TestFilesConflicts(t *testing.T) {
 	a.Upload(fc, paths[:1], fc.fs.remote.dir)
 	waitFor(t, tt, "conflict", func() bool { return asked("a.txt") })
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if len(fc.fs.transfers.List()) != n || fc.fs.conflict != nil {
 		t.Error("canceled transfer queued")
 	}
@@ -299,14 +299,14 @@ func TestFilesDragDropAndQueue(t *testing.T) {
 	drag := func(from, to string) {
 		x, y := nameAt(t, tt, from)
 		tx, ty := center(t, tt, to)
-		tt.ClickAt(x, y)        // a row chosen drags; elsewhere, a drag chooses
-		tt.Advance(time.Second) // not a double click
-		tt.Frame()
-		tt.Press(x, y)
-		tt.Move(x+10, y+5)
-		tt.Move(tx, ty+60)
-		tt.Release(tx, ty+60)
-		tt.Frame()
+		tt.ClickAt(ui.Point{X: x, Y: y}) // a row chosen drags; elsewhere, a drag chooses
+		tt.Advance(time.Second)          // not a double click
+		frame(tt)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + 10, Y: y + 5})
+		tt.MoveTo(ui.Point{X: tx, Y: ty + 60})
+		tt.Release(ui.Point{X: tx, Y: ty + 60})
+		frame(tt)
 	}
 	drag("drag.txt", "Remote")
 	waitFor(t, tt, "drag upload", func() bool { return read(filepath.Join(root, "drag.txt")) == "dragged" })
@@ -316,7 +316,7 @@ func TestFilesDragDropAndQueue(t *testing.T) {
 		es := fc.fs.remote.entries
 		return len(es) == 2 && es[0].Name == "down.txt" && es[1].Name == "drag.txt"
 	})
-	tt.Frame()
+	frame(tt)
 	// and a remote one onto the local side downloads.
 	drag("down.txt", "Local")
 	waitFor(t, tt, "drag download", func() bool { return read(filepath.Join(local, "down.txt")) == "down" })
@@ -326,14 +326,14 @@ func TestFilesDragDropAndQueue(t *testing.T) {
 	write(t, filepath.Join(tree, "x", "y", "z.txt"), "deep")
 	write(t, filepath.Join(tree, "top.txt"), "top")
 	x, y := center(t, tt, "Remote")
-	if !tt.DropFiles(x, y+60, tree) {
+	if !tt.DropFiles(ui.Point{X: x, Y: y + 60}, tree) {
 		t.Fatal("drop not taken")
 	}
 	waitFor(t, tt, "folder upload", func() bool {
 		return read(filepath.Join(root, "tree", "x", "y", "z.txt")) == "deep" && read(filepath.Join(root, "tree", "top.txt")) == "top"
 	})
 	fc.fs.transfers.Wait()
-	tt.Frame()
+	frame(tt)
 
 	// The queue is in a sheet the header's button opens: its transfers
 	// are done, and clear.
@@ -355,7 +355,7 @@ func TestFilesDragDropAndQueue(t *testing.T) {
 		t.Error("not cleared")
 	}
 	mustClick(t, tt, "Close")
-	tt.Frame()
+	frame(tt)
 	if fc.fs.queueOpen {
 		t.Error("sheet not closed")
 	}
@@ -370,15 +370,15 @@ func TestFilesSplit(t *testing.T) {
 	}
 	// The sidebar's own divider would be found first.
 	a.setSidebarHidden(true)
-	tt.Frame()
+	frame(tt)
 	_, ly := center(t, tt, "Local")
 	r := mustFind(t, tt, "Divider")
 	x := r.X + r.W/2
-	tt.Press(x, ly+100)
-	tt.Move(x-10, ly+100)
-	tt.Move(x-120, ly+100)
-	tt.Release(x-120, ly+100)
-	tt.Frame()
+	tt.Press(ui.Point{X: x, Y: ly + 100}, 0)
+	tt.MoveTo(ui.Point{X: x - 10, Y: ly + 100})
+	tt.MoveTo(ui.Point{X: x - 120, Y: ly + 100})
+	tt.Release(ui.Point{X: x - 120, Y: ly + 100})
+	frame(tt)
 	got := a.filesSplit
 	if got >= 50 {
 		t.Errorf("split %v after dragging left", got)
@@ -387,7 +387,7 @@ func TestFilesSplit(t *testing.T) {
 		t.Error("saved while it moves")
 	}
 	tt.Advance(time.Second)
-	tt.Frame()
+	frame(tt)
 	if a.settings.FilesSplit != got {
 		t.Errorf("saved %v, want %v", a.settings.FilesSplit, got)
 	}
@@ -399,8 +399,8 @@ func TestFilesSplit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	if oc := a.conns[other]; !oc.fs.local.loaded {
 		t.Error("new pane without the local side")
 	}
@@ -411,17 +411,17 @@ func TestFilesSplit(t *testing.T) {
 func TestFilesSplitStacked(t *testing.T) {
 	a, tt, _, _ := filesPane(t)
 	a.setSidebarHidden(true)
-	tt.SetSize(520, 900)
-	tt.Frame()
-	tt.Frame()
+	tt.Resize(520, 900)
+	frame(tt)
+	frame(tt)
 	lx, _ := center(t, tt, "Local")
 	r := mustFind(t, tt, "Divider")
 	y := r.Y + r.H/2
-	tt.Press(lx, y)
-	tt.Move(lx, y+10)
-	tt.Move(lx, y+120)
-	tt.Release(lx, y+120)
-	tt.Frame()
+	tt.Press(ui.Point{X: lx, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: lx, Y: y + 10})
+	tt.MoveTo(ui.Point{X: lx, Y: y + 120})
+	tt.Release(ui.Point{X: lx, Y: y + 120})
+	frame(tt)
 	if a.filesSplit <= 50 {
 		t.Errorf("split %v after dragging down", a.filesSplit)
 	}
@@ -439,7 +439,7 @@ func TestFilesQueueControls(t *testing.T) {
 	id2 := trs.Add(sftpsvc.Download, sftpsvc.RemoteJoin(fc.fs.remote.dir, "big.bin"), dst+"2", "big2.bin")
 	trs.Pause(id)
 	trs.Pause(id2)
-	tt.Frame()
+	frame(tt)
 	for _, tr := range trs.List() {
 		if tr.State != sftpsvc.Paused {
 			t.Fatalf("%s: state %v, want paused", tr.Name, tr.State)
@@ -450,13 +450,13 @@ func TestFilesQueueControls(t *testing.T) {
 		ts := trs.List()
 		return len(ts) == 2 && ts[0].State == sftpsvc.Done && ts[1].State == sftpsvc.Done
 	})
-	tt.Frame()
+	frame(tt)
 	// Cancel and retry, one row at a time.
 	id3 := trs.Add(sftpsvc.Download, sftpsvc.RemoteJoin(fc.fs.remote.dir, "big.bin"), dst+"3", "big3.bin")
 	trs.Pause(id3)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Cancel big3.bin")
-	tt.Frame()
+	frame(tt)
 	if i := slices.IndexFunc(trs.List(), func(tr sftpsvc.Transfer) bool { return tr.ID == id3 }); i < 0 || trs.List()[i].State != sftpsvc.Canceled {
 		t.Fatalf("big3.bin not canceled: %+v", trs.List())
 	}
@@ -487,7 +487,7 @@ func TestFilesTenThousand(t *testing.T) {
 		}
 		a.listRemote(&fc.fs.remote, sftpsvc.RemoteJoin(home, name))
 		waitFor(t, tt, "listed", func() bool { return len(fc.fs.remote.entries) == n })
-		tt.Frame()
+		frame(tt)
 		r, ok := tt.Find("f00000.txt")
 		if !ok {
 			t.Fatalf("first row missing: %q", tt.Texts())
@@ -499,7 +499,7 @@ func TestFilesTenThousand(t *testing.T) {
 			if i%2 == 1 && n < 1000 { // stay inside the short list
 				dy = -60
 			}
-			tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, dy)
+			tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, dy, false, 0)
 			tt.Advance(16 * time.Millisecond)
 		}
 		if n := len(tt.Texts()); n > 400 {
@@ -525,24 +525,24 @@ func TestOneFilesPanePerTab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	tab := a.ws.ActiveTab()
 	id, err := a.OpenFiles(fc.host.ID, openAt{pane: a.paneNode(term), edge: layout.Bottom}, nil)
 	if err != nil || id != fc.id || tab.Count(layout.Files) != 1 || a.focused() != fc {
 		t.Fatalf("second files pane %d (first %d), %d in the tab, err %v", id, fc.id, tab.Count(layout.Files), err)
 	}
 	tt.Key(appMods, ui.KeyO) // toggles: the tab has one, so it closes
-	tt.Frame()
+	frame(tt)
 	if tab.Count(layout.Files) != 0 || a.conns[fc.id] != nil {
 		t.Fatal("the Files shortcut did not close the tab's files pane")
 	}
 	mustClick(t, tt, "Open Files on the Right")
-	tt.Frame()
+	frame(tt)
 	if tab.Count(layout.Files) != 1 {
 		t.Fatal("rail did not open a files pane")
 	}
 	mustClick(t, tt, "Close Files")
-	tt.Frame()
+	frame(tt)
 	if tab.Count(layout.Files) != 0 {
 		t.Fatal("rail did not close the files pane")
 	}
@@ -577,26 +577,24 @@ func TestFilesClickName(t *testing.T) {
 	s := &fc.fs.remote
 
 	mustClick(t, tt, "a.txt")
-	tt.Frame()
-	if e, ok := selected(s.sel, s.entries); !ok || e.Name != "a.txt" {
-		t.Fatalf("clicking the name chose %d of %v", s.sel, s.entries)
+	frame(tt)
+	if e, ok := selected(s.sel(), s.entries); !ok || e.Name != "a.txt" {
+		t.Fatalf("clicking the name chose %d of %v", s.sel(), s.entries)
 	}
-	mustClick(t, tt, "dir")
-	mustClick(t, tt, "dir")
+	mustDoubleClick(t, tt, "dir")
 	waitFor(t, tt, "into dir", func() bool { return tt.HasText("inner.txt") })
-	tt.Frame()
-	if s.sel != -1 {
-		t.Errorf("a new folder starts with row %d chosen", s.sel)
+	frame(tt)
+	if s.sel() != -1 {
+		t.Errorf("a new folder starts with row %d chosen", s.sel())
 	}
 	mustClick(t, tt, "inner.txt")
-	tt.Frame()
-	if e, ok := selected(s.sel, s.entries); !ok || e.Name != "inner.txt" {
-		t.Fatalf("a click after opening a folder chose %d of %v", s.sel, s.entries)
+	frame(tt)
+	if e, ok := selected(s.sel(), s.entries); !ok || e.Name != "inner.txt" {
+		t.Fatalf("a click after opening a folder chose %d of %v", s.sel(), s.entries)
 	}
 	tt.Advance(time.Second) // not a double click with the one before
 	wins := fakeWindows(a)
-	mustClick(t, tt, "inner.txt")
-	mustClick(t, tt, "inner.txt")
+	mustDoubleClick(t, tt, "inner.txt")
 	waitFor(t, tt, "editor", func() bool { return len(wins.list()) == 1 })
 	if ec := editorConn(a); ec == nil || shown(ec) == nil || shown(ec).name != "inner.txt" || len(fc.fs.transfers.List()) != 0 {
 		t.Fatalf("double click did not open the editor alone: %+v", fc.fs.transfers.List())
@@ -621,7 +619,7 @@ func TestFilesEdgeSetting(t *testing.T) {
 	labels := func() []string {
 		cn := a.focused()
 		var out []string
-		for _, e := range a.termEntries(tab, tab.Pane(tab.Focus), cn, cn.tv, ui.Services{}, m) {
+		for _, e := range a.termEntries(tab, tab.Pane(tab.Focus), cn, cn.tv, nil, m) {
 			out = append(out, e.Label)
 		}
 		return out
@@ -636,14 +634,14 @@ func TestFilesEdgeSetting(t *testing.T) {
 	a.ToggleFiles()
 
 	a.openSettings(prefFiles)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Below")
-	tt.Frame()
+	frame(tt)
 	if a.settings.FilesEdge != settings.FilesBelow {
 		t.Fatalf("chose %q, want below", a.settings.FilesEdge)
 	}
 	a.page = pageWorkspace
-	tt.Frame()
+	frame(tt)
 	a.OpenFilesBeside()
 	if tab.Count(layout.Files) != 1 || tab.Root.Axis != layout.Column {
 		t.Errorf("the files pane is not under the terminal: %d, axis %v", tab.Count(layout.Files), tab.Root.Axis)
@@ -673,7 +671,7 @@ func TestFilesSortByHeader(t *testing.T) {
 		t.Helper()
 		tt.Advance(time.Second) // not a double click with the one before
 		mustClick(t, tt, title)
-		tt.Frame()
+		frame(tt)
 		if got := names(); !slices.Equal(got, want) {
 			t.Fatalf("after clicking %s: %q, want %q", title, got, want)
 		}
@@ -691,12 +689,12 @@ func TestFilesSortByHeader(t *testing.T) {
 	}
 	click("Name", listed...)
 	click("Name", "dir", "c.txt", "B.txt", "a.txt")
-	if e, ok := selected(s.sel, s.entries); !ok || e.Name != "B.txt" || !s.chosen.Has("B.txt") {
-		t.Errorf("sorting chose %d of %q", s.sel, names())
+	if e, ok := selected(s.sel(), s.entries); !ok || e.Name != "B.txt" || !s.chosen.Has("B.txt") {
+		t.Errorf("sorting chose %d of %q", s.sel(), names())
 	}
 	// A folder listed again keeps the order.
 	a.refreshSides(fc)
-	waitFor(t, tt, "listed again", func() bool { return s.sel == -1 })
+	waitFor(t, tt, "listed again", func() bool { return s.sel() == -1 })
 	if got := names(); !slices.Equal(got, []string{"dir", "c.txt", "B.txt", "a.txt"}) {
 		t.Errorf("listed again %q", got)
 	}
@@ -730,7 +728,7 @@ func TestFilesUnsafeUploadPolicyFlow(t *testing.T) {
 		t.Fatalf("unexpected unsafe prompt state: dirs=%v transfers=%d", fc.fs.unsafeDst.dirs, len(fc.fs.transfers.List()))
 	}
 	fc.fs.unsafeDstOpen = false
-	tt.Frame()
+	frame(tt)
 	if fc.fs.unsafeDst != nil || len(fc.fs.transfers.List()) != 0 {
 		t.Fatalf("cancel left prompt or queued transfer: prompt=%v transfers=%d", fc.fs.unsafeDst, len(fc.fs.transfers.List()))
 	}

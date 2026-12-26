@@ -8,7 +8,6 @@ import (
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // TestTabWidthShown: in the same room, the narrower the tabs may get the
@@ -44,11 +43,12 @@ func TestTabWidthWindows(t *testing.T) {
 		}
 	}
 	w := a.NewWindow()
-	other := ui.NewTester(func(c *ui.Context) { a.windowView(c, w) }, 900, 600)
-	other.Frame()
+	other := newTester(t, func() { a.windowView(w) }, 900, 600)
+	frame(other)
 	for range 3 {
-		main.Frame()
+		frame(main)
 	}
+	a.winState = a.main
 	shown := a.tabRoomShown()
 	for _, mode := range []string{settings.TabWidthCompact, settings.TabWidthIcon} {
 		s := a.Settings()
@@ -56,12 +56,13 @@ func TestTabWidthWindows(t *testing.T) {
 		if err := a.ApplySettings(s); err != nil {
 			t.Fatal(err)
 		}
-		if !other.FramePending() {
+		if !other.FrameRequested() {
 			t.Fatalf("%q did not request another window's refresh", mode)
 		}
-		other.Frame()
-		main.Frame()
-		main.Frame()
+		frame(other)
+		frame(main)
+		frame(main)
+		a.winState = a.main
 		k := a.tabRoomShown()
 		if k <= shown || a.ws.Active < a.tabStart || a.ws.Active >= a.tabStart+k {
 			t.Fatalf("%q: %d tabs from %d, was %d; active %d", mode, k, a.tabStart, shown, a.ws.Active)

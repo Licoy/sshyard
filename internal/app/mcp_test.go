@@ -26,8 +26,8 @@ func clickRowControl(t *testing.T, tt *ui.Tester, label string, done func() bool
 	r := mustFind(t, tt, label)
 	for y := r.Y + r.H/2; y < r.Y+48; y += 8 {
 		for x := float32(1090); x > r.X+r.W; x -= 6 {
-			tt.ClickAt(x, y)
-			tt.Frame()
+			tt.ClickAt(ui.Point{X: x, Y: y})
+			frame(tt)
 			if done() {
 				return
 			}
@@ -49,7 +49,7 @@ func freePort(t *testing.T) int {
 
 func TestMCPAsksBeforeTurningOn(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1100, 2600)
+	tt.Resize(1100, 2600)
 	s := a.Settings()
 	if s.MCPEnabled || s.MCPPort != settings.MCPPortDefault {
 		t.Fatalf("defaults %v %d", s.MCPEnabled, s.MCPPort)
@@ -59,16 +59,16 @@ func TestMCPAsksBeforeTurningOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openSettings(prefAgents)
-	tt.Frame()
+	frame(tt)
 	if a.mcp.srv != nil {
 		t.Fatalf("off: srv %v", a.mcp.srv)
 	}
 
 	// Cancel turns nothing on.
 	a.mcpAsk = &mcpAsk{open: true}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if a.mcpAsk != nil || a.Settings().MCPEnabled {
 		t.Fatal("cancel turned it on")
 	}
@@ -78,16 +78,16 @@ func TestMCPAsksBeforeTurningOn(t *testing.T) {
 		t.Fatal("the switch did not ask first")
 	}
 	mustClick(t, tt, "Turn On (3)")
-	tt.Frame()
+	frame(tt)
 	if a.Settings().MCPEnabled || a.mcpAsk == nil {
 		t.Fatal("confirmed before the wait")
 	}
 	tt.Advance(time.Second)
-	tt.Frame()
+	frame(tt)
 	tt.Advance(2 * time.Second)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "I Understand, Turn On")
-	tt.Frame()
+	frame(tt)
 	if !a.Settings().MCPEnabled || a.mcp.srv == nil || a.mcp.err != nil {
 		t.Fatalf("not on: %v %v", a.mcp.srv, a.mcp.err)
 	}
@@ -142,21 +142,21 @@ func TestMCPEnableWaitsForExplicitUnlock(t *testing.T) {
 	a, tt := lockedTestApp(t, b)
 	a.settings.MCPPort = freePort(t)
 	a.openSettings(prefAgents)
-	tt.Frame()
+	frame(tt)
 	if b.calls.Load() != 0 {
 		t.Fatal("entering settings requested authorization")
 	}
 	a.mcpAsk = &mcpAsk{open: true}
-	tt.Frame()
+	frame(tt)
 	tt.Advance(mcpWait)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "I Understand, Turn On")
 	waitFor(t, tt, "MCP unlock failure", func() bool { return a.unlock.modal })
 	if a.settings.MCPEnabled || a.mcp.srv != nil {
 		t.Fatal("MCP enabled before authorization")
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if a.settings.MCPEnabled || a.mcpAsk == nil {
 		t.Fatal("cancel changed MCP or lost confirmation")
 	}

@@ -18,16 +18,16 @@ func TestTerminalMenuPasteInput(t *testing.T) {
 				a.bc.live = true
 				tt.SetClipboard("one\ntwo")
 			}
-			tt.Frame()
-			tt.Frame()
+			frame(tt)
+			frame(tt)
 			if err := tt.RightClick("Terminal a"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Frame()
+			frame(tt)
 			if err := tt.Click("Paste"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Frame()
+			frame(tt)
 			if choice == "single" {
 				readExactly(t, tt, shells[0], "\x1b[200~one\x1b[201~")
 			} else {
@@ -37,7 +37,7 @@ func TestTerminalMenuPasteInput(t *testing.T) {
 				if err := tt.Click(choice); err != nil {
 					t.Fatal(err)
 				}
-				tt.Frame()
+				frame(tt)
 				if choice == "Paste" {
 					readExactly(t, tt, shells[0], "\x1b[200~one\rtwo\x1b[201~")
 					readExactly(t, tt, shells[1], "one\rtwo")

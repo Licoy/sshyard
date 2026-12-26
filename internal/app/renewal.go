@@ -14,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,10 +67,10 @@ func renewWhen(m locales.Messages, days int) string {
 // renewalLine is how the next renewal of r reads at now: its day, how far
 // it is and the period; and its color, the warning within its reminder
 // and the danger on its day, else none.
-func renewalLine(m locales.Messages, tok theme.Tokens, r assets.Renewal, now time.Time) (string, ui.Color, bool) {
+func renewalLine(m locales.Messages, tok theme.Tokens, r assets.Renewal, now time.Time) (string, style.Color, bool) {
 	next, ok := r.Next(now)
 	if !ok {
-		return "", ui.Color{}, false
+		return "", style.Color{}, false
 	}
 	days, _ := r.DaysLeft(now)
 	line := next.Format(assets.DateLayout) + " · " + renewWhen(m, days) + " · " + renewCycleLabel(m, r.Months)
@@ -78,7 +79,7 @@ func renewalLine(m locales.Messages, tok theme.Tokens, r assets.Renewal, now tim
 
 // renewalColor is the color of r's next renewal at now: the danger on
 // its day, the warning within its reminder, else none.
-func renewalColor(tok theme.Tokens, r assets.Renewal, now time.Time) ui.Color {
+func renewalColor(tok theme.Tokens, r assets.Renewal, now time.Time) style.Color {
 	days, soon := r.Reminding(now)
 	switch {
 	case soon && days == 0:
@@ -86,7 +87,7 @@ func renewalColor(tok theme.Tokens, r assets.Renewal, now time.Time) ui.Color {
 	case soon:
 		return tok.Warning
 	}
-	return ui.Color{}
+	return style.Color{}
 }
 
 // renewalForm is the subscription fields of the host editor: provider
@@ -135,38 +136,50 @@ func (f *renewalForm) applyRenewal(h *assets.Host) {
 
 // renewalFields are the editor's subscription section: the provider, the
 // subscription with its next renewal, and the note.
-func (a *App) renewalFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
+func (a *App) renewalFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	c := ui.Current()
 	row := func(label string, fn func()) {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).FillWidth().Children(func() {
-			ui.Text(c, label).FontSize(theme.Footnote).TextColor(tok.TextMuted).Width(92).Shrink(0)
+		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			ui.Text(label).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Width(92), style.NoShrink(true))
 			fn()
 		})
 	}
 	// choose is a select of the values, as label names them, keeping a
 	// value the editor does not offer.
 	choose := func(key, label string, value *int, values []int, name func(int) string) {
-		if !slices.Contains(values, *value) {
-			values = append(slices.Clone(values), *value)
-		}
-		names := make([]string, len(values))
-		for i, v := range values {
-			names[i] = name(v)
-		}
-		cur := name(*value)
-		if formSelect(c.Key(key), &cur, names).Label(label).Grow(1).Changed() {
-			if i := slices.Index(names, cur); i >= 0 {
-				*value = values[i]
+		offered := func() []int {
+			if !slices.Contains(values, *value) {
+				return append(slices.Clone(values), *value)
 			}
+			return values
 		}
-	}
-	ui.Column(c).Gap(10).FillWidth().Margin(8, 0, 0, 0).Children(func() {
-		row(m.FieldProvider(), func() {
-			formTextInput(c.Key("f:provider"), &f.provider).Placeholder("Vultr").Label(m.FieldProvider()).Grow(1)
+		names := func() []string {
+			vs := offered()
+			out := make([]string, len(vs))
+			for i, v := range vs {
+				out[i] = name(v)
+			}
+			return out
+		}
+		var cur string
+		linked(&cur, func() string {
+			cur := name(*value)
+			return cur
 		})
-		formCheckbox(c.Key("f:renew"), &f.renew, m.TrackRenewal())
-		if f.renew {
+		formSelectContent(&cur, names, selectText).Label(label).Style(style.Grow(1)).OnChange(func() {
+			if i := slices.Index(names(), cur); i >= 0 {
+				*value = offered()[i]
+			}
+		})
+	}
+	ui.Column().Style(style.Gap(10), style.Width(style.Fill), style.Margin(8, 0, 0, 0)).Children(func() {
+		row(m.FieldProvider(), func() {
+			formTextInput(&f.provider).Placeholder("Vultr").Label(m.FieldProvider()).Style(style.Grow(1))
+		})
+		formCheckbox(&f.renew, m.TrackRenewal())
+		show(func() bool { return f.renew }, func() {
 			row(m.RenewalStart(), func() {
-				ui.DateInput(c.Key("f:rstart"), &f.renewStart).Label(m.RenewalStart()).Grow(1)
+				ui.DateInput(bind(&f.renewStart)).Key("f:rstart").Label(m.RenewalStart()).Style(style.Grow(1))
 			})
 			row(m.RenewalCycle(), func() {
 				choose("f:rcycle", m.RenewalCycle(), &f.renewMonths, assets.RenewalMonths, func(n int) string { return renewCycleLabel(m, n) })
@@ -174,17 +187,25 @@ func (a *App) renewalFields(c *ui.Context, m locales.Messages, tok theme.Tokens,
 			row(m.RenewalRemind(), func() {
 				choose("f:rremind", m.RenewalRemind(), &f.renewRemind, assets.RenewalReminds, func(n int) string { return remindLabel(m, n) })
 			})
-			if line, col, ok := renewalLine(m, tok, f.renewal(), c.Now()); ok {
-				t := ui.Text(c, m.RenewalNextOn(line)).FontSize(theme.Caption).TextColor(tok.TextMuted)
-				if col != (ui.Color{}) {
-					t.TextColor(col)
-				}
-			}
-		}
-		ui.Column(c).Gap(6).FillWidth().Children(func() {
-			ui.Text(c, m.FieldNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			formTextArea(c.Key("f:note"), &f.note).Label(m.FieldNote()).FillWidth().Height(72)
-			ui.Text(c, m.NoteHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			show(func() bool {
+				_, _, ok := renewalLine(m, tok, f.renewal(), c.Now())
+				return ok
+			}, func() {
+				line := func() string { v, _, _ := renewalLine(m, tok, f.renewal(), c.Now()); return v }
+				col := func() style.Color { _, v, _ := renewalLine(m, tok, f.renewal(), c.Now()); return v }
+				t := ui.Text(val(func() string { return m.RenewalNextOn(line()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+				t.Style(style.Dynamic(val(func() style.Attr {
+					if col() != (style.Color{}) {
+						return style.Of(style.TextColor(col()))
+					}
+					return style.Of()
+				})))
+			})
+		})
+		ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+			ui.Text(m.FieldNote()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+			formTextArea(&f.note).Label(m.FieldNote()).Style(style.Width(style.Fill), style.Height(72))
+			ui.Text(m.NoteHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }

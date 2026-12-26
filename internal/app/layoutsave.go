@@ -226,7 +226,8 @@ func (a *App) flushLayout() {
 }
 
 // Observing the safe snapshot captures focus, split drags and all shared controls.
-func (a *App) observeLayout(c *ui.Context) {
+func (a *App) observeLayout() {
+	c := ui.Current()
 	if a.layoutPath() == "" || a.layoutBlocked || a.restoring {
 		return
 	}
@@ -247,7 +248,7 @@ func (a *App) observeLayout(c *ui.Context) {
 		return
 	}
 	if c.Now().Before(a.layoutDue) {
-		c.After(a.layoutDue.Sub(c.Now()))
+		a.wake(a.layoutDue.Sub(c.Now()))
 		return
 	}
 	a.layoutDue = time.Time{}

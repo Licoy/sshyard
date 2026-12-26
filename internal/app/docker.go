@@ -15,6 +15,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,11 +44,10 @@ type dockerState struct {
 	read                bool
 	err                 error
 	// view is the segment shown: 0 the containers, 1 the images.
-	view       int
-	ctrSel     int
-	imgSel     int
-	ctrList    ui.ListState
-	imgList    ui.ListState
+	view int
+	// ctrSel and imgSel are the ID of the row chosen, "" for none.
+	ctrSel     string
+	imgSel     string
 	busy       string // the ID being acted on, "" for none
 	confirm    bool   // the removal is asked about
 	confirmRef string
@@ -89,14 +89,15 @@ func dockerErrText(m locales.Messages, err error) string {
 }
 
 // readDocker lists tc's containers and images when it is time.
-func (a *App) readDocker(c *ui.Context, tc *conn, now bool) {
+func (a *App) readDocker(tc *conn, now bool) {
+	c := ui.Current()
 	d := a.docker
 	connects := tc.s.Status().Connects
 	if d.conn != tc.id || d.connects != connects {
 		d.gen++
 		d.conn, d.connects, d.running, d.at = tc.id, connects, false, time.Time{}
 		d.info, d.read, d.err, d.busy = session.DockerInfo{}, false, nil, ""
-		d.ctrSel, d.imgSel = -1, -1
+		d.ctrSel, d.imgSel = "", ""
 		d.detailOpen, d.detailRunning = false, false
 		d.imgOpen, d.imgRunning = false, false
 	}
@@ -104,7 +105,7 @@ func (a *App) readDocker(c *ui.Context, tc *conn, now bool) {
 		return
 	}
 	if wait := dockerEvery - c.Now().Sub(d.at); !now && !d.at.IsZero() && wait > 0 {
-		c.After(wait)
+		a.wake(wait)
 		return
 	}
 	if !now && errors.Is(d.err, session.ErrNoDocker) {
@@ -216,18 +217,17 @@ func (c *conn) containerName() string {
 
 // containerBadge marks the files of a pane bound to the container name,
 // so they are not taken for the host's.
-func containerBadge(c *ui.Context, m locales.Messages, tok theme.Tokens, name string) {
+func containerBadge(m locales.Messages, tok theme.Tokens, name string) {
 	tip := m.DockerFilesIn(name)
-	ui.Row(c.Key("ctrbadge")).Gap(4).Shrink(0).MaxWidth(containerBadgeMax).Padding(1, 6).Radius(theme.Capsule).
-		AlignItems(ui.Center).Background(tok.Accent.Alpha(0.14)).Label(tip).Tooltip(tip).Children(func() {
-		ui.Icon(c, icons.Docker.SVG).Size(12, 12).Shrink(0).TextColor(tok.Accent)
-		ui.Text(c, name).FontSize(theme.Caption).FontWeight(500).TextColor(tok.Accent).SingleLine().Shrink(1).MinWidth(0)
+	ui.Row().Key("ctrbadge").Style(style.Gap(4), style.NoShrink(true), style.MaxWidth(containerBadgeMax), style.Padding(1, 6), style.Radius(theme.Capsule), style.Align(style.Center), style.Background(tok.Accent.Alpha(0.14))).Label(tip).Tooltip(tip).Children(func() {
+		ui.Icon(icons.Docker.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(tok.Accent))
+		ui.Text(name).Style(style.FontSize(theme.Caption), style.FontWeight(500), style.TextColor(tok.Accent), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 	})
 }
 
 // containerBadgeWidth is the room containerBadge takes for name.
-func containerBadgeWidth(c *ui.Context, name string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: name, Size: theme.Caption})
+func containerBadgeWidth(name string) float32 {
+	w := textWidth(name, style.FontSize(theme.Caption))
 	return min(6+12+4+w+6, containerBadgeMax)
 }
 
@@ -313,59 +313,85 @@ func (a *App) openDockerTerminal(tc *conn, ref string) bool {
 }
 
 // dockerPanel is the Docker panel's body.
-func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	if a.docker == nil {
-		a.docker = &dockerState{ctrSel: -1, imgSel: -1, ctrList: ui.ListState{RoundRows: true}, imgList: ui.ListState{RoundRows: true}}
-	}
-	d := a.docker
-	cn := a.focused()
-	tc := a.sshConn(cn)
-	if note := a.usageNote(m, cn, tc); note != "" {
-		panelNote(c, tok, note)
-		return
-	}
-	a.readDocker(c, tc, false)
-	ui.Row(c.Key("dockertools")).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
-		formSegmented(c.Key("dockerview"), &d.view, false, m.DockerContainers(strconv.Itoa(len(d.info.Containers))), m.DockerImages(strconv.Itoa(len(d.info.Images)))).
-			Label(m.DockerManager()).Grow(1)
-		if d.running {
-			ui.Spinner(c)
-		}
-		if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.running}).Clicked(c, "dockerrefresh") {
-			d.err = nil
-			a.readDocker(c, tc, true)
-		}
+func (a *App) dockerPanel(m locales.Messages, tok theme.Tokens) {
+	when(func() bool { return a.docker == nil }, func() {
+		a.docker = &dockerState{}
 	})
-	switch {
-	case d.err != nil:
-		ui.Row(c.Key("dockererr")).FillWidth().Padding(8, 10).Gap(8).Radius(theme.RadiusControl).
-			Background(tok.Warning.Alpha(0.12)).Border(1, tok.Warning.Alpha(0.3)).Children(func() {
-			ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(tok.Warning)
-			ui.Text(c, a.pv(dockerErrText(m, d.err))).FontSize(theme.Footnote).Shrink(1)
+	anew(func() *dockerState { return a.docker }, func(d *dockerState) {
+		anew(func() *conn { return a.focused() }, func(cn *conn) {
+			anew(func() *conn { return a.sshConn(cn) }, func(tc *conn) {
+				show(func() bool {
+					note := a.usageNote(m, cn, tc)
+					return note != ""
+				}, func() {
+					note := func() string { return a.usageNote(m, cn, tc) }
+					anew(note, func(v string) {
+						panelNote(tok, v)
+					})
+				}, func() {
+					always(func() { a.readDocker(tc, false) })
+					ui.Row().Key("dockertools").Style(style.Gap(8), style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+						{
+							type made struct {
+								a string
+								b string
+							}
+							anew(func() made {
+								return made{m.DockerContainers(strconv.Itoa(len(d.info.Containers))), m.DockerImages(strconv.Itoa(len(d.info.Images)))}
+							}, func(v made) {
+								formSegmented(&d.view, false, m.DockerContainers(strconv.Itoa(len(d.info.Containers))), m.DockerImages(strconv.Itoa(len(d.info.Images)))).
+									Label(m.DockerManager()).Style(style.Grow(1))
+							})
+						}
+						show(func() bool { return d.running }, func() {
+							ui.Spinner()
+						})
+						liveIconButton(func() IconButton { return IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.running} }, func() {
+							d.err = nil
+							a.readDocker(tc, true)
+						})
+					})
+					anew(func() int {
+						switch {
+						case d.err != nil:
+							return 1
+						case !d.read:
+							return 2
+						}
+						return 0
+					}, func(v int) {
+						switch v {
+						case 1: // d.err != nil
+							ui.Row().Key("dockererr").Style(style.Width(style.Fill), style.Padding(8, 10), style.Gap(8), style.Radius(theme.RadiusControl), style.Background(tok.Warning.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(tok.Warning.Alpha(0.3))).Children(func() {
+								ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Warning))
+								ui.Text(val(func() string { return a.pv(dockerErrText(m, d.err)) })).Style(style.FontSize(theme.Footnote), style.Shrink(1))
+							})
+						case 2: // !d.read
+							ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+								ui.Spinner()
+								panelNote(tok, m.MonitorWaiting())
+							})
+						}
+					})
+					show(func() bool { return d.read }, func() {
+						show(func() bool { return d.view == 0 }, func() {
+							a.containersView(m, tok, tc)
+						}, func() {
+							a.imagesView(m, tok, tc)
+						})
+						a.dockerImageView(m, tok, tc)
+						a.dockerDetailView(m, tok, tc)
+						a.dockerConfirm(m, tc)
+						a.dockerLogsView(m, tok, tc)
+					})
+				})
+			})
 		})
-		if !d.read {
-			return
-		}
-	case !d.read:
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			panelNote(c, tok, m.MonitorWaiting())
-		})
-		return
-	}
-	if d.view == 0 {
-		a.containersView(c, m, tok, tc)
-	} else {
-		a.imagesView(c, m, tok, tc)
-	}
-	a.dockerImageView(c, m, tok, tc)
-	a.dockerDetailView(c, m, tok, tc)
-	a.dockerConfirm(c, m, tc)
-	a.dockerLogsView(c, m, tok, tc)
+	})
 }
 
 // stateTint is the color of a container's state.
-func stateTint(tok theme.Tokens, state string) ui.Color {
+func stateTint(tok theme.Tokens, state string) style.Color {
 	switch state {
 	case "running":
 		return tok.Success
@@ -377,86 +403,113 @@ func stateTint(tok theme.Tokens, state string) ui.Color {
 	return tok.TextMuted
 }
 
-func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
-	d := a.docker
-	cs := d.info.Containers
-	if len(cs) == 0 {
-		panelNote(c, tok, m.DockerNoContainers())
-		return
-	}
-	if !d.detailOpen || d.ctrSel >= len(cs) {
-		d.ctrSel = -1
-	}
-	d.ctrList.Selected = &d.ctrSel
-	cols := []ui.TableColumn{{Title: m.ColName(), MinWidth: 90}, {Title: m.DockerColImage(), Width: 120}, {Title: m.DockerColStatus(), Width: 120}}
-	tbl := ui.Table(c.Key("containers"), &d.ctrList, cols, len(cs), func(row, col int) {
-		ct := cs[row]
-		muted := tok.TextMuted
-		if d.ctrSel == row {
-			muted = tok.AccentText
+// openChosen has the row of a table chosen, whose key is sel, open its
+// details, and lets it go as they close or it leaves the table.
+func openChosen[T any](sel *string, opened *bool, rows func() []T, key func(T) string, open func(T)) {
+	last := *sel
+	always(func() {
+		all := rows()
+		i := slices.IndexFunc(all, func(v T) bool { return key(v) == *sel })
+		if i >= 0 && *sel != last {
+			open(all[i])
+			changes.Changed()
 		}
-		cell := ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Children(func() {
-			switch col {
-			case 0:
-				dot(c, stateTint(tok, ct.State))
-				ui.Text(c, ct.Name).FontSize(theme.Footnote).SingleLine()
-			case 1:
-				ui.Text(c, ct.Image).FontSize(theme.Footnote).TextColor(muted).SingleLine()
-			case 2:
-				ui.Text(c, ct.Status).FontSize(theme.Footnote).TextColor(muted).SingleLine()
-			}
+		if i < 0 || !*opened {
+			*sel = ""
+		}
+		last = *sel
+	})
+}
+
+func (a *App) containersView(m locales.Messages, tok theme.Tokens, tc *conn) {
+	d := a.docker
+	show(func() bool { return len(d.info.Containers) == 0 }, func() {
+		panelNote(tok, m.DockerNoContainers())
+	}, func() {
+		openChosen(&d.ctrSel, &d.detailOpen, func() []session.Container { return d.info.Containers }, func(v session.Container) string { return v.ID }, a.openContainer)
+		cols := []ui.TableColumn{{Title: m.ColName(), MinWidth: 90}, {Title: m.DockerColImage(), Width: 120}, {Title: m.DockerColStatus(), Width: 120}}
+		keepAccent(ui.Table(val(func() []session.Container { return d.info.Containers }), func(v session.Container) string { return v.ID }, cols, func(ct session.Container, col int) {
+			muted := style.Dynamic(val(func() style.Attr {
+				if d.ctrSel == ct.ID {
+					return style.TextColor(tok.AccentText)
+				}
+				return style.TextColor(tok.TextMuted)
+			}))
+			cell := ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Grow(1), style.MinWidth(0), style.AlignSelf(style.Stretch)).Children(func() {
+				switch col {
+				case 0:
+					anew(func() style.Color { return stateTint(tok, ct.State) }, func(v style.Color) {
+						dot(v)
+					})
+					ui.Text(ct.Name).Style(style.FontSize(theme.Footnote), style.SingleLine(true))
+				case 1:
+					ui.Text(ct.Image).Style(style.FontSize(theme.Footnote), style.SingleLine(true), muted)
+				case 2:
+					ui.Text(ct.Status).Style(style.FontSize(theme.Footnote), style.SingleLine(true), muted)
+				}
+			})
+			a.contextMenu(cell, func() []menuEntry { return a.containerEntries(m, tc, ct.ID) })
+		}).Select(bind(&d.ctrSel)).OnActivate(func(v session.Container) { a.openContainer(v) }).RoundRows()).Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill))
+		show(func() bool { return d.ctrSel == "" }, func() {
+			panelNote(tok, m.DockerPickContainer())
 		})
-		a.contextMenu(cell, func() []menuEntry { return a.containerEntries(m, tc, ct.ID) })
-	}).Grow(1).Shrink(1).MinHeight(0).FillWidth()
-	if (tbl.Changed() || tbl.Submitted()) && d.ctrSel >= 0 && d.ctrSel < len(cs) {
-		a.openContainer(cs[d.ctrSel])
-	}
-	if d.ctrSel < 0 {
-		panelNote(c, tok, m.DockerPickContainer())
-	}
+	})
 }
 
 // containerActions are the buttons doing to the container ct what its
 // menu does.
-func (a *App) containerActions(c *ui.Context, m locales.Messages, tc *conn, ct session.Container) {
-	d := a.docker
-	ui.Row(c.Key("ctracts")).Gap(2).AlignItems(ui.Center).FillWidth().Children(func() {
-		busy := d.busy != ""
-		if ct.Running() {
-			if (IconButton{Icon: icons.Halt, Label: m.DockerStop(), Disabled: busy}).Clicked(c, "stop") {
-				a.dockerDo(tc, session.DockerStop, ct.ID)
+func (a *App) containerActions(m locales.Messages, tc *conn, ct session.Container) {
+	anew(func() *dockerState { return a.docker }, func(d *dockerState) {
+		ui.Row().Key("ctracts").Style(style.Gap(2), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			busy := func() bool { return d.busy != "" }
+			if ct.Running() {
+				liveIconButton(func() IconButton { return IconButton{Icon: icons.Halt, Label: m.DockerStop(), Disabled: busy()} }, func() {
+					a.dockerDo(tc, session.DockerStop, ct.ID)
+				})
+			} else {
+				liveIconButton(func() IconButton { return IconButton{Icon: icons.Resume, Label: m.DockerStart(), Disabled: busy()} }, func() {
+					a.dockerDo(tc, session.DockerStart, ct.ID)
+				})
 			}
-		} else if (IconButton{Icon: icons.Resume, Label: m.DockerStart(), Disabled: busy}).Clicked(c, "start") {
-			a.dockerDo(tc, session.DockerStart, ct.ID)
-		}
-		if (IconButton{Icon: icons.Reconnect, Label: m.DockerRestart(), Disabled: busy}).Clicked(c, "restart") {
-			a.dockerDo(tc, session.DockerRestart, ct.ID)
-		}
-		if ct.State == "paused" {
-			if (IconButton{Icon: icons.Resume, Label: m.DockerUnpause(), Disabled: busy, Active: true}).Clicked(c, "unpause") {
-				a.dockerDo(tc, session.DockerUnpause, ct.ID)
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Reconnect, Label: m.DockerRestart(), Disabled: busy()}
+			}, func() {
+				a.dockerDo(tc, session.DockerRestart, ct.ID)
+			})
+			if ct.State == "paused" {
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Resume, Label: m.DockerUnpause(), Disabled: busy(), Active: true}
+				}, func() {
+					a.dockerDo(tc, session.DockerUnpause, ct.ID)
+				})
+			} else {
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Pause, Label: m.DockerPause(), Disabled: busy() || ct.State != "running"}
+				}, func() {
+					a.dockerDo(tc, session.DockerPause, ct.ID)
+				})
 			}
-		} else if (IconButton{Icon: icons.Pause, Label: m.DockerPause(), Disabled: busy || ct.State != "running"}).Clicked(c, "pause") {
-			a.dockerDo(tc, session.DockerPause, ct.ID)
-		}
-		if (IconButton{Icon: icons.Logs, Label: m.DockerLogs()}).Clicked(c, "logs") {
-			a.dockerLogs(tc, ct.ID, ct.Name)
-		}
-		if (IconButton{Icon: icons.Terminal, Label: m.DockerShell(), Disabled: ct.State != "running"}).Clicked(c, "shell") {
-			d.detailOpen = false
-			a.dockerShell(tc, ct.ID)
-		}
-		if (IconButton{Icon: icons.ContainerFiles, Label: m.DockerFiles(), Disabled: ct.State != "running"}).Clicked(c, "files") {
-			d.detailOpen = false
-			a.dockerFiles(tc, ct.ID)
-		}
-		ui.Spacer(c)
-		if busy {
-			ui.Spinner(c)
-		}
-		if (IconButton{Icon: icons.Delete, Label: m.DockerRemove(), Danger: true, Disabled: busy}).Clicked(c, "rm") {
-			d.confirm, d.confirmRef, d.confirmImg = true, ct.ID, false
-		}
+			IconButton{Icon: icons.Logs, Label: m.DockerLogs()}.Show(func() {
+				a.dockerLogs(tc, ct.ID, ct.Name)
+			})
+			IconButton{Icon: icons.Terminal, Label: m.DockerShell(), Disabled: ct.State != "running"}.Show(func() {
+				d.detailOpen = false
+				a.dockerShell(tc, ct.ID)
+			})
+			IconButton{Icon: icons.ContainerFiles, Label: m.DockerFiles(), Disabled: ct.State != "running"}.Show(func() {
+				d.detailOpen = false
+				a.dockerFiles(tc, ct.ID)
+			})
+			ui.Spacer()
+			show(busy, func() {
+				ui.Spinner()
+			})
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Delete, Label: m.DockerRemove(), Danger: true, Disabled: busy()}
+			}, func() {
+				d.confirm, d.confirmRef, d.confirmImg = true, ct.ID, false
+			})
+		})
 	})
 }
 
@@ -519,58 +572,65 @@ func (a *App) imageEntries(m locales.Messages, tc *conn, id string) []menuEntry 
 	}
 }
 
-func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
+func (a *App) imagesView(m locales.Messages, tok theme.Tokens, tc *conn) {
 	d := a.docker
-	is := d.info.Images
-	if len(is) == 0 {
-		panelNote(c, tok, m.DockerNoImages())
-		return
-	}
-	if !d.imgOpen || d.imgSel >= len(is) {
-		d.imgSel = -1
-	}
-	d.imgList.Selected = &d.imgSel
-	cols := []ui.TableColumn{{Title: m.DockerColImage(), MinWidth: 120}, {Title: m.ColSize(), Width: 72, Align: ui.End}, {Title: m.DockerColCreated(), Width: 110}}
-	tbl := ui.Table(c.Key("images"), &d.imgList, cols, len(is), func(row, col int) {
-		im := is[row]
-		muted := tok.TextMuted
-		if d.imgSel == row {
-			muted = tok.AccentText
-		}
-		cell := ui.Row(c).AlignItems(ui.Center).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Children(func() {
-			switch col {
-			case 0:
-				ui.Text(c, im.Ref()).FontSize(theme.Footnote).SingleLine().Tooltip(im.Ref() + " · " + shortID(im.ID))
-			case 1:
-				ui.Spacer(c)
-				ui.Text(c, im.Size).FontSize(theme.Footnote).TextColor(muted).SingleLine()
-			case 2:
-				ui.Text(c, im.Created).FontSize(theme.Footnote).TextColor(muted).SingleLine()
-			}
+	show(func() bool { return len(d.info.Images) == 0 }, func() {
+		panelNote(tok, m.DockerNoImages())
+	}, func() {
+		open := func(v session.Image) { a.openImage(tc, v.ID) }
+		openChosen(&d.imgSel, &d.imgOpen, func() []session.Image { return d.info.Images }, func(v session.Image) string { return v.ID }, open)
+		cols := []ui.TableColumn{{Title: m.DockerColImage(), MinWidth: 120}, {Title: m.ColSize(), Width: 72, Align: style.End}, {Title: m.DockerColCreated(), Width: 110}}
+		keepAccent(ui.Table(val(func() []session.Image { return d.info.Images }), func(v session.Image) string { return v.ID }, cols, func(im session.Image, col int) {
+			muted := style.Dynamic(val(func() style.Attr {
+				if d.imgSel == im.ID {
+					return style.TextColor(tok.AccentText)
+				}
+				return style.TextColor(tok.TextMuted)
+			}))
+			cell := ui.Row().Style(style.Align(style.Center), style.Grow(1), style.MinWidth(0), style.AlignSelf(style.Stretch)).Children(func() {
+				switch col {
+				case 0:
+					ui.Text(im.Ref()).Style(style.FontSize(theme.Footnote), style.SingleLine(true)).Tooltip(im.Ref() + " · " + shortID(im.ID))
+				case 1:
+					ui.Spacer()
+					ui.Text(im.Size).Style(style.FontSize(theme.Footnote), style.SingleLine(true), muted)
+				case 2:
+					ui.Text(im.Created).Style(style.FontSize(theme.Footnote), style.SingleLine(true), muted)
+				}
+			})
+			a.contextMenu(cell, func() []menuEntry { return a.imageEntries(m, tc, im.ID) })
+		}).Select(bind(&d.imgSel)).OnActivate(open).RoundRows()).Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill))
+		show(func() bool { return d.imgSel == "" }, func() {
+			panelNote(tok, m.DockerPickImage())
 		})
-		a.contextMenu(cell, func() []menuEntry { return a.imageEntries(m, tc, im.ID) })
-	}).Grow(1).Shrink(1).MinHeight(0).FillWidth()
-	if (tbl.Changed() || tbl.Submitted()) && d.imgSel >= 0 && d.imgSel < len(is) {
-		a.openImage(tc, is[d.imgSel].ID)
-	}
-	if d.imgSel < 0 {
-		panelNote(c, tok, m.DockerPickImage())
-	}
+	})
 }
 
 // dockerConfirm asks before a container or an image is removed.
-func (a *App) dockerConfirm(c *ui.Context, m locales.Messages, tc *conn) {
-	d := a.docker
-	if !d.confirm {
-		return
-	}
-	title, msg, action := m.DockerRemove(), m.DockerRemoveConfirm(a.dockerName(d.confirmRef)), session.DockerRemove
-	if d.confirmImg {
-		title, msg, action = m.DockerRemoveImage(), m.DockerRemoveImageConfirm(a.dockerName(d.confirmRef)), session.DockerRemoveImage
-	}
-	if ui.AlertDialog(c, &d.confirm, title, msg, m.Cancel(), m.Delete()) == 1 {
-		a.dockerDo(tc, action, d.confirmRef)
-	}
+func (a *App) dockerConfirm(m locales.Messages, tc *conn) {
+	anew(func() *dockerState { return a.docker }, func(d *dockerState) {
+		show(func() bool { return d.confirm }, func() {
+			title := func() string {
+				if d.confirmImg {
+					return m.DockerRemoveImage()
+				}
+				return m.DockerRemove()
+			}
+			msg := func() string {
+				if d.confirmImg {
+					return m.DockerRemoveImageConfirm(a.dockerName(d.confirmRef))
+				}
+				return m.DockerRemoveConfirm(a.dockerName(d.confirmRef))
+			}
+			confirm(&d.confirm, title, msg, m.Cancel(), m.Delete(), func() {
+				action := session.DockerRemove
+				if d.confirmImg {
+					action = session.DockerRemoveImage
+				}
+				a.dockerDo(tc, action, d.confirmRef)
+			})
+		})
+	})
 }
 
 // dockerName is how the panel names the container or image id.
@@ -599,49 +659,59 @@ func shortID(id string) string {
 }
 
 // dockerLogsView is the sheet of a container's last lines of output.
-func (a *App) dockerLogsView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
-	d := a.docker
-	if !d.logsOpen {
-		return
-	}
-	sheet(ui.Modal(c, &d.logsOpen, func() {
-		ui.Column(c).Gap(12).Width(720).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).FillWidth().Children(func() {
-				tile(c, icons.Logs, theme.Brand, 36)
-				ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-					sheetTitle(c, m.DockerLogsOf(d.logsName))
-					ui.Text(c, m.DockerLogsNote(strconv.Itoa(dockerLogLines))).FontSize(theme.Caption).TextColor(tok.TextMuted)
+func (a *App) dockerLogsView(m locales.Messages, tok theme.Tokens, tc *conn) {
+	c := ui.Current()
+	anew(func() *dockerState { return a.docker }, func(d *dockerState) {
+		show(func() bool { return d.logsOpen }, func() {
+			modal(&d.logsOpen, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(12), style.Width(720)).Children(func() {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+						tile(icons.Logs, theme.Brand, 36)
+						ui.Column().Style(style.Gap(2), style.Grow(1), style.Shrink(1)).Children(func() {
+							anew(func() string { return m.DockerLogsOf(d.logsName) }, func(v string) {
+								sheetTitle(v)
+							})
+							ui.Text(m.DockerLogsNote(strconv.Itoa(dockerLogLines))).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+						})
+						show(func() bool { return d.logsBusy }, func() {
+							ui.Spinner()
+						})
+						liveIconButton(func() IconButton { return IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.logsBusy} }, func() {
+							a.dockerLogs(tc, d.logsRef, d.logsName)
+						})
+					})
+					ui.ScrollView().Key("logs").Style(style.Height(420), style.Width(style.Fill), style.Radius(theme.RadiusControl), style.Background(tok.Fill)).Children(func() {
+						text := func() string {
+							text := d.logs
+							switch {
+							case d.logsErr != "":
+								text = d.logsErr
+							case !d.logsBusy && strings.TrimSpace(text) == "":
+								text = m.DockerNoLogs()
+							}
+							return text
+						}
+						t := ui.Text(val(text)).Style(style.FontSize(theme.Caption), style.Padding(10, 12)).Selectable()
+						t.Style(style.Dynamic(val(func() style.Attr {
+							if a.fonts.term != "" {
+								return style.Of(style.Font(a.fonts.term))
+							}
+							return style.Of()
+						})))
+					})
+					ui.Row().Style(style.Gap(8)).Children(func() {
+						ui.Spacer()
+						pill(m.Copy(), false, false, func() bool { return d.logsBusy || d.logs == "" }, func() {
+							c.WriteClipboard(d.logs)
+							c.AddToast(ui.Toast{Title: m.Copied(), Type: "success"})
+						})
+						pill(m.Close(), true, false, false, func() {
+							d.logsOpen = false
+						})
+					})
 				})
-				if d.logsBusy {
-					ui.Spinner(c)
-				}
-				if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.logsBusy}).Clicked(c, "logsrefresh") {
-					a.dockerLogs(tc, d.logsRef, d.logsName)
-				}
-			})
-			ui.Scroll(c.Key("logs")).Height(420).FillWidth().Radius(theme.RadiusControl).Background(tok.Fill).Children(func() {
-				text := d.logs
-				switch {
-				case d.logsErr != "":
-					text = d.logsErr
-				case !d.logsBusy && strings.TrimSpace(text) == "":
-					text = m.DockerNoLogs()
-				}
-				t := ui.Text(c, text).FontSize(theme.Caption).Selectable().Padding(10, 12)
-				if a.fonts.term != "" {
-					t.Font(a.fonts.term)
-				}
-			})
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Copy(), false, false, d.logsBusy || d.logs == "") {
-					c.WriteClipboard(d.logs)
-					c.AddToast(ui.Toast{Title: m.Copied(), Type: "success"})
-				}
-				if pill(c, m.Close(), true, false, false) {
-					d.logsOpen = false
-				}
 			})
 		})
-	}), tok)
+	})
 }

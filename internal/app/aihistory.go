@@ -15,6 +15,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -180,7 +181,7 @@ func (a *App) resetChat(c *conn) {
 	c.ai.conv, c.ai.title, c.ai.created = "", "", time.Time{}
 	c.ai.acpSID, c.ai.acpAgent, c.ai.acpCwd = "", "", ""
 	c.ai.gen++
-	c.ai.scroll = ui.ScrollState{}
+	c.ai.toEnd()
 	a.focusReq = c.id
 }
 
@@ -312,7 +313,7 @@ func (a *App) OpenChat(paneID int, id string) {
 	if s := conv.ACP; s != nil {
 		c.ai.acpSID, c.ai.acpAgent, c.ai.acpCwd = s.ID, s.Agent, s.Cwd
 	}
-	c.ai.scroll.Y = 1e9
+	c.ai.toEnd()
 	a.saveLayout()
 }
 
@@ -331,20 +332,20 @@ func chatWhen(t, now time.Time) string {
 
 // chatLead is the mark of a conversation in a list: its model's or ACP
 // agent's brand, else the robot.
-func (a *App) chatLead(c *ui.Context, tok theme.Tokens, s history.Summary) func() {
+func (a *App) chatLead(tok theme.Tokens, s history.Summary) func() {
 	return func() {
 		if settings.IsACP(s.Agent) {
 			if cfg, ok := a.settings.ACP(s.Agent); ok {
 				if icon := aibrands.Agent(cfg.Agent); icon != nil {
-					brandImage(c, icon, 16)
+					brandImage(icon, 16)
 					return
 				}
 			}
 		} else if p := a.providerByID(s.Provider); p != nil {
-			brandImage(c, aibrands.Model(s.Model, *p), 16)
+			brandImage(aibrands.Model(s.Model, *p), 16)
 			return
 		}
-		ui.Icon(c, icons.Robot.SVG).Size(16, 16).TextColor(tok.TextMuted)
+		ui.Icon(icons.Robot.SVG).Style(style.Width(16), style.Height(16), style.TextColor(tok.TextMuted))
 	}
 }
 
@@ -358,54 +359,59 @@ func chatTitle(m locales.Messages, s history.Summary) string {
 
 // historyButton opens the pane's host's saved conversations: a search
 // field, then each with its model and when, the one shown checked, and a
-// button to delete it. It returns the button, none while the host keeps
-// no conversations.
-func (a *App) historyButton(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) (el ui.Element) {
-	if !a.keepsChats(cn) {
-		return
-	}
+// button to delete it. It is for a host that keeps conversations
+// (keepsChats).
+func (a *App) historyButton(cn *conn, tok theme.Tokens, m locales.Messages) ui.Element {
 	key := "aihist:" + strconv.Itoa(cn.id)
-	b := IconButton{Icon: icons.History, Label: m.AiChatHistory(), Size: Tiny, Disabled: cn.ai.running, Active: a.menu.key == key}
-	el = b.Show(c, key).Role(ui.RoleMenuButton).Expanded(a.menu.key == key)
-	open := a.menu.key == key
-	if el.Clicked() && !b.Disabled {
-		if open {
+	open := func() bool { return a.menu.key == key }
+	list := func() {
+		a.menu = dropMenu{key: key}
+		cn.ai.hquery = ""
+	}
+	el := liveIconButton(func() IconButton {
+		return IconButton{Icon: icons.History, Label: m.AiChatHistory(), Size: Tiny, Disabled: cn.ai.running, Active: open()}
+	}, func() {
+		switch {
+		case open():
 			a.menu = dropMenu{}
-		} else if !a.unlocked() {
-			a.withAISecrets(cn, func() {
-				a.menu = dropMenu{key: key, sub: -1, focus: 0}
-				cn.ai.hquery = ""
-			})
-			return
-		} else {
-			a.menu = dropMenu{key: key, sub: -1, focus: 0}
-			cn.ai.hquery = ""
+		case !a.unlocked():
+			a.withAISecrets(cn, list)
+		default:
+			list()
 		}
-		open = !open
+	}).Role(ui.RoleMenuButton).Expanded(val(open))
+	ui.PopoverBase(el, a.menuOpen(key), part2(func(panel ui.Element) {
+		menuLook(panel.Role(ui.RoleMenu).FocusGroup(ui.Vertical).Style(style.Width(300)), tok, 300)
+		a.chatPanel(cn, tok, m)
+	}), ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 4})
+	return el
+}
+
+// chatPanel is what historyButton opens.
+func (a *App) chatPanel(cn *conn, tok theme.Tokens, m locales.Messages) {
+	note := func(text string, col style.Color) {
+		ui.Text(text).Style(style.FontSize(theme.Footnote), style.TextColor(col), style.Padding(6, 8))
 	}
-	if !open {
-		return
-	}
-	ui.PopoverBase(c.Key("menu:"+key), el, &open, func(panel ui.Element) {
-		panel.Margin(4, 0, 0, 0).Role(ui.RoleMenu).Width(300).Padding(5).Radius(theme.RadiusCard).Background(tok.Inset).
-			Border(1, tok.GlassEdge).FocusGroup(ui.Vertical)
-		tok.Lift.On(panel)
-		panel.Children(func() {
-			all, err := a.loadChats(cn.host.ID)
-			if err != nil {
-				ui.Text(c, m.AiHistoryLoadFailed()).FontSize(theme.Footnote).TextColor(tok.Danger).Padding(6, 8)
-				return
-			}
-			if len(all) == 0 {
-				ui.Text(c, m.AiHistoryEmpty()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Padding(6, 8)
-				return
-			}
-			in := formTextInput(c.Key("q"), &cn.ai.hquery).Placeholder(m.AiSearchChats()).Label(m.AiSearchChats()).
-				FontSize(theme.Footnote).FillWidth().Margin(0, 0, 4, 0)
-			if a.menu.focus == 0 {
-				in.Focus()
-				a.menu.focus = -1
-			}
+	const failed, none, some = 0, 1, 2
+	on(func() int {
+		switch all, err := a.loadChats(cn.host.ID); {
+		case err != nil:
+			return failed
+		case len(all) == 0:
+			return none
+		}
+		return some
+	}, func(what int) {
+		switch what {
+		case failed:
+			note(m.AiHistoryLoadFailed(), tok.Danger)
+			return
+		case none:
+			note(m.AiHistoryEmpty(), tok.TextMuted)
+			return
+		}
+		shown := computed(func() []history.Summary {
+			all, _ := a.loadChats(cn.host.ID)
 			q := strings.ToLower(strings.TrimSpace(cn.ai.hquery))
 			var shown []history.Summary
 			for _, s := range all {
@@ -413,89 +419,96 @@ func (a *App) historyButton(c *ui.Context, cn *conn, tok theme.Tokens, m locales
 					shown = append(shown, s)
 				}
 			}
-			if in.Submitted() && len(shown) > 0 {
-				a.menu = dropMenu{}
-				a.OpenChat(cn.id, shown[0].ID)
-				return
+			return shown
+		})
+		pick := func(id string) {
+			a.menu = dropMenu{}
+			a.OpenChat(cn.id, id)
+		}
+		in := formTextInput(&cn.ai.hquery).Placeholder(m.AiSearchChats()).OnSubmit(func() {
+			if list := shown(); len(list) > 0 {
+				pick(list[0].ID)
 			}
-			gutterScroll(c, ui.Scroll(c.Key("scroll")).MaxHeight(menuHeight).FillWidth()).Children(func() {
-				ui.Column(c).FillWidth().Children(func() {
-					now := time.Now()
-					for i, s := range shown {
-						ui.Row(c.Key("h:" + s.ID)).FillWidth().AlignItems(ui.Center).Gap(2).Children(func() {
-							e := menuEntry{Lead: a.chatLead(c, tok, s), Label: chatTitle(m, s), Note: chatWhen(s.Updated, now), Checked: s.ID == cn.ai.conv,
-								Do: func() { a.OpenChat(cn.id, s.ID) }}
-							a.menuRow(c, tok, e, i, 0).Grow(1).Shrink(1).MinWidth(0)
-							if (IconButton{Icon: icons.Delete, Label: m.AiDeleteChat(), Size: Small, Danger: true}).Clicked(c, "del") {
-								cn.ai.drop = s.ID
-								a.menu = dropMenu{}
-							}
+		})
+		in.Label(m.AiSearchChats()).Style(style.FontSize(theme.Footnote), style.Width(style.Fill), style.Margin(0, 0, 4, 0)).AutoFocus()
+		gutterScroll(ui.ScrollView().Style(style.MaxHeight(menuHeight), style.Width(style.Fill))).Children(func() {
+			ui.Column().Style(style.Width(style.Fill)).Children(func() {
+				now := time.Now()
+				rows(shown, func(_ int, s history.Summary) {
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(2)).Children(func() {
+						row := ui.ButtonBase().Role(ui.RoleMenuItemCheckBox).Checked(val(func() bool { return s.ID == cn.ai.conv })).OnClick(func() { pick(s.ID) })
+						menuRowLook(row, tok, menuEntry{Lead: a.chatLead(tok, s), Label: chatTitle(m, s), Note: chatWhen(s.Updated, now),
+							Checked: s.ID == cn.ai.conv}, false)
+						row.Style(style.Grow(1), style.Shrink(1), style.MinWidth(0))
+						IconButton{Icon: icons.Delete, Label: m.AiDeleteChat(), Size: Small, Danger: true}.Show(func() {
+							cn.ai.drop = s.ID
+							a.menu = dropMenu{}
 						})
-					}
-					if len(shown) == 0 {
-						ui.Text(c, m.AiNoChats()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Padding(6, 8)
-					}
+					})
 				})
+				show(func() bool { return len(shown()) == 0 }, func() { note(m.AiNoChats(), tok.TextMuted) })
 			})
 		})
 	})
-	if !open && a.menu.key == key {
-		a.menu = dropMenu{}
-	}
-	return el
 }
 
 // chatConfirm asks before the pane's conversation, or one of its
 // history, is deleted.
-func (a *App) chatConfirm(c *ui.Context, cn *conn, m locales.Messages) {
-	if cn.ai.drop == "" {
-		return
-	}
-	open := true
-	title, body, ok := m.AiClearChatTitle(), m.AiClearChatBody(), m.AiClear()
-	if cn.ai.drop != cn.ai.conv {
-		title, body, ok = m.AiDeleteChatTitle(), m.AiDeleteChatBody(), m.Delete()
-	}
-	switch ui.AlertDialog(c.Key("aidrop:"+strconv.Itoa(cn.id)), &open, title, body, m.Cancel(), ok) {
-	case 1:
-		if cn.ai.drop == cn.ai.conv {
-			a.ClearChat(cn.id)
-		} else {
-			a.DeleteChat(cn.host.ID, cn.ai.drop)
+func (a *App) chatConfirm(cn *conn, m locales.Messages) {
+	show(func() bool { return cn.ai.drop != "" }, func() {
+		open := true
+		title, body, ok := m.AiClearChatTitle(), m.AiClearChatBody(), m.AiClear()
+		if cn.ai.drop != cn.ai.conv {
+			title, body, ok = m.AiDeleteChatTitle(), m.AiDeleteChatBody(), m.Delete()
 		}
-		cn.ai.drop = ""
-	default:
-		if !open {
+		ask(&open, func() string { return title }, func() string { return body }, ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: ok, OnClick: func() {
+			if cn.ai.drop == cn.ai.conv {
+				a.ClearChat(cn.id)
+			} else {
+				a.DeleteChat(cn.host.ID, cn.ai.drop)
+			}
 			cn.ai.drop = ""
-		}
-	}
+		}})
+		when(func() bool { return !open }, func() { cn.ai.drop = "" })
+	})
 }
 
 // recentChats lists, on an empty pane, the host's latest conversations
 // to carry on.
-func (a *App) recentChats(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	if !a.keepsChats(cn) {
-		return
+func (a *App) recentChats(cn *conn, tok theme.Tokens, m locales.Messages) {
+	type recent struct {
+		list []history.Summary
+		note string
 	}
-	list, err := a.loadChats(cn.host.ID)
-	if err != nil {
-		text := m.AiHistoryLoadFailed()
-		if errors.Is(err, keychain.ErrLocked) {
-			text = m.SecretsLockedTitle()
+	anewValue(func() (r recent) {
+		if !a.keepsChats(cn) {
+			return r
 		}
-		ui.Text(c, text).FontSize(theme.Footnote).TextColor(tok.TextMuted).Margin(theme.Space(4), 0, 0, 0)
-		return
-	}
-	if len(list) == 0 {
-		return
-	}
-	list = list[:min(len(list), 3)]
-	ui.Column(c.Key("airecent")).Width(300).MaxWidth(300).Margin(theme.Space(4), 0, 0, 0).Gap(2).Children(func() {
-		ui.Text(c, m.AiRecentChats()).FontSize(theme.Caption).FontWeight(600).TextColor(tok.TextMuted).Padding(0, 8, 4, 8)
-		now := time.Now()
-		for i, s := range list {
-			a.menuRow(c, tok, menuEntry{Lead: a.chatLead(c, tok, s), Label: chatTitle(m, s), InlineNote: chatWhen(s.Updated, now),
-				Do: func() { a.OpenChat(cn.id, s.ID) }}, i, 0)
+		list, err := a.loadChats(cn.host.ID)
+		switch {
+		case errors.Is(err, keychain.ErrLocked):
+			r.note = m.SecretsLockedTitle()
+		case err != nil:
+			r.note = m.AiHistoryLoadFailed()
+		default:
+			r.list = list[:min(len(list), 3)]
 		}
+		return r
+	}, func(r recent) {
+		if r.note != "" {
+			ui.Text(r.note).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Margin(theme.Space(4), 0, 0, 0))
+			return
+		}
+		if len(r.list) == 0 {
+			return
+		}
+		ui.Column().Style(style.Width(300), style.MaxWidth(300), style.Margin(theme.Space(4), 0, 0, 0), style.Gap(2)).Children(func() {
+			ui.Text(m.AiRecentChats()).Style(style.FontSize(theme.Caption), style.FontWeight(600), style.TextColor(tok.TextMuted), style.Padding(0, 8, 4, 8))
+			now := time.Now()
+			for _, s := range r.list {
+				row := ui.ButtonBase().OnClick(func() { a.OpenChat(cn.id, s.ID) })
+				menuRowLook(row, tok, menuEntry{Lead: a.chatLead(tok, s), Label: chatTitle(m, s), InlineNote: chatWhen(s.Updated, now)}, false)
+			}
+		})
 	})
 }

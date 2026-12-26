@@ -1,83 +1,82 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/Licoy/sshyard/internal/aibrands"
+	"github.com/Licoy/sshyard/internal/live"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func brandImage(c *ui.Context, icon *aibrands.Icon, size float32) {
+func brandImage(icon *aibrands.Icon, size float32) {
 	bitmap := icon.Light
-	if currentTokens(c).Dark {
+	if currentTokens().Dark {
 		bitmap = icon.Dark
 	}
-	ui.Image(c, bitmap()).Label(icon.Name).Size(size, size).Shrink(0)
+	ui.Image(bitmap()).Label(val(func() string { return icon.Name })).Style(s.Width(size), s.Height(size), s.NoShrink(true))
 }
 
 // providerFormatControl is a select, not a segmented control: the four
 // format names overflow the sheet's width side by side.
-func providerFormatControl(c *ui.Context, m locales.Messages, selected *int) ui.Element {
+func providerFormatControl(m locales.Messages, selected *int, changed func()) ui.Element {
 	labels := []string{m.AiFormatChat(), m.AiFormatResponses(), m.AiFormatAnthropic(), m.AiFormatTypeSafe()}
-	cur := labels[*selected]
-	el := brandSelect(c, &cur, labels, func(label string) *aibrands.Icon {
+	var cur string
+	linked(&cur, func() string { return labels[*selected] })
+	return brandSelect(&cur, labels, func(label string) *aibrands.Icon {
 		for i, l := range labels {
 			if l == label {
 				return aibrands.Provider(settings.AIProvider{Format: providerFormats[i]})
 			}
 		}
 		return nil
-	}).Label(m.AiFormat())
-	for i, l := range labels {
-		if l == cur {
+	}).Label(m.AiFormat()).OnChange(func() {
+		if i := slices.Index(labels, cur); i >= 0 {
 			*selected = i
+			changed()
 		}
-	}
-	return el
+	})
 }
 
 // brandSelect keeps the native select's pointer, keyboard and accessibility behavior.
-func brandSelect(c *ui.Context, selected *string, options []string, brand func(string) *aibrands.Icon) ui.Element {
-	tok := currentTokens(c)
-	return formSelectContent(c, selected, options, func(label string) {
+func brandSelect(selected *string, options []string, brand func(string) *aibrands.Icon) ui.Element {
+	tok := currentTokens()
+	return formSelectContent(selected, func() []string { return options }, func(label string) {
 		if icon := brand(label); icon != nil {
-			brandImage(c, icon, 16)
+			brandImage(icon, 16)
 		}
-		ui.Text(c, label).FontSize(theme.Body).TextColor(tok.Text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Text(label).Style(s.FontSize(theme.Body), s.TextColor(tok.Text), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 	})
 }
 
-func brandAutocomplete(c *ui.Context, value *string, models []string, provider settings.AIProvider) ui.Element {
-	tok := currentTokens(c)
-	cb := ui.ComboboxBase(c, value)
-	in := cb.Input.Padding(theme.Space(1.5), theme.Space(3.5)).Radius(theme.RadiusControl).Background(tok.Fill).Border(1, tok.Line).TextColor(tok.Text)
+func brandAutocomplete(value *string, models func() []string, provider settings.AIProvider) *ui.TextInputElement {
+	tok := currentTokens()
+	sig, sync := live.Edit(&changes, value)
+	cb := ui.ComboboxBase(sig)
+	cb.Input.OnChange(sync)
+	cb.Input.Style(s.Padding(theme.Space(1.5), theme.Space(3.5)), s.Radius(theme.RadiusControl), s.Background(tok.Fill), s.BorderWidth(1), s.BorderColor(tok.Line), s.TextColor(tok.Text))
 	cb.Popup(func(panel ui.Element) {
-		panel.Padding(theme.Space(1)).Radius(theme.RadiusCard).Background(tok.Inset).Border(1, tok.Line)
-		gutterScroll(c, ui.Scroll(c).MaxHeight(240)).Children(func() {
-			ui.Column(c).FillWidth().Children(func() {
-				for _, model := range models {
-					if cb.Filtering() && !strings.Contains(strings.ToLower(model), strings.ToLower(strings.TrimSpace(*value))) {
-						continue
+		panel.Style(s.Padding(theme.Space(1)), s.Radius(theme.RadiusCard), s.Background(tok.Inset), s.BorderWidth(1), s.BorderColor(tok.Line))
+		gutterScroll(ui.ScrollView().Style(s.MaxHeight(240))).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				each(func() []string {
+					if !cb.Filtering() {
+						return models()
 					}
-					c.Key(model)
-					item := formPointer(cb.Item(model)).Padding(theme.Space(1.5), theme.Space(2)).Gap(theme.Space(1.5)).Radius(theme.RadiusSmall)
-					if item.Highlighted() {
-						item.Background(tok.Press)
-					}
-					item.Children(func() {
-						brandImage(c, aibrands.Model(model, provider), 16)
-						ui.Text(c, model).FontSize(theme.Body).TextColor(tok.Text).SingleLine()
+					q := strings.ToLower(strings.TrimSpace(*value))
+					return slices.DeleteFunc(slices.Clone(models()), func(m string) bool { return !strings.Contains(strings.ToLower(m), q) })
+				}, func(m string) string { return m }, func(model string) {
+					formPointer(cb.Item(model)).Style(s.Padding(theme.Space(1.5), theme.Space(2)), s.Gap(theme.Space(1.5)), s.Radius(theme.RadiusSmall), s.Checked(s.Background(tok.Press))).Children(func() {
+						brandImage(aibrands.Model(model, provider), 16)
+						ui.Text(model).Style(s.FontSize(theme.Body), s.TextColor(tok.Text), s.SingleLine(true))
 					})
-				}
+				})
 			})
 		})
 	})
-	if chosen, ok := cb.Chosen(); ok {
-		*value = chosen
-		in.SetChanged()
-	}
-	return in
+	return cb.Input
 }

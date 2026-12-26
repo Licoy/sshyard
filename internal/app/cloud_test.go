@@ -125,22 +125,22 @@ func TestCloudTargetForm(t *testing.T) {
 	srv, _ := davServer(t)
 	a, tt, _ := backupApp(t)
 	a.openSettings(prefBackup)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.CloudBackupSection()) || !tt.HasText(en.NoBackupTargets()) {
 		t.Fatalf("texts %q", tt.Texts())
 	}
 	mustClick(t, tt, en.AddBackupTarget())
-	tt.Frame()
+	frame(tt)
 	f := a.target
 	if f == nil || !f.isNew || !tt.HasText(en.NewBackupTarget()) {
 		t.Fatalf("editor did not open; texts %q", tt.Texts())
 	}
 	// The first field takes typing at once.
 	for range 3 {
-		tt.Frame()
+		frame(tt)
 	}
 	tt.Type("NAS")
-	tt.Frame()
+	frame(tt)
 	if f.name != "NAS" {
 		t.Fatalf("typed into the name field, it holds %q", f.name)
 	}
@@ -154,7 +154,7 @@ func TestCloudTargetForm(t *testing.T) {
 		t.Fatalf("bad URL: %q", f.err)
 	}
 	f.url, f.dir, f.user, f.secret = srv.URL+"/", "SSHYard", "me", "wrong"
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.WarnPlainHTTP()) {
 		t.Fatalf("no plain HTTP warning; texts %q", tt.Texts())
 	}
@@ -208,7 +208,7 @@ func TestCloudTargetForm(t *testing.T) {
 	if dataHas(t, a, "dav-secret-1") || dataHas(t, a, "correct horse") {
 		t.Fatal("a password is readable in the data directory")
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("NAS") || !tt.HasText(en.BackupNow()) || !tt.HasText(en.RestoreFromTarget()) {
 		t.Fatalf("no row for the place; texts %q", tt.Texts())
 	}
@@ -286,7 +286,7 @@ func TestCloudBackupAndRestore(t *testing.T) {
 	pw, _, _ := fillStore(t, src)
 	tg := addTarget(t, src, settings.BackupTarget{Name: "NAS", Kind: settings.BackupWebDAV, URL: srv.URL, Dir: "SSHYard", User: "me", Keep: 5}, "dav-secret-1")
 	src.openSettings(prefBackup)
-	stt.Frame()
+	frame(stt)
 	if !stt.HasText(en.TargetNeverBackedUp()) {
 		t.Fatalf("texts %q", stt.Texts())
 	}
@@ -297,7 +297,7 @@ func TestCloudBackupAndRestore(t *testing.T) {
 	if src.backup != nil || st.err != nil {
 		t.Fatalf("backup sheet %+v, err %v", src.backup, st.err)
 	}
-	stt.Frame()
+	frame(stt)
 	if !stt.HasText(en.BackupUploaded("NAS")) {
 		t.Fatalf("no success toast; texts %q", stt.Texts())
 	}
@@ -317,7 +317,7 @@ func TestCloudBackupAndRestore(t *testing.T) {
 	if st.Object != files[0] {
 		t.Fatalf("state %+v", st)
 	}
-	stt.Frame()
+	frame(stt)
 	if stt.HasText(en.TargetNeverBackedUp()) {
 		t.Fatal("the row did not show the backup")
 	}
@@ -331,7 +331,7 @@ func TestCloudBackupAndRestore(t *testing.T) {
 	if l.err != nil || len(l.objs) != 1 {
 		t.Fatalf("listed %v, %v", l.objs, l.err)
 	}
-	tt.Frame()
+	frame(tt)
 	date := l.objs[0].Time.Local().Format("2006-01-02 15:04")
 	if !tt.HasText(en.RemoteBackupOtherDevice(date, src.deviceID())) {
 		t.Fatalf("texts %q", tt.Texts())
@@ -443,7 +443,7 @@ func TestCloudAutoBackup(t *testing.T) {
 		t.Fatalf("state %+v", st)
 	}
 	a.openSettings(prefBackup)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.TargetBackupFailed(en.ErrCloudAuth())) {
 		t.Fatalf("texts %q", tt.Texts())
 	}
@@ -526,7 +526,7 @@ func TestCloudBackupNowKey(t *testing.T) {
 	if !errors.Is(st.err, errBackupKey) || st.busy {
 		t.Fatalf("state %+v", st)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.BackupUploadFailed("NAS", en.ErrBackupKeyMissing())) {
 		t.Fatalf("texts %q", tt.Texts())
 	}

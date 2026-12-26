@@ -13,7 +13,6 @@ import (
 
 	"github.com/Licoy/sshyard/internal/app"
 	"github.com/Licoy/sshyard/internal/awake"
-	"github.com/Licoy/sshyard/internal/gtkfix"
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/launch"
 	"github.com/Licoy/sshyard/internal/macfix"
@@ -289,10 +288,6 @@ func main() {
 		action(a)
 	}
 	mygo.App.WhenReady(func() {
-		// Linux: size the window buttons' bar to its buttons, and keep text
-		// in its color with cairo before 1.17.8 (see gtkfix).
-		gtkfix.Apply()
-		gtkfix.TextColor()
 		// Startup failures are presented with safe, localized diagnostics in the UI.
 		p := platform()
 		p.SetTrayIcon = func(style string) error { return d.setTrayIcon(style) }

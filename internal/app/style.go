@@ -5,6 +5,7 @@ import (
 
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/theme"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,9 +17,9 @@ import (
 const toolbarHeight = 40
 
 // bandHeight is the toolbar band's height, at least what the window
-// controls take.
-func bandHeight(c *ui.Context) float32 {
-	return max(c.TitleBar().Height, toolbarHeight)
+// controls take. Read it in a binding, which follows it.
+func bandHeight() float32 {
+	return max(ui.Current().TitleBar().Get().Height, toolbarHeight)
 }
 
 // canvasAlpha and paneAlpha are how much of their fill the canvas of the
@@ -32,10 +33,10 @@ const (
 
 // contentFill is col, a fill of the content, as it shows: lightened to
 // alpha over the window's material while the content is translucent.
-func (a *App) contentFill(col ui.Color, alpha float32) ui.Color {
+func (a *App) contentFill(col style.Color, alpha float32) style.Color {
 	if a.hasBackground() {
 		if alpha == canvasAlpha {
-			return ui.Transparent
+			return style.Transparent
 		}
 		return a.backgroundContentFill(col)
 	}
@@ -47,128 +48,119 @@ func (a *App) contentFill(col ui.Color, alpha float32) ui.Color {
 
 // tile is a rounded square of tint holding a white icon, like the macOS
 // sidebar's colored icons.
-func tile(c *ui.Context, ic *icons.Icon, tint ui.Color, size float32) ui.Element {
-	return ui.Box(c).Size(size, size).Shrink(0).Radius(size * 0.28).Background(tint).Center().Children(func() {
-		ui.Icon(c, ic.SVG).Size(size*0.58, size*0.58).TextColor(ui.Hex("#FFFFFF"))
+func tile(ic *icons.Icon, tint style.Color, size float32) ui.Element {
+	return ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(size*0.28), style.Background(tint), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Icon(ic.SVG).Style(style.Width(size*0.58), style.Height(size*0.58), style.TextColor(style.Hex("#FFFFFF")))
 	})
 }
 
 // softTile is a tile tinted lightly with the icon in the tint, for rows
 // that are not chosen.
-func softTile(c *ui.Context, ic *icons.Icon, tint ui.Color, size float32) ui.Element {
-	return ui.Box(c).Size(size, size).Shrink(0).Radius(size * 0.28).Background(tint.Alpha(0.15)).Center().Children(func() {
-		ui.Icon(c, ic.SVG).Size(size*0.58, size*0.58).TextColor(tint)
+func softTile(ic *icons.Icon, tint style.Color, size float32) ui.Element {
+	return ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(size*0.28), style.Background(tint.Alpha(0.15)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Icon(ic.SVG).Style(style.Width(size*0.58), style.Height(size*0.58), style.TextColor(tint))
 	})
 }
 
 // glyph is an icon alone in one color, in the space a tile of that size
 // takes.
-func glyph(c *ui.Context, ic *icons.Icon, col ui.Color, size float32) ui.Element {
-	return ui.Box(c).Size(size, size).Shrink(0).Center().Children(func() {
-		ui.Icon(c, ic.SVG).Size(size*0.82, size*0.82).TextColor(col)
+func glyph(ic *icons.Icon, col style.Color, size float32) ui.Element {
+	return ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Icon(ic.SVG).Style(style.Width(size*0.82), style.Height(size*0.82), style.TextColor(col))
 	})
 }
 
 // dot is a status dot.
-func dot(c *ui.Context, col ui.Color) ui.Element {
-	return ui.Box(c).Size(7, 7).Shrink(0).Radius(3.5).Background(col)
+func dot(col style.Color) ui.Element {
+	return ui.Box().Style(style.Width(7), style.Height(7), style.NoShrink(true), style.Radius(3.5), style.Background(col))
 }
 
 // card is a rounded inset card on the canvas: a group of settings, a
 // pane. Its children go in fn.
-func card(c *ui.Context, tok theme.Tokens) ui.Element {
-	el := ui.Column(c).Radius(theme.RadiusCard).Background(tok.Inset).Border(1, tok.Line)
+func card(tok theme.Tokens) ui.Element {
+	el := ui.Column().Style(style.Radius(theme.RadiusCard), style.Background(tok.Inset), style.BorderWidth(1), style.BorderColor(tok.Line))
 	return tok.Card.On(el)
 }
 
 // pill is a capsule text button: quiet (a tint of the text) or primary
-// (the accent), for the actions of a dialog or a form. It returns whether
-// it was clicked while enabled.
-func pill(c *ui.Context, label string, primary, danger, disabled bool) bool {
-	el, ok := pillEl(c, label, primary, danger, disabled)
-	_ = el
-	return ok
-}
-
-// pillEl is pill, and the element, so a dialog can hold focus on it.
-func pillEl(c *ui.Context, label string, primary, danger, disabled bool) (ui.Element, bool) {
-	tok := currentTokens(c)
-	b := ui.ButtonBase(c.Key("pill:"+label)).Label(label).Padding(6, 14).Radius(theme.Capsule).Disabled(disabled).
-		AlignItems(ui.Center).Justify(ui.Center).MinWidth(72)
-	fg := tok.Text
+// (the accent), for the actions of a dialog or a form. It runs onClick
+// when clicked while enabled; label and disabled are values, or functions
+// of the app's fields, which it follows.
+func pill[L textValue, V boolValue](label L, primary, danger bool, disabled V, onClick func()) ui.Element {
+	tok := currentTokens()
+	fg, rest, over, press := tok.Text, tok.Fill, tok.Text.Alpha(0.10), tok.Text.Alpha(0.14)
 	switch {
 	case primary:
-		fg = tok.AccentText
-		switch {
-		case b.Pressed():
-			b.Background(tok.AccentPressed)
-		case b.Hovered():
-			b.Background(tok.AccentHover)
-		default:
-			b.Background(tok.Accent)
-		}
-	default:
-		if danger {
-			fg = tok.Danger
-		}
-		switch {
-		case b.Pressed():
-			b.Background(tok.Text.Alpha(0.14))
-		case b.Hovered():
-			b.Background(tok.Text.Alpha(0.10))
-		default:
-			b.Background(tok.Fill)
-		}
+		fg, rest, over, press = tok.AccentText, tok.Accent, tok.AccentHover, tok.AccentPressed
+	case danger:
+		fg = tok.Danger
 	}
-	if disabled {
-		b.Opacity(0.45)
-	} else {
-		b.Cursor(ui.CursorPointer)
-	}
-	b.Children(func() { ui.Text(c, label).FontSize(theme.Body).FontWeight(500).TextColor(fg).SingleLine() })
-	return b, b.Clicked() && !disabled
+	return ui.ButtonBase().Label(followText(label)).Disabled(follow(disabled)).OnClick(onClick).
+		Style(style.Padding(6, 14), style.Radius(theme.Capsule), style.Align(style.Center), style.Justify(style.Center), style.MinWidth(72),
+			style.Background(rest), style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(over)), style.Pressed(style.Background(press)),
+			style.Disabled(style.Background(rest), style.Opacity(0.45), style.Cursor(style.CursorDefault))).
+		Children(func() {
+			ui.Text(followText(label)).Style(style.FontSize(theme.Body), style.FontWeight(500), style.TextColor(fg), style.SingleLine(true))
+		})
 }
 
-// currentTokens are the tokens of the theme in use.
-func currentTokens(c *ui.Context) theme.Tokens {
-	if c.Theme().Dark {
+// windowTheme is the theme in use, read once: a view reads it as it is
+// made, and the window makes its views anew as the theme changes.
+func windowTheme() *ui.Theme { return ui.Untrack(ui.Current().Theme) }
+
+// currentTokens are the tokens of the theme in use, read once as
+// windowTheme is.
+func currentTokens() theme.Tokens {
+	if windowTheme().Dark {
 		return theme.DarkTokens()
 	}
 	return theme.LightTokens()
 }
 
 // sheetTitle is the title of a dialog or sheet.
-func sheetTitle(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(theme.Title2).FontWeight(600)
+func sheetTitle(s string) {
+	ui.Text(s).Style(style.FontSize(theme.Title2), style.FontWeight(600))
 }
 
-// sheet styles the panel MyGo's Modal returns as a sheet: the larger
-// radius, a hairline and a lifted shadow.
+// sheet styles the panel of a dialog as a sheet: the larger radius, a
+// hairline and a lifted shadow.
 func sheet(el ui.Element, tok theme.Tokens) ui.Element {
-	el.Radius(theme.RadiusSheet).Background(tok.Inset).Border(1, tok.GlassEdge).Padding(theme.Space(6))
-	return tok.Lift.On(el)
+	return el.Style(style.Radius(theme.RadiusSheet), style.Background(tok.Inset), style.BorderWidth(1), style.BorderColor(tok.GlassEdge),
+		style.Padding(theme.Space(6)), tok.Lift.Attr())
 }
 
-// stickyModal is ui.Modal for a sheet holding typing or choices worth
+// modal shows a sheet over the dimmed window while *open, whose panel fn
+// styles and fills. A click beside it closes it.
+func modal(open *bool, fn func(panel ui.Element)) { modalOf(open, false, fn) }
+
+// stickyModal is modal for a sheet holding typing or choices worth
 // keeping: a click on the dimmed window around it, easily a slip, leaves
 // it open, while Escape and its own buttons still close it.
-func stickyModal(c *ui.Context, open *bool, fn func()) ui.Element {
-	t := c.Theme()
-	w, h := c.Size()
-	missed := false
-	panel := ui.DialogBase(c, open, func(back, panel ui.Element) {
-		missed = back.Clicked()
-		// Modal's own look.
-		back.Background(ui.RGBA(0, 0, 0, 0.4))
-		panel.Padding(t.Space(5)).Gap(t.Space(3)).Radius(t.Space(2.5)).Background(t.Background).
-			MaxWidth(w - t.Space(10)).MaxHeight(h - t.Space(10))
-		panel.Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.3))
-		fn()
+func stickyModal(open *bool, fn func(panel ui.Element)) { modalOf(open, true, fn) }
+
+func modalOf(open *bool, sticky bool, fn func(panel ui.Element)) {
+	c := ui.Current()
+	t := windowTheme()
+	size := c.Size()
+	shown, run := bind(open), here()
+	ui.DialogBase(shown, func(back, panel ui.Element) {
+		back.Style(style.Background(style.RGBA(0, 0, 0, 0.4)))
+		if sticky {
+			// Taking the press, it is not outside the dialog.
+			back.OnPress(func(bool) {}).KeepFocus()
+		}
+		panel.Style(style.Padding(t.Space(5)), style.Gap(t.Space(3)), style.Radius(t.Space(2.5)), style.Background(t.Background),
+			style.MaxWidth(func() style.Length { return style.Px(size.Get().Width - t.Space(10)) }),
+			style.MaxHeight(func() style.Length { return style.Px(size.Get().Height - t.Space(10)) }),
+			style.Shadow(style.BoxShadow{Y: 10, Blur: 30, Color: style.RGBA(0, 0, 0, 0.3)}))
+		run(func() {
+			if a := view.a; a != nil {
+				a.observe(panel)
+			}
+			fn(panel)
+		})
 	})
-	if missed {
-		*open = true
-	}
-	return panel
 }
 
 // scrollGutter is the room a vertical Scroll keeps at its end for its
@@ -183,26 +175,19 @@ var scrollGutter = theme.Space(4.5)
 // the content stays as wide as the column, in line with the title and the
 // buttons. The column must have that much padding at its end.
 func sheetScroll(el ui.Element) ui.Element {
-	return el.AlignSelf(ui.Stretch).MarginEnd(-scrollGutter).PaddingEnd(scrollGutter)
+	return el.Style(style.AlignSelf(style.Stretch), style.MarginEnd(-scrollGutter), style.PaddingEnd(scrollGutter))
 }
 
-// scrollGutterKey keys the state gutterScroll keeps on a Scroll.
-type scrollGutterKey struct{}
-
 // gutterScroll keeps the content of a vertical Scroll with no padding to
-// spare, as a menu's, clear of its scroll bar while it has one: while the
-// content overflowed in the last frame. A Scroll that just appeared asks
-// for a second frame, which knows.
-func gutterScroll(c *ui.Context, el ui.Element) ui.Element {
-	st := ui.Local(el, scrollGutterKey{}, func() *ui.ScrollState {
-		c.AnimationFrame()
-		return &ui.ScrollState{}
-	})
-	el.TrackScroll(*st)
-	if (*st).MaxY > 0 {
-		el.PaddingEnd(scrollGutter)
-	}
-	return el
+// spare, as a menu's, clear of its scroll bar while its content overflows.
+func gutterScroll(el ui.Element) ui.Element {
+	st := ui.NewScrollState()
+	return el.TrackScroll(st).Style(style.PaddingEnd(func() float32 {
+		if st.MaxY() > 0 {
+			return scrollGutter
+		}
+		return 0
+	}))
 }
 
 // focusHold keeps the keyboard on a dialog's first field for a moment
@@ -218,16 +203,35 @@ type focusHold struct {
 
 const focusHoldFor = 600 * time.Millisecond
 
-// apply focuses in while key is new or the hold lasts.
-func (h *focusHold) apply(c *ui.Context, key any, in ui.Element) {
+// release ends the hold of key, which is new again after it.
+func (h *focusHold) release(key any) {
+	if h.key == key {
+		h.key = nil
+	}
+}
+
+// apply focuses in, just made, and again as something else takes the
+// focus within focusHoldFor of key being new, unless another key does.
+func (h *focusHold) apply(key any, in ui.Element) {
+	c := ui.Current()
 	now := c.Now()
 	if key != h.key {
 		h.key, h.until = key, now.Add(focusHoldFor)
 	}
-	if now.Before(h.until) {
+	if !now.Before(h.until) {
+		return
+	}
+	in.AutoFocus()
+	until := h.until
+	var again func()
+	again = func() {
+		if h.key != key || !in.Valid() || !c.Now().Before(until) {
+			return
+		}
 		if !in.Focused() {
 			in.Focus()
 		}
-		c.After(50 * time.Millisecond)
+		c.After(50*time.Millisecond, again)
 	}
+	c.After(50*time.Millisecond, again)
 }

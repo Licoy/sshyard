@@ -27,7 +27,7 @@ func TestOpenQuestionsEscapeName(t *testing.T) {
 			} else {
 				a.editFile(fc, true, tc.path, 2<<30, false)
 			}
-			tt.Frame()
+			frame(tt)
 			found := false
 			for _, s := range tt.Texts() {
 				if strings.Contains(s, tc.want) {
@@ -41,7 +41,7 @@ func TestOpenQuestionsEscapeName(t *testing.T) {
 				t.Errorf("no %q in %q", tc.want, tt.Texts())
 			}
 			mustClick(t, tt, "Cancel")
-			tt.Frame()
+			frame(tt)
 		})
 	}
 }

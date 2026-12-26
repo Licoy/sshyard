@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
+
 	"io/fs"
 	"slices"
 
@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 )
@@ -63,39 +64,38 @@ func (q *quickDeleteAsk) current(a *App, cn *conn) bool {
 }
 
 // quickDeleteSheet is the delete dialog asking msg where the quick delete
-// q can be chosen; it returns whether the user confirmed.
-func quickDeleteSheet(c *ui.Context, open *bool, q *quickDeleteAsk, msg string, m locales.Messages) bool {
-	tok, confirmed := currentTokens(c), false
-	sheet(ui.Modal(c.Key("del"), open, func() {
-		ui.Column(c).Gap(theme.Space(3)).Width(theme.Space(100)).Children(func() {
-			ui.Row(c).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-				softTile(c, icons.Delete, tok.Danger, theme.Space(8))
-				ui.Text(c, m.DeleteItem()).FontSize(theme.Title3).FontWeight(600).Shrink(1)
+// q can be chosen; do runs as the user confirms.
+func quickDeleteSheet(open *bool, q *quickDeleteAsk, msg string, m locales.Messages, do func()) {
+	tok := currentTokens()
+	modal(open, func(panel ui.Element) {
+		sheet(panel, tok)
+		ui.Column().Style(style.Gap(theme.Space(3)), style.Width(theme.Space(100))).Children(func() {
+			ui.Row().Style(style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+				softTile(icons.Delete, tok.Danger, theme.Space(8))
+				ui.Text(m.DeleteItem()).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.Shrink(1))
 			})
-			ui.Text(c, msg).Wrap()
-			formCheckbox(c.Key("quick"), &q.on, m.QuickDeleteOption())
-			if q.on {
-				ui.Text(c, m.QuickDeleteNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Wrap()
-				formCheckbox(c.Key("progress"), &q.detailed, m.QuickDeleteProgress())
-				if q.detailed {
-					ui.Text(c, m.QuickDeleteHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted).Wrap()
-				}
-			}
-			ui.Row(c).Gap(theme.Space(2)).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
+			ui.Text(msg)
+			formCheckbox(&q.on, m.QuickDeleteOption())
+			show(func() bool { return q.on }, func() {
+				ui.Text(m.QuickDeleteNote()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				formCheckbox(&q.detailed, m.QuickDeleteProgress())
+				show(func() bool { return q.detailed }, func() {
+					ui.Text(m.QuickDeleteHint()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				})
+			})
+			ui.Row().Style(style.Gap(theme.Space(2))).Children(func() {
+				ui.Spacer()
+				pill(m.Cancel(), false, false, false, func() {
 					*open = false
-				}
+				})
 				// Enter deletes, as in the dialog without the choice.
-				del, clicked := pillEl(c, m.Delete(), false, true, false)
-				del.AutoFocus()
-				if clicked {
-					confirmed, *open = true, false
-				}
+				pill(m.Delete(), false, true, false, func() {
+					*open = false
+					do()
+				}).AutoFocus()
 			})
 		})
-	}), tok)
-	return confirmed
+	})
 }
 
 // startQuickDelete runs the quick delete q the user confirmed, once: it is
@@ -181,20 +181,31 @@ type quickDeleteProgress struct {
 	done, total int64
 }
 
-func (p *quickDeleteProgress) view(c *ui.Context, tok theme.Tokens, m locales.Messages) {
+func (p *quickDeleteProgress) view(tok theme.Tokens, m locales.Messages) {
 	col := tok.Accent
-	ui.Row(c.Key("deleting")).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(col.Alpha(0.12)).Border(1, col.Alpha(0.22)).Children(func() {
-		ui.Icon(c, icons.Delete.SVG).Size(theme.Space(4), theme.Space(4)).TextColor(col)
-		text := m.QuickDeleting()
-		if p.detailed && p.total == 0 {
-			text = m.QuickDeleteCounting()
+	ui.Row().Key("deleting").Style(style.Width(style.Fill), style.Padding(theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(col.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(col.Alpha(0.22))).Children(func() {
+		ui.Icon(icons.Delete.SVG).Style(style.Width(theme.Space(4)), style.Height(theme.Space(4)), style.TextColor(col))
+		text := func() string {
+			text := m.QuickDeleting()
+			if p.detailed && p.total == 0 {
+				text = m.QuickDeleteCounting()
+			}
+			return text
 		}
-		ui.Text(c, text).FontSize(theme.Footnote).Shrink(1)
-		if p.total > 0 {
-			percent := min(int64(99), p.done*100/p.total)
-			ui.Progress(c, float64(percent)/100).Grow(1)
-			ui.Text(c, fmt.Sprintf("%d%% (%d / %d)", percent, p.done, p.total)).FontSize(theme.Caption)
-		}
+		ui.Text(val(text)).Style(style.FontSize(theme.Footnote), style.Shrink(1))
+		show(func() bool { return p.total > 0 }, func() {
+			percent := func() int64 { return min(int64(99), p.done*100/p.total) }
+			ui.ProgressBar(val(func() float64 { return float64(percent()) / 100 })).Style(style.Grow(1))
+			{
+				type made struct {
+					a int64
+					b int64
+					c int64
+				}
+				anew(func() made { return made{percent(), p.done, p.total} }, func(v made) {
+					ui.Textf("%d%% (%d / %d)", percent(), p.done, p.total).Style(style.FontSize(theme.Caption))
+				})
+			}
+		})
 	})
 }

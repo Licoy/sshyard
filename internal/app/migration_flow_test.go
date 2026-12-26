@@ -31,15 +31,15 @@ func TestMigrationNativeFileFlow(t *testing.T) {
 	a.p.PickFiles = func(string, ...string) ([]string, error) { return []string{path}, nil }
 	m := locales.In("en")
 	a.openSettings(prefAppearance)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.Migration())
-	tt.Frame()
+	frame(tt)
 	if a.prefNow() != prefMigration {
 		t.Fatal("navigation did not open migration")
 	}
 	a.p.PickFolder = func(string, string) (string, error) { return "", nil }
-	tt.Scroll(800, 600, 0, 500)
-	tt.Frame()
+	tt.Scroll(ui.Point{X: 800, Y: 600}, 0, 500)
+	frame(tt)
 	mustClick(t, tt, m.MigrationChooseSourceFiles("mRemoteNG"))
 	waitFor(t, tt, "migration preview", func() bool { return a.migration != nil && !a.migration.reading && len(a.migration.rows) == 1 })
 	mustClick(t, tt, m.ImportButton("1"))
@@ -62,14 +62,14 @@ func TestMigrationUnlockCancelPreservesDraft(t *testing.T) {
 	f := migrationDraft(a, e)
 	f.saveSecrets = true
 	a.migration, a.migrationOpen = f, true
-	tt.Frame()
+	frame(tt)
 	a.startMigrationSave(locales.In("en"))
 	waitFor(t, tt, "migration authorization failure", func() bool { return a.unlock.modal })
 	// Render the actual unlock modal alone so its Cancel has a unique target.
-	unlock := ui.NewTester(func(c *ui.Context) { a.unlockModal(c, locales.In("en"), currentTokens(c)) }, 700, 500)
-	unlock.Frame()
+	unlock := newTester(t, func() { a.unlockModal(locales.In("en"), currentTokens()) }, 700, 500)
+	frame(unlock)
 	mustClick(t, unlock, locales.In("en").Cancel())
-	unlock.Frame()
+	frame(unlock)
 	if a.migration != f || f.saving || string(f.rows[0].entry.Password) != "transient" || a.unlock.after != nil || a.store.Len() != 0 {
 		t.Fatal("cancel lost draft or wrote data")
 	}

@@ -45,7 +45,7 @@ func waitChallenge(t *testing.T, a *App, tt interface{ Frame() }) *challengeAsk 
 			t.Fatal("no login questions asked")
 		}
 		time.Sleep(10 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 	}
 	return a.challenges[0]
 }
@@ -99,7 +99,7 @@ func TestChallengeSheetAnswersOneTimePassword(t *testing.T) {
 	if !errors.Is(st.Err, session.ErrChallengeCanceled) || a.errText(m, h, st.Err) != m.ErrChallengeCanceled("bastion") {
 		t.Fatalf("canceled: %v", st.Err)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.prompt != nil || len(a.challenges) != 0 {
 		t.Fatal("canceling asked again")
 	}
@@ -139,7 +139,7 @@ func TestChallengeAskerEnds(t *testing.T) {
 				t.Fatal("the question still waits")
 			}
 			time.Sleep(10 * time.Millisecond)
-			tt.Frame()
+			frame(tt)
 		}
 	}
 

@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -245,183 +246,233 @@ func (a *App) startInstall(m locales.Messages, f *installForm, h assets.Host) {
 	}()
 }
 
-func (a *App) installView(c *ui.Context, m locales.Messages) {
-	f := a.install
-	if f == nil {
-		return
-	}
-	h, ok := a.store.Get(f.hostID)
-	if !ok {
-		a.install, a.installing = nil, false
-		return
-	}
-	tok := currentTokens(c)
-	choices := a.keyCredentials(m)
-	if f.cred == "" && len(choices) > 0 {
-		f.cred = choices[0].label
-		for _, ch := range choices {
-			if h.Auth == assets.AuthCredential && ch.cred == h.CredentialID {
-				f.cred = ch.label
-			}
+func (a *App) installView(m locales.Messages) {
+	c := ui.Current()
+	anew(func() *installForm { return a.install }, func(f *installForm) {
+		if f == nil {
+			return
 		}
-	}
-	sheet(ui.Modal(c, &a.installing, func() {
-		ui.Column(c).Gap(16).Width(480).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.InstallKey, tok.Tint(h.ID), 36)
-				ui.Column(c).Gap(1).Shrink(1).Children(func() {
-					sheetTitle(c, m.InstallKeyTitle())
-					ui.Text(c, h.Label()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
+		h := func() assets.Host { v, _ := a.store.Get(f.hostID); return v }
+		ok := func() bool { _, v := a.store.Get(f.hostID); return v }
+		when(func() bool { return !ok() }, func() { a.install, a.installing = nil, false })
+		show(ok, func() {
+			tok := currentTokens()
+			choices := func() []authChoice { return a.keyCredentials(m) }
+			when(func() bool { return f.cred == "" && len(choices()) > 0 }, func() {
+				f.cred = choices()[0].label
+				for _, ch := range choices() {
+					if h().Auth == assets.AuthCredential && ch.cred == h().CredentialID {
+						f.cred = ch.label
+					}
+				}
+			})
+			modal(&a.installing, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(16), style.Width(480)).Children(func() {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						anew(func() style.Color { return tok.Tint(h().ID) }, func(v style.Color) {
+							tile(icons.InstallKey, v, 36)
+						})
+						ui.Column().Style(style.Gap(1), style.Shrink(1)).Children(func() {
+							sheetTitle(m.InstallKeyTitle())
+							ui.Text(val(func() string { return h().Label() })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true))
+						})
+					})
+					ui.Text(val(func() string { return m.InstallKeyNote(h().Label()) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+					show(func() bool { return len(choices()) == 0 }, func() {
+						ui.Text(m.InstallNoKeys()).Style(style.FontSize(theme.Body))
+					}, func() {
+						ui.Form(func() {
+							ui.Field(m.AuthKey(), func() {
+								labels := func() []string {
+									var labels []string
+									for _, ch := range choices() {
+										labels = append(labels, ch.label)
+									}
+									return labels
+								}
+								formSelectContent(&f.cred, labels, selectText).Label(m.AuthKey()).OnChange(func() {
+									f.res, f.needPassphrase, f.passphrase = nil, false, ""
+								})
+							})
+							show(func() bool { return f.needPassword }, func() {
+								ui.Field(m.FieldPassword(), func() {
+									in := formTextInput(&f.password).Password(true).Placeholder(m.InstallLoginPassword(h().User + "@" + h().Address))
+									a.installHold.apply("pw", in.Element)
+									in.OnSubmit(func() {
+										if !f.busy {
+											a.startInstall(m, f, h())
+										}
+									})
+								})
+							})
+							show(func() bool { return f.needPassphrase }, func() {
+								ui.Field(m.FieldPassphrase(), func() {
+									in := formTextInput(&f.passphrase).Password(true)
+									a.installHold.apply("pp", in.Element)
+									in.OnSubmit(func() {
+										if !f.busy {
+											a.startInstall(m, f, h())
+										}
+									})
+								})
+							})
+						})
+					})
+					show(func() bool {
+						u := f.unknown
+						return u != nil
+					}, func() {
+						anew(func() *session.UnknownHostError { return f.unknown }, func(u *session.UnknownHostError) {
+							ui.Text(val(func() string { return m.HostKeyUnknown(h().Label(), u.Key.Type(), u.Fingerprint) })).Style(style.FontSize(theme.Footnote))
+						})
+					})
+					show(func() bool {
+						ch := f.changed
+						return ch != nil
+					}, func() {
+						anew(func() *session.HostKeyChangedError { return f.changed }, func(ch *session.HostKeyChangedError) {
+							anew(func() string { return a.pv(h().Label()) }, func(v string) {
+								hostKeyChangeDetails(m, tok, v, ch)
+							})
+						})
+					})
+					anewValue(h, func(v assets.Host) {
+						a.installResultView(m, tok, f, v)
+					})
+					ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+					ui.Row().Style(style.Gap(8)).Children(func() {
+						ui.Spacer()
+						anew(func() *installResult { return f.res }, func(r *installResult) {
+							show(func() bool {
+								return r.ok() && r.canSwitch() && !(h().Auth == assets.AuthCredential && h().CredentialID == r.credID)
+							}, func() {
+								pill(m.KeepCurrent(), false, false, false, func() {
+									a.installing = false
+								})
+								pill(m.SwitchAuth(), true, false, false, func() {
+									if err := a.SwitchToKey(h().ID, r.credID, r.user); err != nil {
+										c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
+									} else if cr, ok := a.store.Credential(r.credID); ok {
+										c.AddToast(ui.Toast{Title: m.HostSwitched(h().Label(), cr.Name)})
+									}
+									a.installing = false
+								})
+							}, func() {
+								show(func() bool { return r != nil && (r.ok() || r.verifyErr != nil) }, func() {
+									pill(m.Close(), false, false, false, func() {
+										a.installing = false
+									})
+								}, func() {
+									pill(m.Cancel(), false, false, false, func() {
+										a.installing = false
+									})
+									show(func() bool {
+										u := f.unknown
+										return u != nil
+									}, func() {
+										anew(func() *session.UnknownHostError { return f.unknown }, func(u *session.UnknownHostError) {
+											pill(m.TrustAndConnect(), true, false, false, func() {
+												if err := a.known.Add(u.Host, u.Key); err != nil {
+													c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
+													return
+												}
+												a.startInstall(m, f, h())
+											})
+										})
+									}, func() {
+										show(func() bool {
+											ch := f.changed
+											return ch != nil
+										}, func() {
+											anew(func() *session.HostKeyChangedError { return f.changed }, func(ch *session.HostKeyChangedError) {
+												pill(m.TrustNewKeyAndConnect(), false, true, false, func() {
+													if err := a.known.Replace(ch.Host, ch.Key); err != nil {
+														c.AddToast(ui.Toast{Title: knownHostsErrorText(m, err), Type: "error"})
+														return
+													}
+													a.reconnectHostKeyChanged(ch.Host)
+													a.startInstall(m, f, h())
+												})
+											})
+										}, func() {
+											label := func() string {
+												label := m.Install()
+												if f.busy {
+													label = m.Installing()
+												}
+												return label
+											}
+											pill(label, true, false, func() bool { return f.busy || len(choices()) == 0 }, func() {
+												a.startInstall(m, f, h())
+											})
+										})
+									})
+								})
+							})
+						})
+					})
 				})
 			})
-			ui.Text(c, m.InstallKeyNote(h.Label())).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			if len(choices) == 0 {
-				ui.Text(c, m.InstallNoKeys()).FontSize(theme.Body)
-			} else {
-				ui.Form(c, func() {
-					ui.Field(c, m.AuthKey(), func() {
-						var labels []string
-						for _, ch := range choices {
-							labels = append(labels, ch.label)
-						}
-						if formSelect(c.Key("ik:cred"), &f.cred, labels).Label(m.AuthKey()).Changed() {
-							f.res, f.needPassphrase, f.passphrase = nil, false, ""
-						}
-					})
-					if f.needPassword {
-						ui.Field(c, m.FieldPassword(), func() {
-							in := formTextInput(c.Key("ik:pw"), &f.password).Password().Placeholder(m.InstallLoginPassword(h.User + "@" + h.Address))
-							a.installHold.apply(c, "pw", in)
-							if in.Submitted() && !f.busy {
-								a.startInstall(m, f, h)
-							}
-						})
-					}
-					if f.needPassphrase {
-						ui.Field(c, m.FieldPassphrase(), func() {
-							in := formTextInput(c.Key("ik:pp"), &f.passphrase).Password()
-							a.installHold.apply(c, "pp", in)
-							if in.Submitted() && !f.busy {
-								a.startInstall(m, f, h)
-							}
-						})
-					}
-				})
-			}
-			if u := f.unknown; u != nil {
-				ui.Text(c, m.HostKeyUnknown(h.Label(), u.Key.Type(), u.Fingerprint)).FontSize(theme.Footnote)
-			}
-			if ch := f.changed; ch != nil {
-				hostKeyChangeDetails(c, m, tok, a.pv(h.Label()), ch)
-			}
-			a.installResultView(c, m, tok, f, h)
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				r := f.res
-				if r.ok() && r.canSwitch() && !(h.Auth == assets.AuthCredential && h.CredentialID == r.credID) {
-					if pill(c, m.KeepCurrent(), false, false, false) {
-						a.installing = false
-					}
-					if pill(c, m.SwitchAuth(), true, false, false) {
-						if err := a.SwitchToKey(h.ID, r.credID, r.user); err != nil {
-							c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
-						} else if cr, ok := a.store.Credential(r.credID); ok {
-							c.AddToast(ui.Toast{Title: m.HostSwitched(h.Label(), cr.Name)})
-						}
-						a.installing = false
-					}
-					return
-				}
-				if r != nil && (r.ok() || r.verifyErr != nil) {
-					if pill(c, m.Close(), false, false, false) {
-						a.installing = false
-					}
-					return
-				}
-				if pill(c, m.Cancel(), false, false, false) {
-					a.installing = false
-				}
-				if u := f.unknown; u != nil {
-					if pill(c, m.TrustAndConnect(), true, false, false) {
-						if err := a.known.Add(u.Host, u.Key); err != nil {
-							c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
-							return
-						}
-						a.startInstall(m, f, h)
-					}
-					return
-				}
-				if ch := f.changed; ch != nil {
-					if pill(c, m.TrustNewKeyAndConnect(), false, true, false) {
-						if err := a.known.Replace(ch.Host, ch.Key); err != nil {
-							c.AddToast(ui.Toast{Title: knownHostsErrorText(m, err), Type: "error"})
-							return
-						}
-						a.reconnectHostKeyChanged(ch.Host)
-						a.startInstall(m, f, h)
-					}
-					return
-				}
-				label := m.Install()
-				if f.busy {
-					label = m.Installing()
-				}
-				if pill(c, label, true, false, f.busy || len(choices) == 0) {
-					a.startInstall(m, f, h)
-				}
+			when(func() bool { return !a.installing }, func() {
+				a.install = nil
 			})
 		})
-	}), tok)
-	if !a.installing {
-		a.install = nil
-	}
+	})
 }
 
-func (a *App) installResultView(c *ui.Context, m locales.Messages, tok theme.Tokens, f *installForm, h assets.Host) {
-	r := f.res
-	if r == nil {
-		return
-	}
-	text := func(s string, col ui.Color) { ui.Text(c, s).FontSize(theme.Footnote).TextColor(col) }
-	if r.err != nil {
-		detail := a.errText(m, h, r.err)
-		var ke error
-		for _, e := range []error{keys.ErrPassphraseWrong, keys.ErrCorrupt} {
-			if errors.Is(r.err, e) {
-				ke = e
+func (a *App) installResultView(m locales.Messages, tok theme.Tokens, f *installForm, h assets.Host) {
+	anew(func() *installResult { return f.res }, func(r *installResult) {
+		if r == nil {
+			return
+		}
+		text := func(s string, col style.Color) {
+			ui.Text(s).Style(style.FontSize(theme.Footnote), style.TextColor(col))
+		}
+		show(func() bool { return r.err != nil }, func() {
+			detail := a.errText(m, h, r.err)
+			for _, e := range []error{keys.ErrPassphraseWrong, keys.ErrCorrupt} {
+				if errors.Is(r.err, e) {
+					detail = keyError(m, e)
+				}
 			}
-		}
-		if ke != nil {
-			detail = keyError(m, ke)
-		}
-		text(m.InstallFailed(detail), tok.Danger)
-		return
-	}
-	if r.added {
-		text(m.InstallAdded(), tok.Text)
-	} else {
-		text(m.InstallAlready(), tok.Text)
-	}
-	if r.verifyErr != nil {
-		text(m.InstallVerifyFailed(a.errText(m, h, r.verifyErr)), tok.Danger)
-		text(m.InstallHints(), tok.TextMuted)
-		return
-	}
-	text(m.InstallVerified(), tok.Text)
-	if r.keyUser != "" {
-		text(m.InstallOtherUser(r.user, r.keyUser), tok.TextMuted)
-		return
-	}
-	if !r.canSwitch() {
-		text(m.InstallOtherHostUser(r.user, r.switchUser), tok.TextMuted)
-		return
-	}
-	if !(h.Auth == assets.AuthCredential && h.CredentialID == r.credID) {
-		name := r.credID
-		if cr, ok := a.store.Credential(r.credID); ok {
-			name = cr.Name
-		}
-		ui.Text(c, m.SwitchToCredential(h.Label(), name)).FontSize(theme.Body).FontWeight(500)
-	}
+			text(m.InstallFailed(detail), tok.Danger)
+		}, func() {
+			show(func() bool { return r.added }, func() {
+				text(m.InstallAdded(), tok.Text)
+			}, func() {
+				text(m.InstallAlready(), tok.Text)
+			})
+			show(func() bool { return r.verifyErr != nil }, func() {
+				anew(func() string { return m.InstallVerifyFailed(a.errText(m, h, r.verifyErr)) }, func(v string) {
+					text(v, tok.Danger)
+				})
+				text(m.InstallHints(), tok.TextMuted)
+			}, func() {
+				text(m.InstallVerified(), tok.Text)
+				show(func() bool { return r.keyUser != "" }, func() {
+					anew(func() string { return m.InstallOtherUser(r.user, r.keyUser) }, func(v string) {
+						text(v, tok.TextMuted)
+					})
+				}, func() {
+					show(func() bool { return !r.canSwitch() }, func() {
+						anew(func() string { return m.InstallOtherHostUser(r.user, r.switchUser) }, func(v string) {
+							text(v, tok.TextMuted)
+						})
+					}, func() {
+						show(func() bool { return !(h.Auth == assets.AuthCredential && h.CredentialID == r.credID) }, func() {
+							name := func() string {
+								name := r.credID
+								if cr, ok := a.store.Credential(r.credID); ok {
+									name = cr.Name
+								}
+								return name
+							}
+							ui.Text(val(func() string { return m.SwitchToCredential(h.Label(), name()) })).Style(style.FontSize(theme.Body), style.FontWeight(500))
+						})
+					})
+				})
+			})
+		})
+	})
 }

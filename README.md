@@ -112,9 +112,9 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
 
 Run SSHYard as your normal desktop user, without root or `sudo`. Saving and unlocking credentials requires libsecret 0.19 or newer (`libsecret-1.so.0`), your user's session D-Bus, and an available, unlocked [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) provider, such as GNOME Keyring or another compatible provider configured for your desktop. Installing libsecret alone does not provide a running Secret Service. The system service stores SSHYard's master key; credentials remain encrypted locally in `secrets.enc`.
 
-- **Debian / Ubuntu:** the `.deb` declares `libsecret-1-0 (>= 0.19)` alongside GTK; install through a dependency-resolving package manager, for example `sudo apt install ./sshyard_<version>_amd64.deb`, using the actual downloaded filename
-- **Arch Linux:** the generated `PKGBUILD` declares `libsecret` and `gtk3`; MyGo's Debian-to-Arch mapping drops version constraints, so ensure libsecret is at least 0.19
-- **Archive / `install.sh`:** installation is per-user under `~/.local` and does not automatically install libsecret, GTK or a Secret Service provider; arrange these dependencies first, and do not run the script as root
+- **Debian / Ubuntu:** the `.deb` declares `libsecret-1-0 (>= 0.19)` alongside GTK 4.14 or newer (`libgtk-4-1 (>= 4.14)`, so Ubuntu 24.04, Debian 13 or later); install through a dependency-resolving package manager, for example `sudo apt install ./sshyard_<version>_amd64.deb`, using the actual downloaded filename
+- **Arch Linux:** the generated `PKGBUILD` declares `libsecret` and `gtk4`; MyGo's Debian-to-Arch mapping drops version constraints, so ensure libsecret is at least 0.19 and GTK at least 4.14
+- **Archive / `install.sh`:** installation is per-user under `~/.local` and does not automatically install libsecret, GTK 4.14 or a Secret Service provider; arrange these dependencies first, and do not run the script as root
 
 Missing system packages or a tenant policy disabling session D-Bus / Secret Service may require an administrator to resolve. Use your desktop's existing keyring manager to unlock its collection when needed. SSHYard uses native UI and does not require WebKitGTK.
 

@@ -8,85 +8,113 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) serviceSheet(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn, s *servicesState, d *serviceDetail) {
-	sheet(ui.Modal(c, &d.open, func() {
-		ui.Column(c).Gap(theme.Space(3)).Width(660).Children(func() {
-			ui.Row(c).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-				softTile(c, icons.Services, tok.Accent, 32)
-				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					sheetTitle(c, a.pv(d.unit.Name))
-					ui.Text(c, serviceGroup(m, d.unit)+" · "+a.pv(tc.host.Label())).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+func (a *App) serviceSheet(m locales.Messages, tok theme.Tokens, tc *conn, s *servicesState, d *serviceDetail) {
+	c := ui.Current()
+	modal(&d.open, func(panel ui.Element) {
+		sheet(panel, tok)
+		always(func() { a.readServiceDetail(tc, s, d) })
+		ui.Column().Style(style.Gap(theme.Space(3)), style.Width(660)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+				softTile(icons.Services, tok.Accent, 32)
+				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+					anew(func() string { return a.pv(d.unit.Name) }, func(v string) {
+						sheetTitle(v)
+					})
+					ui.Text(val(func() string { return serviceGroup(m, d.unit) + " · " + a.pv(tc.host.Label()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 				})
-				if d.running {
-					ui.Spinner(c)
-				}
-				if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.running}).Clicked(c, "refresh") {
+				show(func() bool { return d.running }, func() {
+					ui.Spinner()
+				})
+				liveIconButton(func() IconButton { return IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.running} }, func() {
 					d.at = time.Time{}
-				}
-				if iconButton(c, "close", icons.Close, m.Close()) {
+				})
+				iconButton(icons.Close, m.Close(), func() {
 					d.open = false
-				}
+				})
 			})
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space(2)).Children(func() {
-				changed := formSegmented(c.Key("view"), &d.tab, false, m.ServiceStatus(), m.ServiceLogs()).Label(m.ServiceDetails()).Changed()
-				ui.Spacer(c)
-				if d.tab == 1 {
-					changed = formSegmented(c.Key("lines"), &d.lines, false, "50", "100", "200", "500").Label(m.ServiceLines()).Changed() || changed
-				}
-				if changed {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.Space(2))).Children(func() {
+				changed := func() {
 					d.gen++
 					d.text, d.partial, d.err, d.at, d.running = "", false, nil, time.Time{}, false
 				}
-			})
-			a.readServiceDetail(c, tc, s, d)
-			ui.Scroll(c.Key("body" + strconv.Itoa(d.tab))).Height(360).FillWidth().Radius(theme.RadiusControl).Background(tok.Fill).Children(func() {
-				ui.Column(c).FillWidth().Padding(theme.Space(3)).Gap(theme.Space(2)).Children(func() {
-					switch {
-					case d.err != nil:
-						panelNote(c, tok, a.pv(serviceError(m, d.err)))
-					case d.text == "" && d.running:
-						panelNote(c, tok, m.MonitorWaiting())
-					case d.tab == 0:
-						if strings.HasSuffix(d.unit.Name, "@.service") {
-							panelNote(c, tok, m.ServiceTemplate())
-						}
-						a.serviceProperties(c, m, tok, d.text)
-					case strings.TrimSpace(d.text) == "" && !d.partial:
-						panelNote(c, tok, m.ServiceNoLogs())
-					default:
-						if d.partial {
-							panelNote(c, tok, m.ServiceLogsPartial())
-						}
-						ui.Text(c, a.pv(d.text)).Font(a.termFamily()).FontSize(theme.Caption).Selectable()
-					}
+				formSegmented(&d.tab, false, m.ServiceStatus(), m.ServiceLogs()).Label(m.ServiceDetails()).OnChange(changed)
+				ui.Spacer()
+				show(func() bool { return d.tab == 1 }, func() {
+					formSegmented(&d.lines, false, "50", "100", "200", "500").Label(m.ServiceLines()).OnChange(changed)
 				})
 			})
-			ui.Row(c).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-				formSwitch(c.Key("auto"), &d.auto).Label(m.ServiceAuto())
-				ui.Text(c, m.ServiceAuto()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-				ui.Spacer(c)
-				if d.tab == 1 {
-					if (IconButton{Icon: icons.Terminal, Label: m.ServiceFollow(), Disabled: a.snippetTarget() != tc}).Clicked(c, "follow") {
+			ui.ScrollView().Style(style.Height(360), style.Width(style.Fill), style.Radius(theme.RadiusControl), style.Background(tok.Fill)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(theme.Space(3)), style.Gap(theme.Space(2))).Children(func() {
+					anew(func() int {
+						switch {
+						case d.err != nil:
+							return 1
+						case d.text == "" && d.running:
+							return 2
+						case d.tab == 0:
+							return 3
+						case strings.TrimSpace(d.text) == "" && !d.partial:
+							return 4
+						default:
+							return 5
+						}
+					}, func(v int) {
+						switch v {
+						case 1: // d.err != nil
+							anew(func() string { return a.pv(serviceError(m, d.err)) }, func(v string) {
+								panelNote(tok, v)
+							})
+						case 2: // d.text == "" && d.running
+							panelNote(tok, m.MonitorWaiting())
+						case 3: // d.tab == 0
+							show(func() bool { return strings.HasSuffix(d.unit.Name, "@.service") }, func() {
+								panelNote(tok, m.ServiceTemplate())
+							})
+							anew(func() string { return d.text }, func(v string) {
+								a.serviceProperties(m, tok, v)
+							})
+						case 4: // strings.TrimSpace(d.text) == "" && !d.partial
+							panelNote(tok, m.ServiceNoLogs())
+						case 5: //
+							show(func() bool { return d.partial }, func() {
+								panelNote(tok, m.ServiceLogsPartial())
+							})
+							ui.Text(val(func() string { return a.pv(d.text) })).Style(style.FontSize(theme.Caption), style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) }))).Selectable()
+						}
+					})
+				})
+			})
+			ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+				formSwitch(&d.auto).Label(m.ServiceAuto())
+				ui.Text(m.ServiceAuto()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				ui.Spacer()
+				show(func() bool { return d.tab == 1 }, func() {
+					liveIconButton(func() IconButton {
+						return IconButton{Icon: icons.Terminal, Label: m.ServiceFollow(), Disabled: a.snippetTarget() != tc}
+					}, func() {
 						d.open = false
 						a.insertServiceCommand(s, tc, d.unit, "follow")
-					}
-				}
-				if (IconButton{Icon: icons.Copy, Label: m.Copy(), Disabled: d.text == "" || a.settings.Privacy}).Clicked(c, "copy") {
+					})
+				})
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Copy, Label: m.Copy(), Disabled: d.text == "" || a.settings.Privacy}
+				}, func() {
 					c.WriteClipboard(d.text)
 					c.AddToast(ui.Toast{Title: m.Copied(), Type: "success"})
-				}
-				if pill(c, m.Close(), true, false, false) {
+				})
+				pill(m.Close(), true, false, false, func() {
 					d.open = false
-				}
+				})
 			})
 		})
-	}), tok)
+	})
 }
 
-func (a *App) serviceProperties(c *ui.Context, m locales.Messages, tok theme.Tokens, text string) {
+func (a *App) serviceProperties(m locales.Messages, tok theme.Tokens, text string) {
 	props := map[string]string{}
 	for line := range strings.Lines(text) {
 		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
@@ -94,7 +122,7 @@ func (a *App) serviceProperties(c *ui.Context, m locales.Messages, tok theme.Tok
 		}
 	}
 	if desc := props["Description"]; desc != "" {
-		ui.Text(c, a.pv(desc)).FontSize(theme.Body).FontWeight(600).Selectable()
+		ui.Text(val(func() string { return a.pv(desc) })).Style(style.FontSize(theme.Body), style.FontWeight(600)).Selectable()
 	}
 	for _, p := range []struct{ key, label string }{
 		{"LoadState", m.ServiceColLoad()}, {"ActiveState", m.ServiceColActive()}, {"UnitFileState", m.ServiceColBoot()},
@@ -119,9 +147,9 @@ func (a *App) serviceProperties(c *ui.Context, m locales.Messages, tok theme.Tok
 		case "UnitFileState":
 			v = serviceStateName(m, v)
 		}
-		ui.Row(c).FillWidth().Gap(theme.Space(2)).Children(func() {
-			ui.Text(c, p.label).FontSize(theme.Footnote).TextColor(tok.TextMuted).Width(140)
-			ui.Text(c, a.pv(v)).FontSize(theme.Body).Selectable().Grow(1).Shrink(1)
+		ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
+			ui.Text(p.label).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Width(140))
+			ui.Text(val(func() string { return a.pv(v) })).Style(style.FontSize(theme.Body), style.Grow(1), style.Shrink(1)).Selectable()
 		})
 	}
 }

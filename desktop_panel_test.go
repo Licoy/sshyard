@@ -11,7 +11,7 @@ import (
 // credentials, real background MCP listener and original main-window draft.
 // It exceeds 50 lines to keep popup opening, background MCP and main-window
 // restoration in visible sequence rather than scattering the scenario steps.
-func driveNativePanel(d *desktop, draft *string, base, token string) {
+func driveNativePanel(d *desktop, draft func() string, base, token string) {
 	// A real tray click cannot precede AppKit realizing the newly created
 	// status item; the helper invokes its handler directly, so let that happen.
 	time.Sleep(300 * time.Millisecond)
@@ -47,7 +47,7 @@ func driveNativePanel(d *desktop, draft *string, base, token string) {
 		panel = d.panel
 		d.trayAction(app.TrayOpenMain)
 		nativeCheck(panel.IsDestroyed() && d.panel == nil, "main-window action kept popup alive")
-		nativeCheck(d.window.IsVisible() && *draft == "retained native draft", "popup action lost original main state")
+		nativeCheck(d.window.IsVisible() && draft() == "retained native draft", "popup action lost original main state")
 		d.window.Close()
 		d.openPanel()
 		nativeCheck(d.panelView != nil && d.panelView != view, "new popup retained ephemeral view state")

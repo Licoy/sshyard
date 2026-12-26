@@ -110,7 +110,7 @@ func tmuxCmd(t *testing.T, tt *ui.Tester, sock string, args ...string) {
 	var out []byte
 	var err error
 	for {
-		tt.Frame()
+		frame(tt)
 		if pane := tmuxPane(sock); pane != "" {
 			cmdArgs := append([]string{"-S", sock, args[0], "-t", pane}, args[1:]...)
 			out, err = exec.Command("tmux", cmdArgs...).CombinedOutput()

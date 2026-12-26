@@ -16,13 +16,13 @@ func TestTerminalCursorBlinkSettings(t *testing.T) {
 	if !a.Settings().TerminalCursorBlink {
 		t.Fatal("cursor blinking must default on")
 	}
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	scrollToSetting(t, tt, m.CursorBlock())
 	for _, on := range []bool{false, true} {
 		r := cursorBlinkSwitchBounds(t, tt, m)
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-		tt.Frame()
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		frame(tt)
 		if got := a.Settings().TerminalCursorBlink; got != on {
 			t.Fatalf("live cursor blink = %v, want %v", got, on)
 		}

@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"github.com/Licoy/sshyard/internal/assets"
+	"github.com/Licoy/sshyard/internal/settings"
 	"math"
 	"os"
 	"path/filepath"
@@ -17,6 +19,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -293,69 +296,82 @@ func (a *App) setLogDir(dir string) error {
 // logPanel is what the session logs pane shows: the folder and how logs
 // are written, then the terminals, each with its log, and the logs
 // written last.
-func (a *App) logPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	panes := a.terminalPanes(a.allTabs())
-	n, _ := a.logCount()
-	st := a.settings.SessionLog
-	ui.Column(c.Key("logs")).Fill().Children(func() {
-		ui.Row(c.Key("log:dir")).FillWidth().Shrink(0).Padding(theme.Space(2), theme.Space(2), theme.Space(1), theme.Space(4)).Gap(theme.Space(1.5)).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Folder.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
-			ui.Text(c, a.logDir()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(a.logDir())
-			if (IconButton{Icon: icons.OpenFile, Label: m.LogOpenFolder(), Disabled: a.p.OpenPath == nil, Size: Small}).Clicked(c, "log:open") {
+func (a *App) logPanel(m locales.Messages, tok theme.Tokens) {
+	panes := func() []*conn { return a.terminalPanes(a.allTabs()) }
+	n := func() int { v, _ := a.logCount(); return v }
+	st := func() settings.SessionLog { return a.settings.SessionLog }
+	ui.Column().Key("logs").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Row().Key("log:dir").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(theme.Space(2), theme.Space(2), theme.Space(1), theme.Space(4)), style.Gap(theme.Space(1.5)), style.Align(style.Center)).Children(func() {
+			ui.Icon(icons.Folder.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+			ui.Text(val(func() string { return a.logDir() })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Tooltip(val(func() string { return a.logDir() }))
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.OpenFile, Label: m.LogOpenFolder(), Disabled: a.p.OpenPath == nil, Size: Small}
+			}, func() {
 				a.openLogDir()
-			}
-			if (IconButton{Icon: icons.Edit, Label: m.LogChooseFolder(), Disabled: a.p.PickFolder == nil, Size: Small}).Clicked(c, "log:choose") {
+			})
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Edit, Label: m.LogChooseFolder(), Disabled: a.p.PickFolder == nil, Size: Small}
+			}, func() {
 				a.chooseLogDir(m)
-			}
+			})
 		})
 		// How the logs to come are written.
-		ui.Row(c.Key("log:format")).FillWidth().Shrink(0).Padding(theme.Space(1), theme.Space(3), theme.Space(2), theme.Space(4)).Gap(theme.Space(3)).AlignItems(ui.Center).Children(func() {
-			format := 0
-			if st.Raw {
-				format = 1
-			}
-			formSegmented(c.Key("log:fmt"), &format, false, m.LogFormatText(), m.LogFormatRaw()).Label(m.LogFormat()).Tooltip(m.LogFormatHint()).Shrink(0)
-			stamps := st.Stamps
-			formDisabled(ui.Checkbox(c.Key("log:stamps"), &stamps, m.LogStamps()), format == 1).Shrink(1)
-			if raw := format == 1; raw != st.Raw || stamps != st.Stamps {
-				if err := a.setLogFormat(raw, stamps); err != nil {
+		ui.Row().Key("log:format").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(theme.Space(1), theme.Space(3), theme.Space(2), theme.Space(4)), style.Gap(theme.Space(3)), style.Align(style.Center)).Children(func() {
+			var format int
+			linked(&format, func() int {
+				format := 0
+				if st().Raw {
+					format = 1
+				}
+				return format
+			})
+			var stamps bool
+			linked(&stamps, func() bool { return st().Stamps })
+			apply := func() {
+				if err := a.setLogFormat(format == 1, stamps); err != nil {
 					a.logToast(err)
 				}
 			}
+			formSegmented(&format, false, m.LogFormatText(), m.LogFormatRaw()).Label(m.LogFormat()).Tooltip(m.LogFormatHint()).Style(style.NoShrink(true)).OnChange(apply)
+			formDisabled(edit(&stamps, func(sig *ui.Signal[bool]) ui.Element { return ui.Checkbox(sig, m.LogStamps()) }), val(func() bool { return st().Raw })).Style(style.Shrink(1)).OnChange(apply)
 		})
-		ui.Row(c.Key("log:all")).FillWidth().Shrink(0).Padding(0, theme.Space(2), theme.Space(2), theme.Space(4)).Gap(theme.Space(1)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.LogRecordingCount(n)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1)
-			if (IconButton{Icon: icons.Record, Label: m.LogStartAll(), Disabled: n == len(panes), Size: Small}).Clicked(c, "log:startall") {
-				for _, cn := range panes {
+		ui.Row().Key("log:all").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, theme.Space(2), theme.Space(2), theme.Space(4)), style.Gap(theme.Space(1)), style.Align(style.Center)).Children(func() {
+			ui.Text(val(func() string { return m.LogRecordingCount(n()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Grow(1), style.Shrink(1))
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Record, Label: m.LogStartAll(), Disabled: n() == len(panes()), Size: Small}
+			}, func() {
+				for _, cn := range panes() {
 					if err := a.startLog(cn); err != nil {
 						a.logToast(err)
 						break
 					}
 				}
-			}
-			if (IconButton{Icon: icons.Stop, Label: m.LogStopAll(), Disabled: n == 0, Size: Small}).Clicked(c, "log:stopall") {
+			})
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Stop, Label: m.LogStopAll(), Disabled: n() == 0, Size: Small}
+			}, func() {
 				for _, cn := range a.conns {
 					a.stopLog(cn)
 				}
-			}
-		})
-		ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
-		gutterScroll(c, ui.Scroll(c.Key("log:list")).Grow(1).Shrink(1).MinHeight(0).FillWidth()).Children(func() {
-			ui.Column(c).FillWidth().Padding(theme.Space(2)).Gap(theme.Space(0.5)).Children(func() {
-				if len(panes) == 0 {
-					ui.Column(c).FillWidth().Padding(theme.Space(6), theme.Space(4)).AlignItems(ui.Center).Children(func() {
-						panelNote(c, tok, m.LogNoTerminal())
-					})
-				}
-				for _, cn := range panes {
-					a.logRow(c, m, tok, cn)
-				}
-				a.recentLogsList(c, m, tok)
 			})
 		})
-		ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
-		ui.Column(c).FillWidth().Shrink(0).Padding(theme.Space(3)).Children(func() {
-			panelNote(c, tok, m.LogNote())
+		ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+		gutterScroll(ui.ScrollView().Key("log:list").Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill))).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.Space(2)), style.Gap(theme.Space(0.5))).Children(func() {
+				show(func() bool { return len(panes()) == 0 }, func() {
+					ui.Column().Style(style.Width(style.Fill), style.Padding(theme.Space(6), theme.Space(4)), style.Align(style.Center)).Children(func() {
+						panelNote(tok, m.LogNoTerminal())
+					})
+				})
+				rows(panes, func(_ int, cn *conn) {
+					a.logRow(m, tok, cn)
+				})
+				a.recentLogsList(m, tok)
+			})
+		})
+		ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+		ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(theme.Space(3))).Children(func() {
+			panelNote(tok, m.LogNote())
 		})
 	})
 }
@@ -363,40 +379,57 @@ func (a *App) logPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 // logRow is a terminal of the logs pane: its log, kept or not, how long
 // and big it is so far, and whether its host's terminals are logged as
 // they connect.
-func (a *App) logRow(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn) {
-	r := cn.log
-	ui.Column(c.Key("log:row:"+strconv.Itoa(cn.id))).FillWidth().Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(0.5)).Radius(theme.RadiusControl).Children(func() {
-		ui.Row(c).FillWidth().MinHeight(24).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-			dot(c, stateColor(tok, cn.s.Status().State))
-			ui.Text(c, a.paneName(cn)).FontSize(theme.Footnote).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			if r != nil && r.Err() == nil {
-				d := time.Since(r.Started())
-				tickDur(c, d)
-				ui.Text(c, fmtDur(m, d)+" · "+humanSize(r.Size())).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(0)
-			}
-			label := m.LogStart()
-			if r != nil {
-				label = m.LogStop()
-			}
-			if (IconButton{Icon: icons.Record, On: icons.RecordOn, Label: label, Active: r != nil, Toggle: true, Size: Small}).Clicked(c, "rec") {
-				a.toggleLog(cn)
-			}
-			if (IconButton{Icon: icons.Save, Label: m.LogSaveOutput(), Disabled: a.p.SaveFile == nil, Size: Small}).Clicked(c, "save") {
-				a.saveBuffer(cn, m)
-			}
-			if (IconButton{Icon: icons.FileText, Label: m.LogOpenFile(), Disabled: r == nil || a.p.OpenPath == nil, Size: Small}).Clicked(c, "open") && r != nil {
-				a.openLogFile(r.Path())
-			}
+func (a *App) logRow(m locales.Messages, tok theme.Tokens, cn *conn) {
+	anew(func() *termlog.Recorder { return cn.log }, func(r *termlog.Recorder) {
+		ui.Column().Key("log:row:"+strconv.Itoa(cn.id)).Style(style.Width(style.Fill), style.Padding(theme.Space(1), theme.Space(2)), style.Gap(theme.Space(0.5)), style.Radius(theme.RadiusControl)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinHeight(24), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+				anew(func() style.Color { return stateColor(tok, cn.s.Status().State) }, func(v style.Color) {
+					dot(v)
+				})
+				ui.Text(val(func() string { return a.paneName(cn) })).Style(style.FontSize(theme.Footnote), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+				show(func() bool { return r != nil && r.Err() == nil }, func() {
+					d := func() time.Duration { return time.Since(r.Started()) }
+					tickDur(d)
+					ui.Text(val(func() string { return fmtDur(m, d()) + " · " + humanSize(r.Size()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.NoShrink(true))
+				})
+				label := m.LogStart()
+				if r != nil {
+					label = m.LogStop()
+				}
+				IconButton{Icon: icons.Record, On: icons.RecordOn, Label: label, Active: r != nil, Toggle: true, Size: Small}.Show(func() {
+					a.toggleLog(cn)
+				})
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Save, Label: m.LogSaveOutput(), Disabled: a.p.SaveFile == nil, Size: Small}
+				}, func() {
+					a.saveBuffer(cn, m)
+				})
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.FileText, Label: m.LogOpenFile(), Disabled: r == nil || a.p.OpenPath == nil, Size: Small}
+				}, func() {
+					if r != nil {
+						a.openLogFile(r.Path())
+					}
+				})
+			})
+			show(func() bool {
+				_, ok := a.store.Get(cn.host.ID)
+				return ok
+			}, func() {
+				h := func() assets.Host { v, _ := a.store.Get(cn.host.ID); return v }
+				var auto bool
+				linked(&auto, func() bool {
+					auto := h().SessionLog
+					return auto
+				})
+				formCheckbox(&auto, m.LogAuto()).Style(style.MarginStart(theme.Space(3.5))).OnChange(func() {
+					a.setHostLog(h().ID, auto)
+				})
+			})
+			show(func() bool { return r != nil && r.Err() != nil }, func() {
+				ui.Text(val(func() string { return m.LogFailed(r.Err().Error()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.Danger), style.Width(style.Fill))
+			})
 		})
-		if h, ok := a.store.Get(cn.host.ID); ok {
-			auto := h.SessionLog
-			if formCheckbox(c.Key("auto"), &auto, m.LogAuto()).MarginStart(theme.Space(3.5)).Changed() {
-				a.setHostLog(h.ID, auto)
-			}
-		}
-		if r != nil && r.Err() != nil {
-			ui.Text(c, m.LogFailed(r.Err().Error())).FontSize(theme.Caption).TextColor(tok.Danger).FillWidth()
-		}
 	})
 }
 
@@ -414,35 +447,40 @@ func (a *App) openLogFile(path string) {
 
 // recentLogsList is the logs of the folder written last, each opened as
 // it is clicked.
-func (a *App) recentLogsList(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	if a.logs.dir != a.logDir() {
+func (a *App) recentLogsList(m locales.Messages, tok theme.Tokens) {
+	when(func() bool { return a.logs.dir != a.logDir() }, func() {
 		a.listLogs()
-	}
-	ui.Row(c.Key("log:recent")).FillWidth().Padding(theme.Space(3), theme.Space(2), theme.Space(1), theme.Space(2)).Gap(theme.Space(1)).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, m.LogRecent()).FontSize(theme.Caption).FontWeight(600).TextColor(tok.TextMuted).SingleLine().Grow(1)
-		if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: a.logs.listing, Size: Small}).Clicked(c, "log:relist") {
-			a.listLogs()
-		}
 	})
-	if len(a.logs.recent) == 0 {
-		ui.Text(c, m.LogRecentNone()).FontSize(theme.Caption).TextColor(tok.TextMuted).Padding(0, theme.Space(2))
-		return
-	}
-	for _, l := range a.logs.recent {
-		row := ui.Row(c.Key("log:file:"+l.Path)).FillWidth().MinHeight(28).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).
-			Radius(theme.RadiusControl).Cursor(ui.CursorPointer).Label(m.LogOpenFile() + " " + filepath.Base(l.Path)).Tooltip(l.Path)
-		if row.Hovered() {
-			row.Background(tok.Hover)
-		}
-		row.Children(func() {
-			ui.Icon(c, icons.FileText.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
-				ui.Text(c, a.pv(l.Host)).FontSize(theme.Footnote).SingleLine()
-				ui.Text(c, l.Mod.Format("2006-01-02 15:04")+" · "+humanSize(l.Size)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+	ui.Row().Key("log:recent").Style(style.Width(style.Fill), style.Padding(theme.Space(3), theme.Space(2), theme.Space(1), theme.Space(2)), style.Gap(theme.Space(1)), style.Align(style.Center)).Children(func() {
+		ui.Text(m.LogRecent()).Style(style.FontSize(theme.Caption), style.FontWeight(600), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Grow(1))
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: a.logs.listing, Size: Small}
+		}, func() {
+			a.listLogs()
+		})
+	})
+	show(func() bool { return len(a.logs.recent) == 0 }, func() {
+		ui.Text(m.LogRecentNone()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.Padding(0, theme.Space(2)))
+	}, func() {
+		rows(func() []recentLog { return a.logs.recent }, func(_ int, l recentLog) {
+			row := ui.Row().Key("log:file:"+l.Path).Style(style.Width(style.Fill), style.MinHeight(28), style.Padding(theme.Space(1), theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Cursor(style.CursorPointer)).Label(m.LogOpenFile() + " " + filepath.Base(l.Path)).Tooltip(l.Path)
+			rowOver := hoverOf(row)
+			row.Style(style.Dynamic(val(func() style.Attr {
+				if rowOver() {
+					return style.Of(style.Background(tok.Hover))
+				}
+				return style.Of()
+			})))
+			row.Children(func() {
+				ui.Icon(icons.FileText.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(1)).Children(func() {
+					ui.Text(val(func() string { return a.pv(l.Host) })).Style(style.FontSize(theme.Footnote), style.SingleLine(true))
+					ui.Text(l.Mod.Format("2006-01-02 15:04")+" · "+humanSize(l.Size)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+				})
+			})
+			row.OnClick(func() {
+				a.openLogFile(l.Path)
 			})
 		})
-		if row.Clicked() {
-			a.openLogFile(l.Path)
-		}
-	}
+	})
 }

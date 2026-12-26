@@ -465,23 +465,55 @@ func (a *App) setShortcut(m locales.Messages, id string, k keymap.Combo) error {
 
 // shortcuts runs the main window's actions by their shortcuts. None
 // takes a key while one is being recorded.
-func (a *App) shortcuts(c *ui.Context) {
+func (a *App) shortcuts() {
+	on(func() string {
+		if a.recording != "" {
+			return ""
+		}
+		var keys strings.Builder
+		for _, ac := range actions {
+			if ac.scope == scopeMain {
+				keys.WriteString(a.keyOf(ac.id).String() + " ")
+			}
+		}
+		return keys.String()
+	}, func(keys string) {
+		if keys == "" {
+			return
+		}
+		run := here()
+		for _, ac := range actions {
+			if ac.scope != scopeMain {
+				continue
+			}
+			k := a.keyOf(ac.id)
+			ui.Shortcut(k.Mods, k.Key, func() {
+				run(func() { a.runAction(ac.id) })
+				changes.Changed()
+			})
+		}
+	})
+}
+
+// settleShortcuts ends the recording of a shortcut as its page leaves,
+// and notes which digits Alt gives to the tabs while the workspace holds
+// the keyboard.
+func (a *App) settleShortcuts(workspace bool) {
 	if a.recording != "" {
-		if a.page == pageSettings && a.prefNow() == prefShortcuts {
+		if a.main.page == pageSettings && a.prefNow() == prefShortcuts {
 			return
 		}
 		a.recording, a.recordErr = "", ""
+	}
+	if !workspace {
+		return
 	}
 	for _, ac := range actions {
 		if ac.scope != scopeMain {
 			continue
 		}
-		k := a.keyOf(ac.id)
-		if altDigit(ac, k) {
+		if k := a.keyOf(ac.id); altDigit(ac, k) {
 			a.tabKeys.digits[k.Key-ui.Key0] = true
-		}
-		if c.Shortcut(k.Mods, k.Key) {
-			a.runAction(ac.id)
 		}
 	}
 }
@@ -489,8 +521,8 @@ func (a *App) shortcuts(c *ui.Context) {
 // altTabKey runs the tab action recorded as Alt (⌥ on macOS) and the
 // digit of ev when the focused pane gets it before the window registers
 // the shortcut. Normally MyGo queues it for shortcuts above (see tabSysChar).
-func (a *App) altTabKey(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputKeyDown || ev.Mods != ui.Alt {
+func (a *App) altTabKey(ev inputEvent) bool {
+	if ev.Kind != inputKeyDown || ev.Mods != ui.Alt {
 		return false
 	}
 	for _, ac := range actions {

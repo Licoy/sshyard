@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/vt"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -79,13 +80,13 @@ func TestTabShortcuts(t *testing.T) {
 	// the key: Windows sounds its alert for an Alt and a character no
 	// one took. The others go by.
 	a.settings.Shortcuts = map[string]string{actTab + "1": "alt+1"}
-	alt := func(k ui.Key, mods ui.Modifiers) ui.InputEvent {
-		return ui.InputEvent{Kind: ui.InputKeyDown, Key: k, Mods: mods}
+	alt := func(k ui.Key, mods ui.Modifiers) inputEvent {
+		return inputEvent{Kind: inputKeyDown, Key: k, Mods: mods}
 	}
 	if !a.altTabKey(alt(ui.Key1, ui.Alt)) || a.ws.Active != 0 {
 		t.Fatalf("recorded Alt+1: active %d", a.ws.Active)
 	}
-	for _, ev := range []ui.InputEvent{alt(ui.Key2, ui.Alt), alt(ui.Key1, ui.Alt|ui.Shift), alt(ui.Key1, appMods), {Kind: ui.InputKeyUp, Key: ui.Key1, Mods: ui.Alt}} {
+	for _, ev := range []inputEvent{alt(ui.Key2, ui.Alt), alt(ui.Key1, ui.Alt|ui.Shift), alt(ui.Key1, appMods), {Kind: inputKeyUp, Key: ui.Key1, Mods: ui.Alt}} {
 		if a.altTabKey(ev) {
 			t.Errorf("%v %v %v: taken", ev.Kind, ev.Mods, ev.Key)
 		}
@@ -170,27 +171,28 @@ func TestMiddleClickClosesTab(t *testing.T) {
 		a.ws.Open(cn.item())
 	}
 	first := a.ws.Tabs[0]
-	in := a.middleClose(first, ui.Rect{W: 200, H: 36})
-	for _, b := range []int{0, 1} {
-		if in(ui.InputEvent{Kind: ui.InputPointerDown, Button: b, X: 10, Y: 10}) {
-			t.Errorf("button %d taken", b)
-		}
+	tt := newTester(t, func() {
+		tab := ui.Box().Style(style.Width(200), style.Height(36))
+		tab.OnPointer(func(ev ui.PointerEvent) { a.middleClose(first, tab, ev) })
+	}, 300, 200)
+	click := func(button int, to ui.Point) {
+		tt.PressButton(ui.Point{X: 10, Y: 10}, button, 1)
+		tt.ReleaseButton(to, button)
 	}
-	if !in(ui.InputEvent{Kind: ui.InputPointerDown, Button: 2, X: 10, Y: 10}) {
-		t.Fatal("the middle press must be taken")
-	}
-	in(ui.InputEvent{Kind: ui.InputPointerUp, Button: 2, X: 10, Y: 80})
+	on, off := ui.Point{X: 20, Y: 12}, ui.Point{X: 10, Y: 80}
+	click(0, on)
+	click(1, on)
+	click(2, off)
 	if len(a.ws.Tabs) != 2 {
-		t.Fatal("let go off the tab, it closed")
+		t.Fatal("another button, or one let go off the tab, closed it")
 	}
 	// A press the system took back commits nothing.
-	in(ui.InputEvent{Kind: ui.InputPointerDown, Button: 2, X: 10, Y: 10})
-	in(ui.InputEvent{Kind: ui.InputPointerUp, Button: 2, X: 20, Y: 12, Canceled: true})
+	tt.PressButton(on, 2, 1)
+	tt.CancelPress()
 	if len(a.ws.Tabs) != 2 {
 		t.Fatal("a canceled middle press closed the tab")
 	}
-	in(ui.InputEvent{Kind: ui.InputPointerDown, Button: 2, X: 10, Y: 10})
-	in(ui.InputEvent{Kind: ui.InputPointerUp, Button: 2, X: 20, Y: 12})
+	click(2, on)
 	if len(a.ws.Tabs) != 1 || a.ws.Tabs[0] == first {
 		t.Fatalf("%d tabs: the middle click did not close it", len(a.ws.Tabs))
 	}

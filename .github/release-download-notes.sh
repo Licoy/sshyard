@@ -47,7 +47,7 @@ cat <<EOF
 
 ### macOS
 
-macOS 12 or later, signed and notarized.
+macOS 13 or later, signed and notarized.
 
 | Architecture | Download |
 | --- | --- |
@@ -66,6 +66,8 @@ The installer installs for the current user into \`%LOCALAPPDATA%\\Programs\` an
 For the portable version, extract the ZIP into a writable folder and run \`SSHYard.exe\`; no installation needed. App data is stored in \`%APPDATA%\\SSHYard\`, and saved credentials remain tied to the Windows user account.
 
 ### Linux
+
+GTK 4.14 or later, such as Ubuntu 24.04, Debian 13 or Fedora 40.
 
 | Architecture | Download |
 | --- | --- |

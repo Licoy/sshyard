@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 
@@ -12,24 +11,23 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 type servicesState struct {
-	conn, connects     int
-	info               session.Services
-	read, running      bool
-	at                 time.Time
-	err                error
-	query, lastQuery   string
-	filter, lastFilter int
-	visible            []session.Service
-	list               ui.ListState
-	detail             *serviceDetail
-	busy, confirm      bool
-	target             session.Service
-	action             string
-	result             error
+	conn, connects int
+	info           session.Services
+	read, running  bool
+	at             time.Time
+	err            error
+	query          string
+	filter         int
+	detail         *serviceDetail
+	busy, confirm  bool
+	target         session.Service
+	action         string
+	result         error
 	// sudoLogs is whether the user alone may not read the system's
 	// journal, noSudo whether sudo would not without a password.
 	sudoLogs, noSudo bool
@@ -71,7 +69,8 @@ func serviceError(m locales.Messages, err error) string {
 
 // readServices runs only while the pane is visible. A new session or SSH
 // connection gets its own state, including confirmations and pending reads.
-func (a *App) readServices(c *ui.Context, tc *conn, force bool) {
+func (a *App) readServices(tc *conn, force bool) {
+	c := ui.Current()
 	s := a.services
 	if s.running || s.busy {
 		return
@@ -81,7 +80,7 @@ func (a *App) readServices(c *ui.Context, tc *conn, force bool) {
 			return
 		}
 		if wait := 15*time.Second - c.Now().Sub(s.at); wait > 0 {
-			c.After(wait)
+			a.wake(wait)
 			return
 		}
 	}
@@ -100,7 +99,7 @@ func (a *App) readServices(c *ui.Context, tc *conn, force bool) {
 			}
 			s.err, s.running = err, false
 			if err == nil {
-				s.info, s.read, s.visible = info, true, nil
+				s.info, s.read = info, true
 			}
 		})
 	}()
@@ -148,7 +147,8 @@ func (a *App) serviceAction(tc *conn, s *servicesState, u session.Service, actio
 
 var serviceLines = []int{50, 100, 200, 500}
 
-func (a *App) readServiceDetail(c *ui.Context, tc *conn, s *servicesState, d *serviceDetail) {
+func (a *App) readServiceDetail(tc *conn, s *servicesState, d *serviceDetail) {
+	c := ui.Current()
 	if d.running {
 		return
 	}
@@ -157,7 +157,7 @@ func (a *App) readServiceDetail(c *ui.Context, tc *conn, s *servicesState, d *se
 			return
 		}
 		if wait := 5*time.Second - c.Now().Sub(d.at); wait > 0 {
-			c.After(wait)
+			a.wake(wait)
 			return
 		}
 	}
@@ -261,99 +261,130 @@ func serviceStateName(m locales.Messages, state string) string {
 	return state
 }
 
-func (a *App) servicesPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	cn := a.focused()
-	tc := a.sshConn(cn)
-	if note := a.usageNote(m, cn, tc); note != "" {
-		a.services = nil
-		panelNote(c, tok, note)
-		return
-	}
-	if !a.services.matches(tc) {
-		a.services = &servicesState{conn: tc.id, connects: tc.s.Status().Connects, list: ui.ListState{RoundRows: true}}
-	}
-	s := a.services
-	a.readServices(c, tc, false)
-	ui.Row(c).AlignItems(ui.Center).Gap(theme.Space(1)).FillWidth().Children(func() {
-		summary := s.info.Version
-		if s.info.State != "" {
-			summary += " · " + serviceStateName(m, s.info.State)
-		}
-		if s.read {
-			summary += " · " + m.ItemsCount(len(s.info.Units))
-		}
-		ui.Text(c, summary).Tooltip(m.ServiceHostState() + " · " + summary).FontSize(theme.Caption).TextColor(tok.TextMuted).Grow(1).Shrink(1).SingleLine()
-		if s.running || s.busy {
-			ui.Spinner(c)
-		}
-		if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: s.running || s.busy}).Clicked(c, "refresh") {
-			a.readServices(c, tc, true)
-		}
-	})
-	if s.err != nil {
-		panelNote(c, tok, a.pv(serviceError(m, s.err)))
-	}
-	if !s.read {
-		if s.err == nil {
-			panelNote(c, tok, m.MonitorWaiting())
-		}
-		return
-	}
-	if s.result != nil {
-		if errors.Is(s.result, session.ErrServicePermission) && a.snippetTarget() == tc {
-			ui.Row(c).AlignItems(ui.Center).Gap(theme.Space(1)).FillWidth().Children(func() {
-				ui.Text(c, m.ServicePermission()).FontSize(theme.Footnote).TextColor(tok.Warning).Grow(1).Shrink(1)
-				if iconButton(c, "insert", icons.Terminal, m.ServiceInsert()) {
-					a.insertServiceCommand(s, tc, s.target, s.action)
-				}
+func (a *App) servicesPanel(m locales.Messages, tok theme.Tokens) {
+	anew(func() *conn { return a.focused() }, func(cn *conn) {
+		anew(func() *conn { return a.sshConn(cn) }, func(tc *conn) {
+			show(func() bool {
+				note := a.usageNote(m, cn, tc)
+				return note != ""
+			}, func() {
+				note := func() string { return a.usageNote(m, cn, tc) }
+				a.services = nil
+				anew(note, func(v string) {
+					panelNote(tok, v)
+				})
+			}, func() {
+				when(func() bool { return !a.services.matches(tc) }, func() {
+					a.services = &servicesState{conn: tc.id, connects: tc.s.Status().Connects}
+				})
+				anew(func() *servicesState { return a.services }, func(s *servicesState) {
+					if s == nil {
+						return
+					}
+					always(func() { a.readServices(tc, false) })
+					ui.Row().Style(style.Align(style.Center), style.Gap(theme.Space(1)), style.Width(style.Fill)).Children(func() {
+						summary := func() string {
+							summary := s.info.Version
+							if s.info.State != "" {
+								summary += " · " + serviceStateName(m, s.info.State)
+							}
+							if s.read {
+								summary += " · " + m.ItemsCount(len(s.info.Units))
+							}
+							return summary
+						}
+						ui.Text(val(summary)).Tooltip(val(func() string { return m.ServiceHostState() + " · " + summary() })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.Grow(1), style.Shrink(1), style.SingleLine(true))
+						show(func() bool { return s.running || s.busy }, func() {
+							ui.Spinner()
+						})
+						liveIconButton(func() IconButton {
+							return IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: s.running || s.busy}
+						}, func() {
+							a.readServices(tc, true)
+						})
+					})
+					show(func() bool { return s.err != nil }, func() {
+						anew(func() string { return a.pv(serviceError(m, s.err)) }, func(v string) {
+							panelNote(tok, v)
+						})
+					})
+					show(func() bool { return !s.read }, func() {
+						show(func() bool { return s.err == nil }, func() {
+							panelNote(tok, m.MonitorWaiting())
+						})
+					}, func() {
+						show(func() bool { return s.result != nil }, func() {
+							show(func() bool { return errors.Is(s.result, session.ErrServicePermission) && a.snippetTarget() == tc }, func() {
+								ui.Row().Style(style.Align(style.Center), style.Gap(theme.Space(1)), style.Width(style.Fill)).Children(func() {
+									ui.Text(m.ServicePermission()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Warning), style.Grow(1), style.Shrink(1))
+									iconButton(icons.Terminal, m.ServiceInsert(), func() {
+										a.insertServiceCommand(s, tc, s.target, s.action)
+									})
+								})
+							}, func() {
+								anew(func() string { return a.pv(serviceError(m, s.result)) }, func(v string) {
+									panelNote(tok, v)
+								})
+							})
+						})
+						show(func() bool { return s.info.UserUnavailable }, func() {
+							panelNote(tok, m.ServiceUserMissing())
+						})
+						searchField(m, tok, &s.query, m.ServiceSearch())
+						formSegmented(&s.filter, false, m.ServiceAll(), m.ServiceRunning(), m.ServiceStopped(), m.ServiceFault()).Style(style.Width(style.Fill))
+						units := computed(func() []session.Service { return filterServices(s.info.Units, s.query, s.filter) })
+						show(func() bool { return len(units()) == 0 }, func() {
+							panelNote(tok, m.ServiceEmpty())
+						})
+						// first tells the row that heads its group.
+						first := func(i int) bool {
+							all := units()
+							return i >= 0 && i < len(all) && (i == 0 || all[i-1].Custom != all[i].Custom || all[i-1].User != all[i].User)
+						}
+						list := ui.List(val(units), serviceKey, func(u session.Service, r ui.ListRow) {
+							ui.Column().Style(style.Width(style.Fill)).Children(func() {
+								show(func() bool { return first(r.Index()) }, func() {
+									ui.Text(serviceGroup(m, u)).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.TextColor(tok.TextMuted), style.Padding(theme.Space(2), theme.Space(1)))
+								})
+								a.serviceRow(m, tok, s, tc, u)
+							})
+						}).Label(m.SystemServices()).Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill))
+						type sought struct {
+							query  string
+							filter int
+						}
+						ui.Watch(val(func() sought { return sought{s.query, s.filter} }), func(_, was sought) {
+							if was != (sought{}) || s.query != "" || s.filter != 0 {
+								list.ScrollTo(0, style.Start)
+							}
+						})
+						show(func() bool { return s.confirm }, func() {
+							title := func() string { return serviceActionLabel(m, s.action) }
+							host := func() string { return a.pv(tc.host.Label()) }
+							unit := func() string { return serviceGroup(m, s.target) + " · " + a.pv(s.target.Name) }
+							confirm(&s.confirm, title, func() string { return m.ServiceConfirm(host(), unit()) }, m.Cancel(), title(), func() {
+								a.serviceAction(tc, s, s.target, s.action)
+							})
+						})
+						show(func() bool {
+							d := s.detail
+							return d != nil && d.open
+						}, func() {
+							anew(func() *serviceDetail { return s.detail }, func(d *serviceDetail) {
+								a.serviceSheet(m, tok, tc, s, d)
+							})
+						}, func() {
+							s.detail = nil
+						})
+					})
+				})
 			})
-		} else {
-			panelNote(c, tok, a.pv(serviceError(m, s.result)))
-		}
-	}
-	if s.info.UserUnavailable {
-		panelNote(c, tok, m.ServiceUserMissing())
-	}
-	searchField(c, m, tok, "services:q:"+strconv.Itoa(tc.id), &s.query, m.ServiceSearch())
-	formSegmented(c.Key("states"), &s.filter, false, m.ServiceAll(), m.ServiceRunning(), m.ServiceStopped(), m.ServiceFault()).FillWidth()
-	if s.visible == nil || s.query != s.lastQuery || s.filter != s.lastFilter {
-		s.visible = filterServices(s.info.Units, s.query, s.filter)
-		if s.query != s.lastQuery || s.filter != s.lastFilter {
-			s.list.ScrollTo(0, ui.Start)
-		}
-		s.lastQuery, s.lastFilter = s.query, s.filter
-	}
-	units := s.visible
-	if len(units) == 0 {
-		panelNote(c, tok, m.ServiceEmpty())
-	}
-	s.list.Key = func(i int) any { return serviceKey(units[i]) }
-	ui.List(c.Key("units"), &s.list, len(units), func(i int) {
-		u := units[i]
-		ui.Column(c).FillWidth().Children(func() {
-			if i == 0 || units[i-1].Custom != u.Custom || units[i-1].User != u.User {
-				ui.Text(c, serviceGroup(m, u)).FontSize(theme.Footnote).FontWeight(600).TextColor(tok.TextMuted).Padding(theme.Space(2), theme.Space(1))
-			}
-			a.serviceRow(c, m, tok, s, tc, u)
 		})
-	}).Label(m.SystemServices()).Grow(1).Shrink(1).MinHeight(0).FillWidth()
-	if s.confirm {
-		title := serviceActionLabel(m, s.action)
-		host := a.pv(tc.host.Label())
-		unit := serviceGroup(m, s.target) + " · " + a.pv(s.target.Name)
-		if ui.AlertDialog(c, &s.confirm, title, m.ServiceConfirm(host, unit), m.Cancel(), title) == 1 {
-			a.serviceAction(tc, s, s.target, s.action)
-		}
-	}
-	if d := s.detail; d != nil && d.open {
-		a.serviceSheet(c, m, tok, tc, s, d)
-	} else {
-		s.detail = nil
-	}
+	})
 }
 
-func (a *App) serviceRow(c *ui.Context, m locales.Messages, tok theme.Tokens, s *servicesState, tc *conn, u session.Service) {
-	name := a.pv(u.Name)
+func (a *App) serviceRow(m locales.Messages, tok theme.Tokens, s *servicesState, tc *conn, u session.Service) {
+	name := func() string { return a.pv(u.Name) }
 	state, col := serviceStateName(m, u.Active), tok.TextMuted
 	switch u.Active {
 	case "failed":
@@ -368,29 +399,33 @@ func (a *App) serviceRow(c *ui.Context, m locales.Messages, tok theme.Tokens, s 
 	}
 	open := func(tab int) { s.detail = &serviceDetail{unit: u, open: true, tab: tab, lines: 1} }
 	entries := func() []menuEntry { return a.serviceEntries(m, s, tc, u, open) }
-	box := ui.Row(c).AlignItems(ui.Center).FillWidth().Gap(theme.Space(1)).Radius(theme.RadiusControl)
-	if box.Hovered() {
-		box.Background(tok.Hover)
-	}
+	box := ui.Row().Style(style.Align(style.Center), style.Width(style.Fill), style.Gap(theme.Space(1)), style.Radius(theme.RadiusControl))
+	boxOver := hoverOf(box)
+	box.Style(style.Dynamic(val(func() style.Attr {
+		if boxOver() {
+			return style.Of(style.Background(tok.Hover))
+		}
+		return style.Of()
+	})))
 	box.Children(func() {
-		row := ui.ButtonBase(c.Key("unit")).Label(name).Grow(1).Shrink(1).MinWidth(0).Padding(theme.Space(1.5), theme.Space(1)).Gap(theme.Space(2)).AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer)
-		row.Background(tok.Accent.Alpha(0)).TextColor(tok.Text).Children(func() {
-			dot(c, col)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(theme.Space(.5)).Children(func() {
-				ui.Text(c, strings.TrimSuffix(name, ".service")).FontSize(theme.Body).FontWeight(600).SingleLine().Tooltip(name)
+		row := ui.ButtonBase().Key("unit").Label(val(name)).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Padding(theme.Space(1.5), theme.Space(1)), style.Gap(theme.Space(2)), style.Align(style.Center), style.Justify(style.Start), style.Cursor(style.CursorPointer))
+		row.Style(style.Background(tok.Accent.Alpha(0))).Style(style.TextColor(tok.Text)).Children(func() {
+			dot(col)
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(theme.Space(.5))).Children(func() {
+				ui.Text(val(func() string { return strings.TrimSuffix(name(), ".service") })).Style(style.FontSize(theme.Body), style.FontWeight(600), style.SingleLine(true)).Tooltip(val(name))
 				if u.Description != "" {
-					ui.Text(c, a.pv(u.Description)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+					ui.Text(val(func() string { return a.pv(u.Description) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 				}
 			})
-			ui.Column(c).AlignItems(ui.End).Gap(theme.Space(.5)).Children(func() {
-				ui.Text(c, state).FontSize(theme.Footnote).TextColor(col).SingleLine()
-				ui.Text(c, serviceStateName(m, u.Boot)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+			ui.Column().Style(style.Align(style.End), style.Gap(theme.Space(.5))).Children(func() {
+				ui.Text(state).Style(style.FontSize(theme.Footnote), style.TextColor(col), style.SingleLine(true))
+				ui.Text(serviceStateName(m, u.Boot)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 			})
 		})
-		if row.Clicked() {
+		row.OnClick(func() {
 			open(0)
-		}
-		a.menuButton(c, "service:"+serviceKey(u), IconButton{Icon: icons.More, Label: m.ServiceDetails(), Size: Small}, entries)
+		})
+		a.menuButton("service:"+serviceKey(u), func() IconButton { return IconButton{Icon: icons.More, Label: m.ServiceDetails(), Size: Small} }, entries)
 	})
 	a.contextMenu(box, entries)
 }

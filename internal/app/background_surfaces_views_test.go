@@ -31,7 +31,7 @@ func TestBackgroundContentViews(t *testing.T) {
 			renderBackgroundFixture(v.a)
 			v.a.settings.Background.ChromeOpacity = 0
 			v.a.settings.Background.ContentOpacity = 0
-			v.tt.Frame()
+			frame(v.tt)
 			v.check()
 		})
 	}
@@ -40,7 +40,7 @@ func TestBackgroundContentViews(t *testing.T) {
 func backgroundSettingsView(t *testing.T) backgroundView {
 	a, tt := newTestApp(t)
 	a.openSettings(prefAppearance)
-	tt.Frame()
+	frame(tt)
 	return backgroundView{a, tt, func() {
 		mustClick(t, tt, "Back")
 		if a.page != pageWorkspace {
@@ -54,7 +54,7 @@ func backgroundHostView(t *testing.T) backgroundView {
 	h := savedHost(t, a, "background host", "10.0.0.8")
 	a.selected = h.ID
 	a.ShowTool(layout.HostInfo)
-	tt.Frame()
+	frame(tt)
 	return backgroundView{a, tt, func() {
 		m := locales.In("en")
 		mustClick(t, tt, m.AddFavorite())
@@ -63,7 +63,7 @@ func backgroundHostView(t *testing.T) backgroundView {
 			t.Fatal("host favorite action failed over background")
 		}
 		mustClick(t, tt, m.EditHost())
-		tt.Frame()
+		frame(tt)
 		if !a.editing || !tt.Focused(m.FieldName()) {
 			t.Fatal("host edit sheet did not open and focus the name")
 		}
@@ -89,7 +89,7 @@ func backgroundAIView(t *testing.T) backgroundView {
 		{kind: "user", text: "Check the attached notes", files: []*aiAttach{attachment}},
 		{kind: "text", text: "Read the disk usage\n\n```sh\ndf -h\n```\n"},
 	}
-	tt.Frame()
+	frame(tt)
 	return backgroundView{a, tt, func() {
 		mustClick(t, tt, "Copy")
 		if tt.Clipboard() != "df -h" {
@@ -106,11 +106,11 @@ func backgroundSnippetsView(t *testing.T) backgroundView {
 	}
 	a.ToggleTool(layout.Snippets)
 	a.snippets.selected = n.ID
-	tt.Frame()
+	frame(tt)
 	return backgroundView{a, tt, func() {
 		m := locales.In("en")
 		mustClick(t, tt, m.SnippetEditAction(n.Name))
-		tt.Frame()
+		frame(tt)
 		if a.snippets.form == nil || a.snippets.form.content != "echo background\npwd" {
 			t.Fatal("snippet edit lost the selected body")
 		}

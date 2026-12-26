@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net"
 	"reflect"
 	"strconv"
@@ -101,7 +102,7 @@ type aiState struct {
 	// scrolled up from it. copied is the code last copied, until when
 	// it shows that it was.
 	md         *markdown.Options
-	scroll     ui.ScrollState
+	scroll     *ui.ScrollState // of timeline
 	copied     string
 	copiedTill time.Time
 	// inTerm has an SSH host's assistant type into the linked terminal
@@ -119,9 +120,20 @@ type aiState struct {
 	// still being worked on, as a tool call being written or reviewed.
 	textN, textLen int
 	textAt         time.Time
-	composerInput  ui.Handle
+	composerInput  ui.Element
 	composerGen    int
 }
+
+// timeline is where the pane's timeline is scrolled to.
+func (s *aiState) timeline() *ui.ScrollState {
+	if s.scroll == nil {
+		s.scroll = ui.NewScrollState()
+	}
+	return s.scroll
+}
+
+// toEnd shows the end of the timeline, which it then follows.
+func (s *aiState) toEnd() { s.timeline().ScrollTo(0, math.MaxFloat32) }
 
 type aiItem struct {
 	kind   string // user, text, think, tool, err, interrupted

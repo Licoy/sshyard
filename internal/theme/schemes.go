@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // MaxSchemeBytes bounds imported terminal color scheme files.
@@ -67,7 +67,7 @@ func (s Scheme) Dark() bool {
 // Terminal is the scheme as the terminal's palette; base gives what the
 // scheme does not set (the search matches).
 func (s Scheme) Terminal(base Terminal) Terminal {
-	color := func(h string, or ui.Color) ui.Color {
+	color := func(h string, or style.Color) style.Color {
 		if c, ok := parseHex(h); ok {
 			return c
 		}
@@ -98,15 +98,15 @@ func FindScheme(id string, custom []Scheme) (Scheme, bool) {
 }
 
 // parseHex reads #RRGGBB.
-func parseHex(h string) (ui.Color, bool) {
+func parseHex(h string) (style.Color, bool) {
 	if len(h) != 7 || h[0] != '#' {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	v, err := strconv.ParseUint(h[1:], 16, 32)
 	if err != nil {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
-	return ui.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
+	return style.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
 }
 
 // Schemes are the built-in color schemes, as their authors publish them.

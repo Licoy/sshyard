@@ -13,6 +13,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -87,64 +88,77 @@ func hasAntiIdle(p assets.Protocol) bool { return p == assets.ProtoSSH || p == a
 
 // antiIdleRows are the anti-idle rows of the connection settings: the
 // switch, then while it is on the interval, the input and when it goes.
-func (a *App) antiIdleRows(c *ui.Context, m locales.Messages, g *settingsGroup, s *settings.Settings, changed *bool) {
+func (a *App) antiIdleRows(m locales.Messages, g *settingsGroup, s *settings.Settings, changed *bool) {
 	g.row(m.AntiIdle(), m.AntiIdleNote(), func() {
-		a.idleOn = s.AntiIdle
-		if formSwitch(c.Key("antiidle"), &a.idleOn).Label(m.AntiIdle()).Changed() {
+		linked(&a.idleOn, func() bool { return s.AntiIdle })
+		formSwitch(&a.idleOn).Label(m.AntiIdle()).OnChange(func() {
 			s.AntiIdle, *changed = a.idleOn, true
-		}
+		})
 	})
-	if !s.AntiIdle {
-		return
-	}
-	g.row(m.AntiIdleSeconds(), "", func() {
-		if formNumberInput(c.Key("antiidlesecs"), &a.idleChoice, settings.AntiIdleMin, settings.AntiIdleMax, 30, m.AntiIdleSeconds(), false) {
-			s.AntiIdleSeconds, *changed = int(a.idleChoice), true
+	show(func() bool { return s.AntiIdle }, func() {
+		g.row(m.AntiIdleSeconds(), "", func() {
+			formNumberInput(&a.idleChoice, settings.AntiIdleMin, settings.AntiIdleMax, 30, m.AntiIdleSeconds(), false, func() {
+				s.AntiIdleSeconds, *changed = int(a.idleChoice), true
+			})
+		})
+		labels := idleSendLabels(m)
+		custom := len(idlePresets)
+		i := func() int {
+			i := custom
+			if j := slices.Index(idlePresets, s.AntiIdleSend); j >= 0 && !a.idleSendCustom {
+				i = j
+			}
+			return i
 		}
-	})
-	labels := idleSendLabels(m)
-	custom := len(idlePresets)
-	i := custom
-	if j := slices.Index(idlePresets, s.AntiIdleSend); j >= 0 && !a.idleSendCustom {
-		i = j
-	}
-	note := ""
-	if i == custom {
-		note = m.AntiIdleSendHint()
-		if _, err := settings.ParseIdleSend(a.idleSendText); err != nil || a.idleSendText == "" {
-			note = m.AntiIdleSendInvalid()
-		}
-	}
-	g.row(m.AntiIdleSend(), note, func() {
-		if i == custom {
-			if formTextInput(c.Key("antiidletext"), &a.idleSendText).Label(m.AntiIdleSend()).Placeholder(`\r`).Width(140).Changed() {
-				if _, err := settings.ParseIdleSend(a.idleSendText); err == nil && a.idleSendText != "" {
-					s.AntiIdleSend, *changed = a.idleSendText, true
+		note := func() string {
+			note := ""
+			if i() == custom {
+				note = m.AntiIdleSendHint()
+				if _, err := settings.ParseIdleSend(a.idleSendText); err != nil || a.idleSendText == "" {
+					note = m.AntiIdleSendInvalid()
 				}
 			}
+			return note
 		}
-		sel := labels[i]
-		if formSelect(c.Key("antiidlesend"), &sel, labels).Label(m.AntiIdleSend()).Width(160).Changed() {
-			switch j := slices.Index(labels, sel); {
-			case j == custom:
-				a.idleSendCustom = true
-				if isIdlePreset(a.idleSendText) {
-					a.idleSendText = cmp.Or(s.AntiIdleSend, `\r`)
+		g.liveRow(m.AntiIdleSend(), note, func() {
+			show(func() bool { return i() == custom }, func() {
+				formTextInput(&a.idleSendText).Placeholder(`\r`).Label(m.AntiIdleSend()).Style(style.Width(140)).OnChange(func() {
+					if _, err := settings.ParseIdleSend(a.idleSendText); err == nil && a.idleSendText != "" {
+						s.AntiIdleSend, *changed = a.idleSendText, true
+					}
+				})
+			})
+			var sel string
+			linked(&sel, func() string {
+				sel := labels[i()]
+				return sel
+			})
+			formSelect(&sel, labels).Label(m.AntiIdleSend()).Style(style.Width(160)).OnChange(func() {
+				switch j := slices.Index(labels, sel); {
+				case j == custom:
+					a.idleSendCustom = true
+					if isIdlePreset(a.idleSendText) {
+						a.idleSendText = cmp.Or(s.AntiIdleSend, `\r`)
+					}
+				case j >= 0:
+					a.idleSendCustom = false
+					s.AntiIdleSend, *changed = idlePresets[j], true
 				}
-			case j >= 0:
-				a.idleSendCustom = false
-				s.AntiIdleSend, *changed = idlePresets[j], true
-			}
-		}
-	})
-	g.row(m.AntiIdleWhen(), m.AntiIdleWhenNote(), func() {
-		when := 0
-		if s.AntiIdleAnytime {
-			when = 1
-		}
-		if formSegmented(c.Key("antiidlewhen"), &when, false, m.AntiIdlePromptOnly(), m.AntiIdleAnytime()).Label(m.AntiIdleWhen()).Changed() {
-			s.AntiIdleAnytime, *changed = when == 1, true
-		}
+			})
+		})
+		g.row(m.AntiIdleWhen(), m.AntiIdleWhenNote(), func() {
+			var when int
+			linked(&when, func() int {
+				when := 0
+				if s.AntiIdleAnytime {
+					when = 1
+				}
+				return when
+			})
+			formSegmented(&when, false, m.AntiIdlePromptOnly(), m.AntiIdleAnytime()).Label(m.AntiIdleWhen()).OnChange(func() {
+				s.AntiIdleAnytime, *changed = when == 1, true
+			})
+		})
 	})
 }
 
@@ -183,48 +197,50 @@ func (f *hostForm) applyAntiIdle(m locales.Messages, h *assets.Host) string {
 
 // antiIdleField is the host editor's anti-idle choice, with the interval
 // and input that override the setting's while it is not off.
-func (a *App) antiIdleField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	sideField(c, m.AntiIdle(), func() {
-		ui.Column(c).Gap(6).FillWidth().Children(func() {
-			formSegmented(c.Key("f:antiidle"), &f.antiIdleIdx, false, m.AntiIdleFollow(), m.AntiIdleHostOn(), m.AntiIdleHostOff()).Label(m.AntiIdle())
-			if hostAntiIdleModes[min(max(f.antiIdleIdx, 0), len(hostAntiIdleModes)-1)] == assets.AntiIdleOff {
-				return
-			}
-			ui.Row(c).Gap(8).FillWidth().Children(func() {
-				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Text(c, m.AntiIdleSeconds()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-					formTextInput(c.Key("f:antiidlesecs"), &f.antiIdleSecs).Label(m.AntiIdleSeconds()).
-						Placeholder(strconv.Itoa(a.settings.AntiIdleSeconds)).FillWidth()
+func (a *App) antiIdleField(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	sideField(m.AntiIdle(), func() {
+		ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+			formSegmented(&f.antiIdleIdx, false, m.AntiIdleFollow(), m.AntiIdleHostOn(), m.AntiIdleHostOff()).Label(m.AntiIdle())
+			show(func() bool {
+				return !(hostAntiIdleModes[min(max(f.antiIdleIdx, 0), len(hostAntiIdleModes)-1)] == assets.AntiIdleOff)
+			}, func() {
+				ui.Row().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+					ui.Column().Style(style.Gap(4), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+						ui.Text(m.AntiIdleSeconds()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+						formTextInput(&f.antiIdleSecs).Placeholder(strconv.Itoa(a.settings.AntiIdleSeconds)).Label(m.AntiIdleSeconds()).Style(style.Width(style.Fill))
+					})
+					ui.Column().Style(style.Gap(4), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+						ui.Text(m.AntiIdleSend()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+						formTextInput(&f.antiIdleSend).Placeholder(cmp.Or(a.settings.AntiIdleSend, `\r`)).Label(m.AntiIdleSend()).Style(style.Width(style.Fill))
+					})
 				})
-				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Text(c, m.AntiIdleSend()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-					formTextInput(c.Key("f:antiidlesend"), &f.antiIdleSend).Label(m.AntiIdleSend()).
-						Placeholder(cmp.Or(a.settings.AntiIdleSend, `\r`)).FillWidth()
-				})
+				ui.Text(m.AntiIdleHostHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+				ui.Text(m.AntiIdleSendHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 			})
-			ui.Text(c, m.AntiIdleHostHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			ui.Text(c, m.AntiIdleSendHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 		})
 	})
 }
 
 // antiIdleFact is the host details' line on anti-idle input: off, or
 // how often, and when the focused terminal of the host last sent it.
-func (a *App) antiIdleFact(c *ui.Context, m locales.Messages, tok theme.Tokens, h assets.Host) {
+func (a *App) antiIdleFact(m locales.Messages, tok theme.Tokens, h assets.Host) {
 	if isLocal(h.ID) || !hasAntiIdle(h.Protocol) {
 		return
 	}
-	v := m.AntiIdleStateOff()
-	if is := idleSendFor(a.settings, h); is.Every > 0 {
-		v = m.AntiIdleEvery(strconv.Itoa(int(is.Every / time.Second)))
-		if cn := a.focused(); cn != nil && cn.kind == layout.Terminal && cn.s != nil && cn.host.ID == h.ID {
-			if at, n := cn.s.IdleSent(); n > 0 {
-				v = m.AntiIdleLastSent(v, at.Format("15:04"))
+	v := func() string {
+		v := m.AntiIdleStateOff()
+		if is := idleSendFor(a.settings, h); is.Every > 0 {
+			v = m.AntiIdleEvery(strconv.Itoa(int(is.Every / time.Second)))
+			if cn := a.focused(); cn != nil && cn.kind == layout.Terminal && cn.s != nil && cn.host.ID == h.ID {
+				if at, n := cn.s.IdleSent(); n > 0 {
+					v = m.AntiIdleLastSent(v, at.Format("15:04"))
+				}
 			}
 		}
+		return v
 	}
-	ui.Column(c).Gap(2).FillWidth().Children(func() {
-		ui.Text(c, m.AntiIdle()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-		ui.Text(c, v).FontSize(theme.Footnote)
+	ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
+		ui.Text(m.AntiIdle()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+		ui.Text(val(v)).Style(style.FontSize(theme.Footnote))
 	})
 }

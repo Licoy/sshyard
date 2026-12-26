@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vault"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,9 +67,9 @@ func (a *App) defaultBackupKey() (vault.Key, error) {
 
 // passwordSource is the field choosing where a backup's password comes
 // from.
-func passwordSource(c *ui.Context, m locales.Messages, key string, source *int) {
-	ui.Field(c, m.BackupPasswordSource(), func() {
-		formSegmented(c.Key(key), source, false, m.DefaultBackupPassword(), m.CustomPassword()).Label(m.BackupPasswordSource())
+func passwordSource(m locales.Messages, key string, source *int) {
+	ui.Field(m.BackupPasswordSource(), func() {
+		formSegmented(source, false, m.DefaultBackupPassword(), m.CustomPassword()).Label(m.BackupPasswordSource())
 	})
 }
 
@@ -181,71 +182,79 @@ func (a *App) RemoveDefaultPassword() error {
 }
 
 // defaultPasswordSection is the backup page's default backup password.
-func (a *App) defaultPasswordSection(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	a.settingsSection(c, tok, nil, "", func(g *settingsGroup) {
-		set := a.settings.DefaultBackupPassword
-		note, label := m.DefaultBackupPasswordNote(), m.SetPasswordEllipsis()
-		if set {
-			note, label = m.DefaultBackupPasswordSetNote(), m.ChangePasswordEllipsis()
+func (a *App) defaultPasswordSection(m locales.Messages, tok theme.Tokens) {
+	a.settingsSection(tok, nil, "", func(g *settingsGroup) {
+		set := func() bool { return a.settings.DefaultBackupPassword }
+		either := func(no, yes string) func() string {
+			return func() string {
+				if set() {
+					return yes
+				}
+				return no
+			}
 		}
-		g.row(m.DefaultBackupPassword(), note, func() {
-			if set && pill(c, m.Remove(), false, true, false) {
-				a.runSecretAction(a.RemoveDefaultPassword, func(err error) {
-					if errors.Is(err, errDefaultBackupInUse) {
-						a.toastError(m.ErrDefaultBackupPasswordInUse())
-						return
-					}
-					a.toastError(a.inUseText(m, err))
+		g.liveRow(m.DefaultBackupPassword(), either(m.DefaultBackupPasswordNote(), m.DefaultBackupPasswordSetNote()), func() {
+			show(set, func() {
+				pill(m.Remove(), false, true, false, func() {
+					a.runSecretAction(a.RemoveDefaultPassword, func(err error) {
+						if errors.Is(err, errDefaultBackupInUse) {
+							a.toastError(m.ErrDefaultBackupPasswordInUse())
+							return
+						}
+						a.toastError(a.inUseText(m, err))
+					})
 				})
-			}
-			if pill(c, label, false, false, false) {
+			})
+			pill(either(m.SetPasswordEllipsis(), m.ChangePasswordEllipsis()), false, false, false, func() {
 				a.openDefaultPassword()
-			}
+			})
 		})
 	})
 }
 
 // defaultPasswordView is the sheet setting the default backup password.
-func (a *App) defaultPasswordView(c *ui.Context, m locales.Messages) {
-	f := a.defaultPw
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(stickyModal(c, &a.settingDefaultPw, func() {
-		ui.Column(c).Gap(18).Width(420).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Password, tok.TintAt(6), 36)
-				sheetTitle(c, m.DefaultBackupPassword())
-			})
-			ui.Form(c, func() {
-				ui.Field(c, m.BackupPassword(), func() {
-					in := formTextInput(c.Key("dp:pw"), &f.password).Password().AutoFocus().Disabled(f.busy)
-					a.defaultPwHold.apply(c, f, in)
+func (a *App) defaultPasswordView(m locales.Messages) {
+	anew(func() *passwordForm { return a.defaultPw }, func(f *passwordForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		stickyModal(&a.settingDefaultPw, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(18), style.Width(420)).Children(func() {
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					tile(icons.Password, tok.TintAt(6), 36)
+					sheetTitle(m.DefaultBackupPassword())
 				})
-				ui.Field(c, m.ConfirmPassword(), func() {
-					if formTextInput(c.Key("dp:confirm"), &f.confirm).Password().Disabled(f.busy).Submitted() {
+				ui.Form(func() {
+					ui.Field(m.BackupPassword(), func() {
+						in := formTextInput(&f.password).Password(true).AutoFocus().Disabled(val(func() bool { return f.busy }))
+						a.defaultPwHold.apply(f, in)
+					})
+					ui.Field(m.ConfirmPassword(), func() {
+						formTextInput(&f.confirm).Password(true).OnSubmit(func() {
+							a.SaveDefaultPassword(m)
+						}).Disabled(val(func() bool { return f.busy }))
+					})
+				})
+				ui.Text(m.DefaultBackupPasswordSheetNote()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+				})
+				ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.settingDefaultPw = false
+					})
+					pill(m.Save(), true, false, func() bool { return f.busy }, func() {
 						a.SaveDefaultPassword(m)
-					}
+					})
 				})
-			})
-			ui.Text(c, m.DefaultBackupPasswordSheetNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.settingDefaultPw = false
-				}
-				if pill(c, m.Save(), true, false, f.busy) {
-					a.SaveDefaultPassword(m)
-				}
 			})
 		})
-	}), tok)
-	if !a.settingDefaultPw && a.defaultPw == f {
-		a.closeDefaultPassword()
-	}
+		when(func() bool { return !a.settingDefaultPw && a.defaultPw == f }, func() {
+			a.closeDefaultPassword()
+		})
+	})
 }

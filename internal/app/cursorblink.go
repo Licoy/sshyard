@@ -27,6 +27,6 @@ func (v *termView) showCursor(p *ui.Painter, focused bool) bool {
 		v.blink = cursorBlinkClock{at: now, x: snap.CursorX, y: snap.CursorY}
 	}
 	elapsed := now.Sub(v.blink.at)
-	p.After(cursorBlinkInterval - elapsed%cursorBlinkInterval)
+	p.RepaintAfter(cursorBlinkInterval - elapsed%cursorBlinkInterval)
 	return elapsed/cursorBlinkInterval%2 == 0
 }

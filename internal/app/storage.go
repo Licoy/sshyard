@@ -63,35 +63,41 @@ func (a *App) reportStorageMove() {
 
 // storageRow chooses where the data lives, on the copies whose data may
 // move; the change asks first, then moves the data as the app restarts.
-func (a *App) storageRow(c *ui.Context, m locales.Messages, g *settingsGroup) {
-	s := a.p.Storage
-	if s == nil || s.Move == nil {
-		return
-	}
-	st := &a.storage
-	g.row(m.StorageLocation(), m.StorageLocationNote(), func() {
-		st.idx = 0
-		if s.Portable {
-			st.idx = 1
+func (a *App) storageRow(m locales.Messages, g *settingsGroup) {
+	anew(func() *Storage { return a.p.Storage }, func(s *Storage) {
+		if s == nil || s.Move == nil {
+			return
 		}
-		if formSegmented(c.Key("storage"), &st.idx, false, m.StorageAppData(), m.StoragePortable()).Label(m.StorageLocation()).Changed() {
-			st.asking = (st.idx == 1) != s.Portable
-		}
+		st := &a.storage
+		g.row(m.StorageLocation(), m.StorageLocationNote(), func() {
+			// The place chosen shows as chosen while asking.
+			linked(&st.idx, func() int {
+				if s.Portable != st.asking {
+					return 1
+				}
+				return 0
+			})
+			formSegmented(&st.idx, false, m.StorageAppData(), m.StoragePortable()).Label(m.StorageLocation()).OnChange(func() {
+				st.asking = (st.idx == 1) != s.Portable
+			})
+		})
+		show(func() bool { return st.asking }, func() {
+			msg := func() string {
+				msg := m.StorageMoveToAppData(s.AppDataDir)
+				if !s.Portable {
+					secrets := m.StorageSecretsKeychain()
+					if a.kc != nil && a.kc.PasswordProtected() {
+						secrets = m.StorageSecretsPassword()
+					}
+					msg = m.StorageMoveToPortable(s.PortableDir) + "\n\n" + secrets
+				}
+				return msg
+			}
+			confirm(&st.asking, func() string { return m.StorageMoveTitle() }, msg, m.Cancel(), m.StorageMoveRestart(), func() {
+				if err := s.Move(); err != nil {
+					a.toastError(m.StorageMoveFailed(err.Error()))
+				}
+			})
+		})
 	})
-	if !st.asking {
-		return
-	}
-	msg := m.StorageMoveToAppData(s.AppDataDir)
-	if !s.Portable {
-		secrets := m.StorageSecretsKeychain()
-		if a.kc != nil && a.kc.PasswordProtected() {
-			secrets = m.StorageSecretsPassword()
-		}
-		msg = m.StorageMoveToPortable(s.PortableDir) + "\n\n" + secrets
-	}
-	if ui.AlertDialog(c.Key("storagemove"), &st.asking, m.StorageMoveTitle(), msg, m.Cancel(), m.StorageMoveRestart()) == 1 {
-		if err := s.Move(); err != nil {
-			a.toastError(m.StorageMoveFailed(err.Error()))
-		}
-	}
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Licoy/sshyard/internal/vt"
+	"github.com/egoist/mygo/ui"
 )
 
 // TestTerminalScrollbarDrag: the scrollbar in the right padding drags
@@ -22,7 +23,7 @@ func TestTerminalScrollbarDrag(t *testing.T) {
 	c := connected(t, a, tt, srv)
 	tv := c.tv
 	waitFor(t, tt, "the scrollback", func() bool { return tv.snap.Scrollback > 100 })
-	tt.Frame()
+	frame(tt)
 
 	r := mustFind(t, tt, "Terminal box")
 	x := r.X + r.W - termPad/2
@@ -33,26 +34,26 @@ func TestTerminalScrollbarDrag(t *testing.T) {
 	sb := tv.snap.Scrollback
 
 	// the thumb, at the bottom, dragged to the top
-	tt.Move(x, r.Y+thumb.Y+thumb.H/2)
-	tt.Frame()
-	tt.Press(x, r.Y+thumb.Y+thumb.H/2)
-	tt.Move(x, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: x, Y: r.Y + thumb.Y + thumb.H/2})
+	frame(tt)
+	tt.Press(ui.Point{X: x, Y: r.Y + thumb.Y + thumb.H/2}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: r.Y + r.H/2})
 	if tv.offset <= 0 || tv.offset >= sb {
 		t.Errorf("dragged halfway the offset is %d of %d", tv.offset, sb)
 	}
-	tt.Move(x, r.Y-100)
+	tt.MoveTo(ui.Point{X: x, Y: r.Y - 100})
 	if tv.offset != sb {
 		t.Errorf("dragged past the top the offset is %d, want %d", tv.offset, sb)
 	}
-	tt.Release(x, r.Y-100)
-	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: r.Y - 100})
+	frame(tt)
 	if tv.barDrag || tv.selected || tv.selecting {
 		t.Errorf("after the drag: dragging %v, selected %v, selecting %v", tv.barDrag, tv.selected, tv.selecting)
 	}
 
 	// a press at the strip's bottom, off the thumb, goes back to the screen
-	tt.ClickAt(x, r.Y+r.H-1)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: x, Y: r.Y + r.H - 1})
+	frame(tt)
 	if tv.offset != 0 || tv.selected {
 		t.Errorf("a press at the bottom: offset %d, selected %v", tv.offset, tv.selected)
 	}
@@ -64,11 +65,11 @@ func TestTerminalScrollbarDrag(t *testing.T) {
 		m := c.s.Term.Modes()
 		return m.AltScreen && m.Mouse != vt.MouseOff
 	})
-	tt.Frame()
+	frame(tt)
 	if _, _, ok := tv.scrollBar(); ok {
 		t.Error("a scrollbar on the alternate screen")
 	}
-	tt.ClickAt(x, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: x, Y: r.Y + r.H/2})
 	expectRead(t, tt, sh, "\x1b[<0;")
 }
 
@@ -88,24 +89,24 @@ func TestTerminalScrollHoldsOnOutput(t *testing.T) {
 	c := connected(t, a, tt, srv)
 	tv := c.tv
 	waitFor(t, tt, "the scrollback", func() bool { return tv.snap.Scrollback > 100 })
-	tt.Frame()
+	frame(tt)
 
 	tv.offset = 20
-	tt.Frame()
+	frame(tt)
 	first, sb := tv.first, tv.snap.Scrollback
 	sh.out <- lines(200, 50)
 	waitFor(t, tt, "the output", func() bool { return tv.snap.Scrollback >= sb+50 })
-	tt.Frame()
+	frame(tt)
 	if tv.first != first || tv.offset != 70 {
 		t.Errorf("scrolled back: first line %d, offset %d; want %d, 70", tv.first, tv.offset, first)
 	}
 
 	tv.offset = 0
-	tt.Frame()
+	frame(tt)
 	sb = tv.snap.Scrollback
 	sh.out <- lines(250, 30)
 	waitFor(t, tt, "more output", func() bool { return tv.snap.Scrollback >= sb+30 })
-	tt.Frame()
+	frame(tt)
 	if tv.offset != 0 {
 		t.Errorf("at the live screen output scrolled it back %d lines", tv.offset)
 	}
@@ -128,7 +129,7 @@ func TestTerminalScrollOnKey(t *testing.T) {
 
 	a.settings.TerminalScrollOnKey = false
 	tv.offset = 10
-	tt.Frame()
+	frame(tt)
 	tv.send([]byte("a"))
 	expectRead(t, tt, sh, "a")
 	if tv.offset != 10 {
@@ -136,7 +137,7 @@ func TestTerminalScrollOnKey(t *testing.T) {
 	}
 
 	a.settings.TerminalScrollOnKey = true
-	tt.Frame()
+	frame(tt)
 	tv.send([]byte("b"))
 	expectRead(t, tt, sh, "b")
 	if tv.offset != 0 {

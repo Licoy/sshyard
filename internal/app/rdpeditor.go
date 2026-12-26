@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/rdplaunch"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -70,56 +71,67 @@ func (f *hostForm) applyRDP(h *assets.Host) bool {
 }
 
 // rdpFields are an RDP host's domain and desktop settings.
-func (a *App) rdpFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	if a.systemDesktop() {
-		sideField(c, "", func() { ui.Text(c, m.RdpSystemHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
-	}
-	sideField(c, m.FieldRdpDomain(), func() {
-		ui.Column(c).Gap(4).FillWidth().Children(func() {
-			formTextInput(c.Key("f:rdpdomain"), &f.rdpDomain).Placeholder("CORP").Label(m.FieldRdpDomain()).FillWidth()
-			ui.Text(c, m.RdpDomainHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+func (a *App) rdpFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	show(func() bool { return a.systemDesktop() }, func() {
+		sideField("", func() {
+			ui.Text(m.RdpSystemHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
-	sideField(c, m.FieldRdpSecurity(), func() {
-		ui.Column(c).Gap(4).FillWidth().Children(func() {
-			formSegmented(c.Key("f:rdpsec"), &f.rdpSecurity, false, m.RdpSecurityAuto(), "NLA", "TLS", "RDP").Label(m.FieldRdpSecurity())
-			hint := m.RdpSecurityHint()
-			if f.rdpSecurity >= 0 && f.rdpSecurity < len(rdpSecurities) && rdpSecurities[f.rdpSecurity] == "rdp" {
-				hint = m.RdpSecurityStandardHint()
-			}
-			ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)
+	sideField(m.FieldRdpDomain(), func() {
+		ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+			formTextInput(&f.rdpDomain).Placeholder("CORP").Label(m.FieldRdpDomain()).Style(style.Width(style.Fill))
+			ui.Text(m.RdpDomainHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
-	sideField(c, m.FieldRdpResolution(), func() {
-		ui.Column(c).Gap(6).FillWidth().Children(func() {
-			size := 0
-			if f.rdpCustom {
-				size = 1
+	sideField(m.FieldRdpSecurity(), func() {
+		ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+			formSegmented(&f.rdpSecurity, false, m.RdpSecurityAuto(), "NLA", "TLS", "RDP").Label(m.FieldRdpSecurity())
+			hint := func() string {
+				hint := m.RdpSecurityHint()
+				if f.rdpSecurity >= 0 && f.rdpSecurity < len(rdpSecurities) && rdpSecurities[f.rdpSecurity] == "rdp" {
+					hint = m.RdpSecurityStandardHint()
+				}
+				return hint
 			}
-			if formSegmented(c.Key("f:rdpsize"), &size, false, m.RdpResolutionFit(), m.RdpResolutionCustom()).Label(m.FieldRdpResolution()).Changed() {
+			ui.Text(val(hint)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+		})
+	})
+	sideField(m.FieldRdpResolution(), func() {
+		ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+			var size int
+			linked(&size, func() int {
+				size := 0
+				if f.rdpCustom {
+					size = 1
+				}
+				return size
+			})
+			formSegmented(&size, false, m.RdpResolutionFit(), m.RdpResolutionCustom()).Label(m.FieldRdpResolution()).OnChange(func() {
 				f.rdpCustom = size == 1
-			}
+			})
 			hint := m.RdpResolutionFitHint()
-			if f.rdpCustom {
+			show(func() bool { return f.rdpCustom }, func() {
 				hint = m.RdpResolutionCustomHint()
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					formTextInput(c.Key("f:rdpw"), &f.rdpWidth).Label(m.RdpWidth()).Width(80)
-					ui.Text(c, "×").FontSize(theme.Footnote).TextColor(tok.TextMuted)
-					formTextInput(c.Key("f:rdph"), &f.rdpHeight).Label(m.RdpHeight()).Width(80)
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+					formTextInput(&f.rdpWidth).Label(m.RdpWidth()).Style(style.Width(80))
+					ui.Text("×").Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+					formTextInput(&f.rdpHeight).Label(m.RdpHeight()).Style(style.Width(80))
 				})
-			} else if rdplaunch.Supported {
-				// The context menu can use either client, whatever the default.
-				hint = m.RdpResolutionWindowsHint()
-			}
-			ui.Text(c, hint).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			}, func() {
+				if rdplaunch.Supported {
+					// The context menu can use either client, whatever the default.
+					hint = m.RdpResolutionWindowsHint()
+				}
+			})
+			ui.Text(hint).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
-	sideField(c, "", func() {
-		ui.Column(c).Gap(6).Children(func() {
-			formCheckbox(c.Key("f:rdpclip"), &f.rdpClipboard, m.RdpClipboard())
-			ui.Text(c, m.RdpClipboardHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			formCheckbox(c.Key("f:rdpadmin"), &f.rdpAdmin, m.RdpAdminSession())
-			ui.Text(c, m.RdpAdminSessionHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+	sideField("", func() {
+		ui.Column().Style(style.Gap(6)).Children(func() {
+			formCheckbox(&f.rdpClipboard, m.RdpClipboard())
+			ui.Text(m.RdpClipboardHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			formCheckbox(&f.rdpAdmin, m.RdpAdminSession())
+			ui.Text(m.RdpAdminSessionHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 		})
 	})
 }

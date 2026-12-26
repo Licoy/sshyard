@@ -19,14 +19,14 @@ func TestSnippetUIManageWithoutTerminal(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	mustClick(t, tt, m.Snippets())
-	tt.Frame()
+	frame(tt)
 	if a.snippetTarget() != nil {
 		t.Fatal("a target without a terminal")
 	}
 	mustClick(t, tt, m.SnippetNew())
-	tt.Frame()
+	frame(tt)
 	tt.Type("deploy")
-	tt.Frame()
+	frame(tt)
 	if a.snippets.form.meta.Name != "deploy" {
 		t.Fatal("autofocus input failed")
 	}
@@ -36,21 +36,21 @@ func TestSnippetUIManageWithoutTerminal(t *testing.T) {
 	if !a.saveSnippetForm(m) {
 		t.Fatal(a.snippets.form.err)
 	}
-	tt.Frame()
+	frame(tt)
 	n, _ := a.store.Snippet(a.snippets.selected)
 	if n.Name != "deploy" || n.SendEnter {
 		t.Fatal(n)
 	}
 	mustClick(t, tt, m.SnippetPreview(n.Name))
 	mustClick(t, tt, m.SnippetPreview(n.Name))
-	tt.Frame()
+	frame(tt)
 	if a.snippets.err != "" {
 		t.Fatal("row should preview without sending", a.snippets.err)
 	}
 	mustClick(t, tt, m.SnippetEditAction(n.Name))
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.SnippetImmediate())
-	tt.Frame()
+	frame(tt)
 	if !a.snippets.form.meta.SendEnter || a.snippets.err != "" {
 		t.Fatal("switch sent or failed to toggle")
 	}
@@ -58,13 +58,13 @@ func TestSnippetUIManageWithoutTerminal(t *testing.T) {
 	if !a.saveSnippetForm(m) {
 		t.Fatal("edit save failed")
 	}
-	tt.Frame()
+	frame(tt)
 	n, _ = a.store.Snippet(n.ID)
 	if !n.SendEnter {
 		t.Fatal("mode not saved")
 	}
 	mustClick(t, tt, m.SnippetDuplicateAction(n.Name))
-	tt.Frame()
+	frame(tt)
 	if a.snippets.form.meta.ID != "" || a.snippets.form.meta.SendEnter || a.snippets.form.content != "echo first\necho second" {
 		t.Fatal("bad duplicate")
 	}
@@ -72,17 +72,17 @@ func TestSnippetUIManageWithoutTerminal(t *testing.T) {
 	if !a.saveSnippetForm(m) {
 		t.Fatal("copy save failed")
 	}
-	tt.Frame()
+	frame(tt)
 	if len(a.store.Snippets()) != 2 {
 		t.Fatal("copy missing")
 	}
 	mustClick(t, tt, m.SnippetDeleteAction("copy"))
-	tt.Frame()
+	frame(tt)
 	if a.snippets.deleteID == "" || len(a.store.Snippets()) != 2 {
 		t.Fatal("deleted without a confirmation")
 	}
 	mustClick(t, tt, m.Delete())
-	tt.Frame()
+	frame(tt)
 	if len(a.store.Snippets()) != 1 {
 		t.Fatal("delete failed")
 	}
@@ -100,37 +100,37 @@ func TestSnippetUISearchGroupAndMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClick(t, tt, m.Snippets())
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.SnippetSearch())
 	tt.Type("BODY-NEEDLE")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("alpha") || tt.HasText("beta") {
 		t.Fatal("body search", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Ops")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("alpha") || tt.HasText("beta") {
 		t.Fatal("group search", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("ALPHA")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("alpha") || tt.HasText("beta") {
 		t.Fatal("name search", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("")
 	tt.Key(0, ui.KeyBackspace)
-	tt.Frame()
+	frame(tt)
 	// Close and reopen search input so a fresh query can be set through its handler.
 	a.ToggleTool(layout.Snippets)
-	tt.Frame()
+	frame(tt)
 	a.snippets.query = ""
 	a.ToggleTool(layout.Snippets)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Other")
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("alpha") || !tt.HasText("beta") {
 		t.Fatal("group filter", tt.Texts())
 	}
@@ -139,12 +139,12 @@ func TestSnippetUISearchGroupAndMissing(t *testing.T) {
 	if err := a.kc.Delete(keychain.SnippetContent(n.ID)); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(m.SnippetMissing()) {
 		t.Fatal("missing body not visible")
 	}
 	a.openSnippet(m, n, false)
-	tt.Frame()
+	frame(tt)
 	if a.snippets.form == nil || a.snippets.form.content != "" {
 		t.Fatal("missing content cannot be edited")
 	}
@@ -177,7 +177,7 @@ func TestSnippetUIFocusedTargetAndSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClick(t, tt, m.Snippets())
-	tt.Frame()
+	frame(tt)
 	shell.take()
 	spectatorShell.take()
 	if a.snippetTarget() != cn {
@@ -185,7 +185,7 @@ func TestSnippetUIFocusedTargetAndSend(t *testing.T) {
 	}
 	mustClick(t, tt, m.SnippetPreview(n.Name))
 	mustClick(t, tt, m.SnippetPreview(n.Name))
-	tt.Frame()
+	frame(tt)
 	if got := shell.take(); got != "" {
 		t.Fatalf("selection sent %q", got)
 	}
@@ -207,7 +207,7 @@ func TestSnippetUIFocusedTargetAndSend(t *testing.T) {
 	if _, err := a.saveSnippet(n, "echo UI marker"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.SnippetSendAction(n.Name))
 	immediate := ""
 	wantImmediate := "\x1b[200~echo UI marker\x1b[201~\r"
@@ -223,19 +223,21 @@ func TestSnippetUIFocusedTargetAndSend(t *testing.T) {
 	if _, err := a.saveSnippet(n, "echo UI marker"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	// Render the panel alone while checking each pane kind, the terminal fixture
-	// intentionally has no file/editor/AI backing state.
-	panel := ui.NewTester(func(c *ui.Context) { a.snippetsPanel(c, m, currentTokens(c)) }, 360, 560)
+	// intentionally has no file/editor/AI backing state for the workspace.
+	a.page = pageSettings
+	frame(tt)
+	panel := newTester(t, func() { a.snippetsPanel(m, currentTokens()) }, 360, 560)
 	// Any nonterminal focused pane must disable sending without guessing a target.
 	for _, kind := range []layout.Kind{layout.Files, layout.Editor, layout.AI} {
 		cn.kind = kind
-		panel.Frame()
+		frame(panel)
 		if a.snippetTarget() != nil {
 			t.Fatalf("nonterminal %s has target", kind)
 		}
 		mustClick(t, panel, m.SnippetInsertAction(n.Name))
-		panel.Frame()
+		frame(panel)
 		if extra := shell.take(); extra != "" {
 			t.Fatalf("nonterminal sent %q", extra)
 		}
@@ -253,18 +255,18 @@ func TestSnippetUIFilterFollowsSavedAndDeletedGroup(t *testing.T) {
 	a.ToggleTool(layout.Snippets)
 	a.snippets.grouped, a.snippets.group = true, "old"
 	a.openSnippet(m, n, false)
-	tt.Frame()
+	frame(tt)
 	a.snippets.form.meta.Group = "new"
 	if !a.saveSnippetForm(m) {
 		t.Fatal("save failed")
 	}
-	tt.Frame()
+	frame(tt)
 	if !a.snippets.grouped || a.snippets.group != "new" {
 		t.Fatal("filter did not follow the saved group")
 	}
 	a.snippets.deleteID = n.ID
 	a.confirmSnippetDelete(m)
-	tt.Frame()
+	frame(tt)
 	if a.snippets.grouped || a.snippets.group != "" {
 		t.Fatal("stale group filter")
 	}
@@ -273,11 +275,11 @@ func TestSnippetUIFilterFollowsSavedAndDeletedGroup(t *testing.T) {
 func TestSnippetUIWelcomeActions(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
-	tt.SetSize(820, 520)
-	tt.Frame()
+	tt.Resize(820, 520)
+	frame(tt)
 	for _, label := range []string{m.QuickMigration(), m.QuickConnect(), m.NewHost()} {
 		mustClick(t, tt, label)
-		tt.Frame()
+		frame(tt)
 		if label == m.QuickMigration() {
 			if a.page != pageSettings || a.prefNow() != prefMigration || a.importing {
 				t.Fatal("migration settings unavailable")
@@ -298,7 +300,7 @@ func TestSnippetUIWelcomeActions(t *testing.T) {
 			a.editing = false
 			a.form = nil
 		}
-		tt.Frame()
+		frame(tt)
 	}
 }
 
@@ -309,38 +311,38 @@ func TestSnippetUIDefaultGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClick(t, tt, m.Snippets())
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.SnippetNew())
-	tt.Frame()
+	frame(tt)
 	if a.snippets.form.meta.Group != "" {
 		t.Fatal("new snippet not in the default group")
 	}
 	tt.Type("plain")
-	tt.Frame()
+	frame(tt)
 	a.snippets.form.content = "echo plain"
 	if !a.saveSnippetForm(m) {
 		t.Fatal(a.snippets.form.err)
 	}
-	tt.Frame()
+	frame(tt)
 	n, _ := a.store.Snippet(a.snippets.selected)
 	if n.Name != "plain" || n.Group != "" {
 		t.Fatal(n)
 	}
 	mustClick(t, tt, m.SnippetDefaultGroup())
-	tt.Frame()
+	frame(tt)
 	if !a.snippets.grouped || a.snippets.group != "" || !tt.HasText("plain") || tt.HasText("named") {
 		t.Fatal("default group filter", tt.Texts())
 	}
 	// A new entry starts in the group the list shows.
 	a.snippets.grouped, a.snippets.group = true, "Ops"
 	mustClick(t, tt, m.SnippetNew())
-	tt.Frame()
+	frame(tt)
 	if a.snippets.form.meta.Group != "Ops" {
 		t.Fatal("new entry not in the filtered group")
 	}
 	// Searching for the default group's name finds its entries.
 	a.snippets.showing = false
-	tt.Frame()
+	frame(tt)
 	a.snippets.grouped, a.snippets.group = false, ""
 	if !a.snippetMatches(m, n, "") || !a.snippetMatches(m, assets.Snippet{Name: "x"}, "") {
 		t.Fatal("blank query")
@@ -358,44 +360,44 @@ func TestSnippetUIAddGroupInForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClick(t, tt, m.Snippets())
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.SnippetNew())
-	tt.Frame()
+	frame(tt)
 	tt.Type("deploy")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.NewGroup())
-	tt.Frame()
+	frame(tt)
 	if !a.snippets.form.adding {
 		t.Fatal("new group field missing")
 	}
 	// The name field's focus hold yields to the new field.
 	tt.Type("Release")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.SnippetAddGroup())
-	tt.Frame()
+	frame(tt)
 	f := a.snippets.form
 	if f.adding || f.meta.Group != "Release" || f.err != "" {
 		t.Fatal("group not chosen", f.meta.Group, f.err)
 	}
 	// Enter adds the group as the button does.
 	mustClick(t, tt, m.NewGroup())
-	tt.Frame()
+	frame(tt)
 	tt.Type("Hotfix")
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if f.adding || f.meta.Group != "Hotfix" || !a.snippets.showing {
 		t.Fatal("enter new group", f.adding, f.meta.Group, a.snippets.showing)
 	}
 	mustClick(t, tt, m.NewGroup())
-	tt.Frame()
+	frame(tt)
 	tt.Type("Release")
 	mustClick(t, tt, m.SnippetAddGroup())
-	tt.Frame()
+	frame(tt)
 	f.content = "echo deploy"
 	if !a.saveSnippetForm(m) {
 		t.Fatal(f.err)
 	}
-	tt.Frame()
+	frame(tt)
 	n, _ := a.store.Snippet(a.snippets.selected)
 	if n.Name != "deploy" || n.Group != "Release" {
 		t.Fatal(n)
@@ -406,7 +408,7 @@ func TestSnippetUIAddGroupInForm(t *testing.T) {
 
 	// Names are checked and matched by the handler, the input owning its text.
 	a.openSnippet(m, n, false)
-	tt.Frame()
+	frame(tt)
 	f = a.snippets.form
 	for _, c := range []struct{ in, want, err string }{
 		{"  ", "Release", m.RequiredField(m.FieldGroup())},
@@ -425,9 +427,9 @@ func TestSnippetUIAddGroupInForm(t *testing.T) {
 	}
 	// Cancel leaves the choice as it was.
 	f.adding, f.newGroup, f.err = true, "", ""
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.SnippetCancelGroup())
-	tt.Frame()
+	frame(tt)
 	if f.adding || f.meta.Group != "New" || !a.snippets.showing {
 		t.Fatal("cancel new group", f.adding, f.meta.Group, a.snippets.showing)
 	}
@@ -437,7 +439,7 @@ func TestSnippetUITabsAndSearch(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	a.ToggleTool(layout.Snippets)
-	tt.Frame()
+	frame(tt)
 	a.snippets.form, a.snippets.showing = nil, false
 	if _, err := a.saveSnippet(assets.Snippet{Name: "plain"}, "echo plain"); err != nil {
 		t.Fatal(err)
@@ -447,29 +449,29 @@ func TestSnippetUITabsAndSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Ops")
-	tt.Frame()
+	frame(tt)
 	if !a.snippets.grouped || a.snippets.group != "Ops" || tt.HasText("plain") || !tt.HasText("restart") {
 		t.Fatal("tab filter", tt.Texts())
 	}
 	mustClick(t, tt, m.SnippetAll())
-	tt.Frame()
+	frame(tt)
 	if a.snippets.grouped || !tt.HasText("plain") {
 		t.Fatal("all tab", tt.Texts())
 	}
 
 	// The search narrows the list; its button clears it.
 	a.ToggleTool(layout.Snippets)
-	tt.Frame()
+	frame(tt)
 	a.snippets.query = "restart"
 	a.ToggleTool(layout.Snippets)
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("plain") || tt.HasText("logs") || !tt.HasText("restart") {
 		t.Fatal("search", tt.Texts())
 	}
 	mustClick(t, tt, m.ClearSearch())
-	tt.Frame()
+	frame(tt)
 	if a.snippets.query != "" || !tt.HasText("plain") {
 		t.Fatal("clear search", a.snippets.query)
 	}
@@ -494,13 +496,13 @@ func TestSnippetUINarrowMoreMenu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	panel := ui.NewTester(func(c *ui.Context) { a.snippetsPanel(c, m, currentTokens(c)) }, 320, 560)
-	panel.Frame()
-	panel.Frame()
+	panel := newTester(t, func() { a.snippetsPanel(m, currentTokens()) }, 320, 560)
+	frame(panel)
+	frame(panel)
 	mustClick(t, panel, m.SnippetMore(n.Name))
-	panel.Frame()
+	frame(panel)
 	mustClick(t, panel, m.Edit())
-	panel.Frame()
+	frame(panel)
 	if a.snippets.form == nil || a.snippets.form.meta.ID != n.ID || a.snippets.form.content != "echo narrow" {
 		t.Fatal("More menu did not edit the entry")
 	}

@@ -22,9 +22,14 @@ func twoTerminalTabs(t *testing.T) (*App, *ui.Tester) {
 		a.ws.Open(cn.item())
 		a.RenameTab(a.ws.ActiveTab().ID, name)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	return a, tt
+}
+
+// tabEvent is a pointer event at (x, y) in the window.
+func tabEvent(kind ui.PointerEventKind, button int, x, y float32) ui.PointerEvent {
+	return ui.PointerEvent{Kind: kind, Button: button, Window: ui.Point{X: x, Y: y}}
 }
 
 func TestTabPressStateMachine(t *testing.T) {
@@ -35,18 +40,17 @@ func TestTabPressStateMachine(t *testing.T) {
 			nilPress.canDrag(), nilPress.canReorder(), nilPress.canSplit(), nilPress.canTear())
 	}
 
-	box := ui.Rect{X: 100, Y: 0, W: 200, H: toolbarHeight}
 	t0 := time.Unix(1000, 0)
 
 	// Fast press + downward slip stays a click.
 	var p tabPress
-	if p.input(ui.InputEvent{Kind: ui.InputPointerDown, Button: 0, X: 50, Y: 38, Time: t0}, box, toolbarHeight) {
+	if p.input(tabEvent(ui.PointerPress, 0, 50, 38), t0, toolbarHeight) {
 		t.Fatal("pointer down should not consume")
 	}
 	if p.canDrag() || p.canReorder() || p.canSplit() || p.canTear() {
 		t.Fatal("fresh press must not allow dragging")
 	}
-	if p.input(ui.InputEvent{Kind: ui.InputPointerMove, Button: 0, X: 50, Y: 70, Time: t0.Add(50 * time.Millisecond)}, box, toolbarHeight) {
+	if p.input(tabEvent(ui.PointerMove, 0, 50, 70), t0.Add(50*time.Millisecond), toolbarHeight) {
 		t.Fatal("downward slip should not arm reorder")
 	}
 	if p.stayedNear {
@@ -55,26 +59,23 @@ func TestTabPressStateMachine(t *testing.T) {
 	if wait, armed := p.arm(t0.Add(tabDragHold)); wait != 0 || armed || p.canSplit() {
 		t.Fatalf("moved press must not arm full drag: wait=%v armed=%v", wait, armed)
 	}
-	p.input(ui.InputEvent{Kind: ui.InputPointerUp, Button: 0, X: 50, Y: 70, Time: t0.Add(60 * time.Millisecond)}, box, toolbarHeight)
-	if !p.clicked || p.down {
-		t.Fatalf("fast slip release: clicked=%v down=%v", p.clicked, p.down)
+	if clicked := p.input(tabEvent(ui.PointerRelease, 0, 50, 70), t0.Add(60*time.Millisecond), toolbarHeight); !clicked || p.down {
+		t.Fatalf("fast slip release: clicked=%v down=%v", clicked, p.down)
 	}
 
 	// Horizontal drag within the tab bar band unlocks tabDragReorder only.
 	p = tabPress{}
-	p.input(ui.InputEvent{Kind: ui.InputPointerDown, Button: 0, X: 50, Y: 20, Time: t0}, box, toolbarHeight)
+	p.input(tabEvent(ui.PointerPress, 0, 50, 20), t0, toolbarHeight)
 	// Steep diagonal (|dx| <= 2*|dy|) must not trigger reorder.
-	if p.input(ui.InputEvent{Kind: ui.InputPointerMove, Button: 0, X: 66, Y: 28, Time: t0}, box, toolbarHeight) {
+	if p.input(tabEvent(ui.PointerMove, 0, 66, 28), t0, toolbarHeight) {
 		t.Fatal("diagonal drag triggered reorder")
 	}
 	// Out-of-band horizontal move must not trigger reorder.
-	if p.input(ui.InputEvent{Kind: ui.InputPointerMove, Button: 0, X: 80, Y: toolbarHeight + 4, Time: t0}, box, toolbarHeight) {
+	if p.input(tabEvent(ui.PointerMove, 0, 80, toolbarHeight+4), t0, toolbarHeight) {
 		t.Fatal("below-band drag triggered reorder")
 	}
 	// Dominant horizontal move inside band unlocks reorder.
-	if !p.input(ui.InputEvent{Kind: ui.InputPointerMove, Button: 0, X: 70, Y: 22, Time: t0}, box, toolbarHeight) {
-		t.Fatal("horizontal drag did not request frame")
-	}
+	p.input(tabEvent(ui.PointerMove, 0, 70, 22), t0, toolbarHeight)
 	if p.mode != tabDragReorder || !p.canDrag() || !p.canReorder() || p.canSplit() || p.canTear() {
 		t.Fatalf("reorder mode capabilities: mode=%v drag=%v reorder=%v split=%v tear=%v",
 			p.mode, p.canDrag(), p.canReorder(), p.canSplit(), p.canTear())
@@ -82,8 +83,8 @@ func TestTabPressStateMachine(t *testing.T) {
 
 	// Long-press while staying within tabHoldSlop unlocks tabDragFull.
 	p = tabPress{}
-	p.input(ui.InputEvent{Kind: ui.InputPointerDown, Button: 0, X: 50, Y: 20, Time: t0}, box, toolbarHeight)
-	p.input(ui.InputEvent{Kind: ui.InputPointerMove, Button: 0, X: 55, Y: 25, Time: t0.Add(100 * time.Millisecond)}, box, toolbarHeight)
+	p.input(tabEvent(ui.PointerPress, 0, 50, 20), t0, toolbarHeight)
+	p.input(tabEvent(ui.PointerMove, 0, 55, 25), t0.Add(100*time.Millisecond), toolbarHeight)
 	if wait, armed := p.arm(t0.Add(100 * time.Millisecond)); wait != 150*time.Millisecond || armed || p.mode != tabDragNone {
 		t.Fatalf("before hold threshold: wait=%v armed=%v mode=%v", wait, armed, p.mode)
 	}
@@ -94,28 +95,16 @@ func TestTabPressStateMachine(t *testing.T) {
 		t.Fatal("full mode missing drag capability")
 	}
 
-	// sync clears leaked child press immediately while preserving a drop frame
-	// for an ended real drag, then resets on the next idle frame.
+	// A press a drag takes, or given up, ends without a click.
 	p = tabPress{}
-	p.input(ui.InputEvent{Kind: ui.InputPointerDown, Button: 0, X: 180, Y: 20, Time: t0}, box, toolbarHeight)
-	p.sync(false, false)
-	if p.down || p.stayedNear {
-		t.Fatal("sync did not clear leaked child press")
-	}
-
-	p = tabPress{down: true, mode: tabDragFull, previewed: true}
-	p.sync(false, false)
-	if p.down || !p.canSplit() || !p.previewed {
-		t.Fatalf("drop frame state lost early: %+v", p)
-	}
-	p.sync(false, false)
-	if p.mode != tabDragNone || p.previewed {
-		t.Fatalf("idle frame did not reset: %+v", p)
+	p.input(tabEvent(ui.PointerPress, 0, 80, 20), t0, toolbarHeight)
+	if p.input(tabEvent(ui.PointerCancel, 0, 80, 20), t0, toolbarHeight) || p.down {
+		t.Fatal("a canceled press clicked or stayed down")
 	}
 
 	// Non-primary buttons are ignored by tabPress.
 	p = tabPress{}
-	p.input(ui.InputEvent{Kind: ui.InputPointerDown, Button: 1, X: 50, Y: 20, Time: t0}, box, toolbarHeight)
+	p.input(tabEvent(ui.PointerPress, 1, 50, 20), t0, toolbarHeight)
 	if p.down {
 		t.Fatal("right click should not start tabPress")
 	}
@@ -146,19 +135,19 @@ func TestTabPressNearPane(t *testing.T) {
 			first := a.ws.Tabs[0]
 			r := mustFind(t, tt, "one")
 			x, y := r.X+r.W/2, float32(toolbarHeight-1)
-			tt.Press(x, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
 			end := y
 			for _, dy := range tc.moves {
 				end = y + dy
-				tt.Move(x, end)
+				tt.MoveTo(ui.Point{X: x, Y: end})
 			}
-			tt.Frame()
+			frame(tt)
 			if a.dropPreview != nil {
 				t.Errorf("unexpected drop preview during fast press/slip: %+v", a.dropPreview)
 			}
-			tt.Release(x, end)
-			tt.Frame()
-			tt.Frame()
+			tt.Release(ui.Point{X: x, Y: end})
+			frame(tt)
+			frame(tt)
 			tab := a.ws.ActiveTab()
 			if len(a.wins) != 1 {
 				t.Fatalf("fast slip tore out into %d windows", len(a.wins))
@@ -176,9 +165,9 @@ func TestTabPressFullscreenTopEdge(t *testing.T) {
 	a, tt := twoTerminalTabs(t)
 	first := a.ws.Tabs[0]
 	r := mustFind(t, tt, "one")
-	tt.ClickAt(r.X+r.W/2, 1)
-	tt.Frame()
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: 1})
+	frame(tt)
+	frame(tt)
 	if a.ws.ActiveTab() != first || !tt.Focused("Terminal one") {
 		t.Fatalf("top-edge click: active %q, focused %v", a.ws.ActiveTab().Title, tt.Focused("Terminal one"))
 	}
@@ -194,8 +183,8 @@ func TestTabDragReorders(t *testing.T) {
 		}
 		a.RenameTab(a.ws.ActiveTab().ID, name)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	order := func() []string {
 		var out []string
 		for _, tab := range a.ws.Tabs {
@@ -211,9 +200,9 @@ func TestTabDragReorders(t *testing.T) {
 			x = r.X + r.W + 40
 		}
 		dragSidebarTo(t, tt, from, x, r.Y+r.H/2)
-		tt.Release(x, r.Y+r.H/2)
-		tt.Frame()
-		tt.Frame()
+		tt.Release(ui.Point{X: x, Y: r.Y + r.H/2})
+		frame(tt)
+		frame(tt)
 	}
 
 	drop("three", "one", false)
@@ -240,21 +229,21 @@ func TestTabDragReorderNeverSplitsOrTears(t *testing.T) {
 		second := a.ws.Tabs[1]
 		r := mustFind(t, tt, "one")
 		sx, sy := r.X+r.W/2, r.Y+r.H/2
-		tt.Press(sx, sy)
-		tt.Move(sx+24, sy)
-		tt.Frame()
-		tt.Move(sx+32, sy)
-		tt.Frame()
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx + 24, Y: sy})
+		frame(tt)
+		tt.MoveTo(ui.Point{X: sx + 32, Y: sy})
+		frame(tt)
 		// Wander down into the active pane.
 		paneY := float32(toolbarHeight + 40)
-		tt.Move(sx+32, paneY)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: sx + 32, Y: paneY})
+		frame(tt)
 		if a.dropPreview != nil {
 			t.Fatalf("reorder drag showed pane drop preview: %+v", a.dropPreview)
 		}
-		tt.Release(sx+32, paneY)
-		tt.Frame()
-		tt.Frame()
+		tt.Release(ui.Point{X: sx + 32, Y: paneY})
+		frame(tt)
+		frame(tt)
 		if len(a.ws.Tabs) != 2 || len(second.Panes()) != 1 {
 			t.Fatalf("reorder drag split pane: tabs=%d panes=%d", len(a.ws.Tabs), len(second.Panes()))
 		}
@@ -265,16 +254,16 @@ func TestTabDragReorderNeverSplitsOrTears(t *testing.T) {
 		fakeWindows(a)
 		r := mustFind(t, tt, "one")
 		sx, sy := r.X+r.W/2, r.Y+r.H/2
-		tt.Press(sx, sy)
-		tt.Move(sx+24, sy)
-		tt.Frame()
-		tt.Move(sx+32, sy)
-		tt.Frame()
-		tt.Move(sx+32, -20)
-		tt.Frame()
-		tt.Release(sx+32, -20)
-		tt.Frame()
-		tt.Frame()
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx + 24, Y: sy})
+		frame(tt)
+		tt.MoveTo(ui.Point{X: sx + 32, Y: sy})
+		frame(tt)
+		tt.MoveTo(ui.Point{X: sx + 32, Y: -20})
+		frame(tt)
+		tt.Release(ui.Point{X: sx + 32, Y: -20})
+		frame(tt)
+		frame(tt)
 		if len(a.wins) != 1 || len(a.ws.Tabs) != 2 {
 			t.Fatalf("reorder drag tore out window: wins=%d tabs=%d", len(a.wins), len(a.ws.Tabs))
 		}
@@ -284,14 +273,14 @@ func TestTabDragReorderNeverSplitsOrTears(t *testing.T) {
 		a, tt := twoTerminalTabs(t)
 		r := mustFind(t, tt, "one")
 		sx, sy := r.X+r.W/2, r.Y+r.H/2
-		tt.Press(sx, sy)
-		tt.Move(sx+20, sy)
-		tt.Frame()
-		tt.Move(sx+24, sy)
-		tt.Frame()
-		tt.Release(sx+24, sy)
-		tt.Frame()
-		tt.Frame()
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx + 20, Y: sy})
+		frame(tt)
+		tt.MoveTo(ui.Point{X: sx + 24, Y: sy})
+		frame(tt)
+		tt.Release(ui.Point{X: sx + 24, Y: sy})
+		frame(tt)
+		frame(tt)
 		if len(a.ws.Tabs) != 2 || len(a.ws.Tabs[1].Panes()) != 1 {
 			t.Fatalf("self drop corrupted layout: tabs=%d", len(a.ws.Tabs))
 		}
@@ -304,12 +293,12 @@ func TestTabDragLongPress(t *testing.T) {
 		first := a.ws.Tabs[0]
 		r := mustFind(t, tt, "one")
 		x, y := r.X+r.W/2, r.Y+r.H/2
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Advance(tabDragHold)
-		tt.Frame()
-		tt.Release(x, y)
-		tt.Frame()
-		tt.Frame()
+		frame(tt)
+		tt.Release(ui.Point{X: x, Y: y})
+		frame(tt)
+		frame(tt)
 		if len(a.ws.Tabs) != 2 || a.ws.ActiveTab() != first || !tt.Focused("Terminal one") {
 			t.Fatalf("long-press click: tabs=%d active=%q focused=%v",
 				len(a.ws.Tabs), a.ws.ActiveTab().Title, tt.Focused("Terminal one"))
@@ -320,13 +309,13 @@ func TestTabDragLongPress(t *testing.T) {
 		a, tt := twoTerminalTabs(t)
 		r := mustFind(t, tt, "one")
 		x, y := r.X+r.W/2, float32(toolbarHeight-1)
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Advance(tabDragHold)
-		tt.Frame()
+		frame(tt)
 		// Release directly over pane without any intervening move/preview frame.
-		tt.Release(x, float32(toolbarHeight+40))
-		tt.Frame()
-		tt.Frame()
+		tt.Release(ui.Point{X: x, Y: float32(toolbarHeight + 40)})
+		frame(tt)
+		frame(tt)
 		if len(a.ws.Tabs) != 2 {
 			t.Fatalf("zero-preview drop split pane: tabs=%d", len(a.ws.Tabs))
 		}
@@ -338,18 +327,18 @@ func TestTabDragLongPress(t *testing.T) {
 		source := first.Focused().ID
 		r := mustFind(t, tt, "one")
 		x, y := r.X+r.W/2, float32(toolbarHeight-1)
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Advance(tabDragHold)
-		tt.Frame()
+		frame(tt)
 		paneY := float32(toolbarHeight + 30)
-		tt.Move(x, paneY)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: x, Y: paneY})
+		frame(tt)
 		if a.dropPreview == nil {
 			t.Fatal("expected drop preview after long-press drag into pane")
 		}
-		tt.Release(x, paneY)
-		tt.Frame()
-		tt.Frame()
+		tt.Release(ui.Point{X: x, Y: paneY})
+		frame(tt)
+		frame(tt)
 		tab := a.ws.ActiveTab()
 		if len(a.ws.Tabs) != 1 || tab != second || len(tab.Panes()) != 2 || tab.Root.A.Item.ID != source {
 			t.Fatalf("long-press split: tabs=%d active=%q panes=%+v", len(a.ws.Tabs), tab.Title, tab.Items())
@@ -364,23 +353,23 @@ func TestTabDragLongPress(t *testing.T) {
 		second := a.ws.Tabs[1]
 		r := mustFind(t, tt, "one")
 		x, y := r.X+r.W/2, float32(toolbarHeight-1)
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Advance(tabDragHold)
-		tt.Frame()
+		frame(tt)
 		paneY := float32(toolbarHeight + 30)
-		tt.Move(x, paneY)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: x, Y: paneY})
+		frame(tt)
 		if a.dropPreview == nil {
 			t.Fatal("expected drop preview before Escape")
 		}
 		tt.Key(0, ui.KeyEscape)
-		tt.Frame()
+		frame(tt)
 		if a.dropPreview != nil {
 			t.Fatalf("drop preview stayed after Escape: %+v", a.dropPreview)
 		}
-		tt.Release(x, paneY)
-		tt.Frame()
-		tt.Frame()
+		tt.Release(ui.Point{X: x, Y: paneY})
+		frame(tt)
+		frame(tt)
 		if len(a.ws.Tabs) != 2 || a.ws.ActiveTab() != second {
 			t.Fatalf("Escape cancel: tabs=%d active=%q", len(a.ws.Tabs), a.ws.ActiveTab().Title)
 		}
@@ -392,13 +381,13 @@ func TestTabDragLongPress(t *testing.T) {
 		first := a.ws.Tabs[0]
 		r := mustFind(t, tt, "one")
 		x, y := r.X+r.W/2, r.Y+r.H/2
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		tt.Advance(tabDragHold)
-		tt.Frame()
-		tt.Move(x, -20)
-		tt.Frame()
-		tt.Release(x, -20)
-		tt.Frame()
+		frame(tt)
+		tt.MoveTo(ui.Point{X: x, Y: -20})
+		frame(tt)
+		tt.Release(ui.Point{X: x, Y: -20})
+		frame(tt)
 		waitFor(t, tt, "tab torn out to new window", func() bool { return len(a.wins) == 2 })
 		if len(a.main.ws.Tabs) != 1 || len(a.wins[1].ws.Tabs) != 1 || a.wins[1].ws.Tabs[0] != first {
 			t.Fatalf("tear out: main=%d new=%d", len(a.main.ws.Tabs), len(a.wins[1].ws.Tabs))
@@ -410,8 +399,8 @@ func TestTabDragCloseButtonNeverDrags(t *testing.T) {
 	findClose := func(t *testing.T, tt *ui.Tester, tabLabel string) ui.Rect {
 		t.Helper()
 		r := mustFind(t, tt, tabLabel)
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		frame(tt)
 		// Close button sits at the trailing end of the tab chip.
 		return mustFind(t, tt, "Close Tab")
 	}
@@ -421,12 +410,12 @@ func TestTabDragCloseButtonNeverDrags(t *testing.T) {
 		second := a.ws.Tabs[1]
 		xbtn := findClose(t, tt, "one")
 		cx, cy := xbtn.X+xbtn.W/2, xbtn.Y+xbtn.H/2
-		tt.Press(cx, cy)
+		tt.Press(ui.Point{X: cx, Y: cy}, 0)
 		tt.Advance(300 * time.Millisecond)
-		tt.Frame()
-		tt.Release(cx, cy)
-		tt.Frame()
-		tt.Frame()
+		frame(tt)
+		tt.Release(ui.Point{X: cx, Y: cy})
+		frame(tt)
+		frame(tt)
 		if len(a.ws.Tabs) != 1 || a.ws.ActiveTab() != second || len(second.Panes()) != 1 {
 			t.Fatalf("close button: tabs=%d active=%q panes=%d",
 				len(a.ws.Tabs), a.ws.ActiveTab().Title, len(second.Panes()))
@@ -438,18 +427,18 @@ func TestTabDragCloseButtonNeverDrags(t *testing.T) {
 		second := a.ws.Tabs[1]
 		xbtn := findClose(t, tt, "one")
 		cx, cy := xbtn.X+xbtn.W/2, xbtn.Y+xbtn.H/2
-		tt.Press(cx, cy)
+		tt.Press(ui.Point{X: cx, Y: cy}, 0)
 		tt.Advance(300 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 		paneY := float32(toolbarHeight + 40)
-		tt.Move(cx, paneY)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: cx, Y: paneY})
+		frame(tt)
 		if a.dropPreview != nil {
 			t.Fatalf("dragging from close button showed drop preview: %+v", a.dropPreview)
 		}
-		tt.Release(cx, paneY)
-		tt.Frame()
-		tt.Frame()
+		tt.Release(ui.Point{X: cx, Y: paneY})
+		frame(tt)
+		frame(tt)
 		if len(a.ws.Tabs) != 2 || a.ws.ActiveTab() != second || len(second.Panes()) != 1 {
 			t.Fatalf("close button drag: tabs=%d active=%q panes=%d",
 				len(a.ws.Tabs), a.ws.ActiveTab().Title, len(second.Panes()))
@@ -481,8 +470,8 @@ func TestTabMenuSplitIntoCurrentTab(t *testing.T) {
 				t.Fatalf("%v: %q", err, menuOf(a))
 			}
 			waitFor(t, tt, "merged into active tab", func() bool { return len(a.ws.Tabs) == 1 })
-			tt.Frame()
-			tt.Frame()
+			frame(tt)
+			frame(tt)
 			tab := a.ws.ActiveTab()
 			if tab != second || tab.Root.Leaf() || tab.Root.Axis != tc.axis ||
 				tab.Root.A.Item.ID != target || tab.Root.B.Item.ID != source {
@@ -522,7 +511,7 @@ func TestTabMenuSplitIntoCurrentTab(t *testing.T) {
 		}
 		a.ws.SplitFocused(layout.Row, cn.item())
 		a.ws.Active = 1
-		tt.Frame()
+		frame(tt)
 		entries := a.tabEntries(m, 0)
 		if !entryDisabled(t, entries, rightLabel) || !entryDisabled(t, entries, downLabel) {
 			t.Fatal("split-into-current entries must be disabled on multi-pane tab")
@@ -543,7 +532,7 @@ func TestTabMenuSplitIntoCurrentTab(t *testing.T) {
 		}
 		a.ws.Open(c1.item())
 		a.ws.Open(c2.item()) // active tab already has a Files pane
-		tt.Frame()
+		frame(tt)
 		entries := a.tabEntries(m, 0)
 		if !entryDisabled(t, entries, rightLabel) || !entryDisabled(t, entries, downLabel) {
 			t.Fatal("split-into-current entries must be disabled when !a.fits")
@@ -569,8 +558,8 @@ func TestTabDragPaneHeaderImmediate(t *testing.T) {
 	}
 	a.ws.Open(c1.item())
 	a.ws.SplitFocused(layout.Row, c2.item())
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 
 	src, dst := a.paneBounds[c2.id], a.paneBounds[c1.id]
 	if src.W == 0 || dst.W == 0 {
@@ -579,18 +568,18 @@ func TestTabDragPaneHeaderImmediate(t *testing.T) {
 	// Drag c2's header directly onto c1's bottom edge with no Advance/hold.
 	x, y := src.X+40, src.Y+14
 	tx, ty := dst.X+dst.W/2, dst.Y+dst.H*0.9
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 6; i++ {
 		f := float32(i) / 6
-		tt.Move(x+(tx-x)*f, y+(ty-y)*f)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: x + (tx-x)*f, Y: y + (ty-y)*f})
+		frame(tt)
 	}
 	if a.dropPreview == nil || a.dropPreview.pane != a.paneNode(c1.id) || a.dropPreview.edge != layout.Bottom {
 		t.Fatalf("pane header drop preview: %+v", a.dropPreview)
 	}
-	tt.Release(tx, ty)
-	tt.Frame()
-	tt.Frame()
+	tt.Release(ui.Point{X: tx, Y: ty})
+	frame(tt)
+	frame(tt)
 	tab := a.ws.ActiveTab()
 	if tab.Root.Leaf() || tab.Root.Axis != layout.Column ||
 		tab.Root.A.Item.ID != c1.id || tab.Root.B.Item.ID != c2.id {

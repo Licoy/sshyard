@@ -59,12 +59,11 @@ type migrationForm struct {
 	// thread, as the batch is saved)
 	costly bool
 	// composing shows the text area of a text import, text its content;
-	// batch edits the selected rows, table keeps the place of its rows,
+	// batch edits the selected rows,
 	// done is what the saved import did
 	composing bool
 	text      string
 	batch     migrationBatch
-	table     ui.ListState
 	done      *migrationOutcome
 	// paths are the files read, encoding the legacy code page they were
 	// decoded in (empty when none was); choosing another reads them again

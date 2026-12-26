@@ -69,7 +69,7 @@ func TestImportSSHConfig(t *testing.T) {
 
 	// The welcome action opens migration settings, where OpenSSH keeps its import.
 	mustClick(t, tt, m.QuickMigration())
-	tt.Frame()
+	frame(tt)
 	if a.page != pageSettings || a.prefNow() != prefMigration || a.importing {
 		t.Fatal("welcome did not open migration settings")
 	}
@@ -77,7 +77,7 @@ func TestImportSSHConfig(t *testing.T) {
 	if a.imp == nil || !a.importing {
 		t.Fatal("import sheet not open")
 	}
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{
 		"4 to import · 1 skipped",
 		"Skipped: a wildcard pattern, not one host",
@@ -155,7 +155,7 @@ func TestImportSSHConfig(t *testing.T) {
 
 	// A second import finds every host again: skip keeps the count.
 	a.OpenImport(m, "")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("0 to import · 5 skipped") || !tt.HasText("Same address as db") {
 		t.Fatalf("re-import preview: %q", tt.Texts())
 	}
@@ -203,7 +203,7 @@ func TestImportJumpToNewHost(t *testing.T) {
 	saved, _ := a.store.Add(assets.Host{Name: "edge", Address: "10.1.0.1", Port: 22, User: "ops", Auth: assets.AuthAsk})
 	os.WriteFile(filepath.Join(dir, "config"), []byte("Host app\n  HostName 10.1.0.5\n  User me\n  ProxyJump ops@10.1.0.1,root@gw.example:2022\n"), 0o600)
 	a.OpenImport(m, "")
-	tt.Frame()
+	frame(tt)
 	if _, ok := a.Import(m); !ok {
 		t.Fatal(a.imp.err)
 	}
@@ -227,7 +227,7 @@ func TestImportJumpToNewHost(t *testing.T) {
 func TestImportNoConfig(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.OpenImport(locales.In("en"), "")
-	tt.Frame()
+	frame(tt)
 	if !hasTextContaining(tt, "There is no SSH config at") {
 		t.Errorf("%q", tt.Texts())
 	}
@@ -245,15 +245,15 @@ func TestQuickConnect(t *testing.T) {
 
 	// ⌘K (Ctrl+Shift+K) opens it, and so does the + menu.
 	tt.Key(appMods, ui.KeyK)
-	tt.Frame()
+	frame(tt)
 	if a.quick == nil {
 		t.Fatal("shortcut did not open quick connect")
 	}
 	a.quick, a.quicking = nil, false
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Add")
 	mustClick(t, tt, "Quick Connect…")
-	tt.Frame()
+	frame(tt)
 	if a.quick == nil {
 		t.Fatal("menu did not open quick connect")
 	}
@@ -270,7 +270,7 @@ func TestQuickConnect(t *testing.T) {
 	}
 	c := a.focused()
 	waitFor(t, tt, "connected", func() bool { return c != nil && c.s.Status().State == session.Connected })
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Temporary") || a.store.Len() != 0 || len(a.temps) != 1 {
 		t.Fatalf("temp tab: %d hosts, %d temps, %q", a.store.Len(), len(a.temps), tt.Texts())
 	}
@@ -278,12 +278,12 @@ func TestQuickConnect(t *testing.T) {
 	second := a.focused()
 	waitFor(t, tt, "split connected", func() bool { return second.s.Status().State == session.Connected })
 	a.CloseSession(c.id)
-	tt.Frame()
+	frame(tt)
 	if len(a.temps) != 1 {
 		t.Fatal("temp dropped while a pane still used it")
 	}
 	a.CloseSession(second.id)
-	tt.Frame()
+	frame(tt)
 	after, err := os.ReadFile(filepath.Join(a.p.DataDir, "secrets.enc"))
 	if err != nil {
 		t.Fatal(err)
@@ -302,7 +302,7 @@ func TestQuickConnect(t *testing.T) {
 	c = a.focused()
 	waitFor(t, tt, "connected again", func() bool { return c.s.Status().State == session.Connected })
 	a.SaveTempAs(c.id)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Save as Host") {
 		t.Fatalf("%q", tt.Texts())
 	}
@@ -313,7 +313,7 @@ func TestQuickConnect(t *testing.T) {
 	if a.store.Len() != 1 || len(a.temps) != 0 || isTemp(c.host.ID) {
 		t.Fatalf("promote: %d hosts, %d temps, pane on %s", a.store.Len(), len(a.temps), c.host.ID)
 	}
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("Temporary") {
 		t.Error("badge still shown")
 	}

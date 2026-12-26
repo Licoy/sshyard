@@ -46,7 +46,7 @@ func TestHostEditorRenewal(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	f := a.form
 	if f.renew || f.renewOpen || f.renewMonths != 1 || f.renewRemind != assets.RenewalRemindDefault {
 		t.Fatalf("new subscription fields: %+v", f.renewalForm)
@@ -61,7 +61,7 @@ func TestHostEditorRenewal(t *testing.T) {
 		t.Fatalf("saved %q %q %+v", got.Provider, got.Note, got.Renewal)
 	}
 	a.openEditor(&got)
-	tt.Frame()
+	frame(tt)
 	if !a.form.renewOpen || !a.form.renew || a.form.renewStart.Format(assets.DateLayout) != "2026-10-01" {
 		t.Fatalf("reopened fields: %+v", a.form.renewalForm)
 	}
@@ -125,7 +125,7 @@ func TestRemindRenewals(t *testing.T) {
 		t.Fatalf("notified %v", got)
 	}
 	// Clicking it shows the host.
-	tt.Frame()
+	frame(tt)
 	if a.selected != web.ID || !a.toolHere(layout.HostInfo) {
 		t.Fatalf("click showed %q, host pane %v", a.selected, a.toolHere(layout.HostInfo))
 	}

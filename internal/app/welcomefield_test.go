@@ -12,9 +12,9 @@ import (
 func TestWelcomeFieldFollowsPointer(t *testing.T) {
 	a, tt := newTestApp(t)
 	x, y := a.sbWidth+60, float32(toolbarHeight+60)
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Advance(50 * time.Millisecond)
-	tt.Move(x+40, y)
+	tt.MoveTo(ui.Point{X: x + 40, Y: y})
 	if a.field.hover == nil || len(a.field.trail) != 2 {
 		t.Fatalf("pointer path not marked: hover=%v trail=%v", a.field.hover, a.field.trail)
 	}
@@ -22,11 +22,11 @@ func TestWelcomeFieldFollowsPointer(t *testing.T) {
 		t.Fatalf("a quick move should mark stronger than the first: %v", a.field.trail)
 	}
 	pill := mustFind(t, tt, "Quick Migration")
-	if len(a.field.controls) != 3 || !a.field.content.Contains(pill.X+pill.W/2, pill.Y+pill.H/2) ||
-		a.field.content.Contains(x, y) {
+	if len(a.field.controls) != 3 || !a.field.content.Contains(ui.Point{X: pill.X + pill.W/2, Y: pill.Y + pill.H/2}) ||
+		a.field.content.Contains(ui.Point{X: x, Y: y}) {
 		t.Fatalf("content %+v, controls %v", a.field.content, a.field.controls)
 	}
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if len(a.field.rings) != 1 {
 		t.Fatalf("click on the page sent %d rings", len(a.field.rings))
 	}
@@ -52,18 +52,20 @@ func TestWelcomeFieldLeavesButtonPresses(t *testing.T) {
 func TestWelcomeFieldStillWithReducedMotionOrBackground(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
+	frame(tt)
 	x, y := a.sbWidth+60, float32(toolbarHeight+60)
-	tt.Move(x, y)
-	tt.ClickAt(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if a.field.hover != nil || len(a.field.trail)+len(a.field.rings) != 0 {
 		t.Fatalf("reduced motion still stirred the dots: %+v", a.field)
 	}
 
 	tt.SetPreferences(ui.Preferences{})
+	a.background.requested = "bg.png"
 	a.background.bmp, a.background.active, a.settings.Background.Image = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1))), "bg.png", "bg.png"
-	tt.Frame()
-	tt.Move(x, y)
+	frame(tt)
+	a.field.leave()
+	tt.MoveTo(ui.Point{X: x + 1, Y: y})
 	if a.field.hover != nil {
 		t.Fatal("dots drawn over the user's background image")
 	}
@@ -72,7 +74,7 @@ func TestWelcomeFieldStillWithReducedMotionOrBackground(t *testing.T) {
 func TestWelcomeFieldResetsWithTab(t *testing.T) {
 	a, tt := newTestApp(t)
 	x, y := a.sbWidth+60, float32(toolbarHeight+60)
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	if a.field.hover == nil {
 		t.Fatal("pointer not marked")
 	}
@@ -81,7 +83,7 @@ func TestWelcomeFieldResetsWithTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Connect(h.ID, openAt{})
-	tt.Frame()
+	frame(tt)
 	if a.field.hover != nil || !a.field.origin.IsZero() {
 		t.Fatal("field kept its marks behind an open tab")
 	}

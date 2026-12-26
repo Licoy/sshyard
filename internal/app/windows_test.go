@@ -173,7 +173,7 @@ func TestWindowCloseAsks(t *testing.T) {
 	if tw.userClose() {
 		t.Fatal("closed with a session")
 	}
-	tt.Frame()
+	frame(tt)
 	if !w.closeAsk || a.conns[id] == nil {
 		t.Fatal("did not ask")
 	}
@@ -229,7 +229,7 @@ func TestWindowToolPaneComesOver(t *testing.T) {
 	back := a.enter(w)
 	a.ToggleTool(layout.Snippets)
 	back()
-	tt.Frame()
+	frame(tt)
 	if a.toolPane(layout.Snippets) != c || a.winOf(c.id) != w || len(a.main.ws.Tabs) != 0 {
 		t.Fatal("snippets did not come over")
 	}

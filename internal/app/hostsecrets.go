@@ -9,6 +9,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,39 +18,67 @@ func (a *App) hostAuthChoices(m locales.Messages) []authChoice {
 	return append([]authChoice{{m.CredKindPassword(), assets.AuthPassword, ""}, {m.CredKindKey(), assets.AuthKey, ""}, {m.AuthNone(), assets.AuthNone, ""}}, a.authChoices(m)...)
 }
 
-func (a *App) hostSecretFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
+func (a *App) hostSecretFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
 	s := &f.secret
-	switch f.auth {
-	case m.CredKindPassword():
-		sideField(c, m.FieldPassword(), func() {
-			ph := ""
-			if f.orig.Auth == assets.AuthPassword {
-				ph = m.PasswordUnchanged()
-			}
-			formTextInput(c.Key("hf:password"), &s.password).Password().Placeholder(ph)
-		})
-	case m.CredKindKey():
-		sideField(c, m.FieldPrivateKey(), func() { a.keyPicker(c, m, tok, s) })
-		sideField(c, m.FieldCertificate(), func() { a.certPicker(c, m, tok, s) })
-		if s.encrypted() || s.genKey != nil {
-			sideField(c, m.FieldPassphrase(), func() { formTextInput(c.Key("hf:pass"), &s.passphrase).Password().Placeholder(m.PasswordUnchanged()) })
-			sideField(c, "", func() { formCheckbox(c.Key("hf:ask"), &s.askPass, m.AskPassphraseEachTime()) })
+	anew(func() int {
+		switch f.auth {
+		case m.CredKindPassword():
+			return 1
+		case m.CredKindKey():
+			return 2
 		}
-		sideField(c, "", func() { formCheckbox(c.Key("hf:keypw"), &f.keyPassword, m.KeyAlsoPassword()) })
-		if f.keyPassword {
-			sideField(c, m.FieldPassword(), func() {
-				ph := ""
-				if f.keyPasswordSaved {
-					ph = m.PasswordUnchanged()
+		return 0
+	}, func(v int) {
+		switch v {
+		case 1: // m.CredKindPassword()
+			sideField(m.FieldPassword(), func() {
+				ph := func() string {
+					ph := ""
+					if f.orig.Auth == assets.AuthPassword {
+						ph = m.PasswordUnchanged()
+					}
+					return ph
 				}
-				formTextInput(c.Key("hf:password"), &s.password).Password().Placeholder(ph)
+				formTextInput(&s.password).Password(true).Placeholder(val(ph))
 			})
-			sideField(c, "", func() { ui.Text(c, m.KeyAlsoPasswordHint()).FontSize(theme.Caption).TextColor(tok.TextMuted) })
+		case 2: // m.CredKindKey()
+			sideField(m.FieldPrivateKey(), func() {
+				a.keyPicker(m, tok, s)
+			})
+			sideField(m.FieldCertificate(), func() {
+				a.certPicker(m, tok, s)
+			})
+			show(func() bool { return s.encrypted() || s.genKey != nil }, func() {
+				sideField(m.FieldPassphrase(), func() {
+					formTextInput(&s.passphrase).Password(true).Placeholder(m.PasswordUnchanged())
+				})
+				sideField("", func() {
+					formCheckbox(&s.askPass, m.AskPassphraseEachTime())
+				})
+			})
+			sideField("", func() {
+				formCheckbox(&f.keyPassword, m.KeyAlsoPassword())
+			})
+			show(func() bool { return f.keyPassword }, func() {
+				sideField(m.FieldPassword(), func() {
+					ph := func() string {
+						ph := ""
+						if f.keyPasswordSaved {
+							ph = m.PasswordUnchanged()
+						}
+						return ph
+					}
+					formTextInput(&s.password).Password(true).Placeholder(val(ph))
+				})
+				sideField("", func() {
+					ui.Text(m.KeyAlsoPasswordHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+				})
+			})
 		}
-	}
-	if s.err != "" {
-		ui.Text(c, s.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-	}
+	})
+	show(func() bool { return s.err != "" }, func() {
+		ui.Text(val(func() string { return s.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+	})
 }
 
 func hostFormNeedsSecrets(f *hostForm, h assets.Host) bool {

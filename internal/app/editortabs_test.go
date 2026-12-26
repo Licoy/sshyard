@@ -34,42 +34,42 @@ func TestEditorTabs(t *testing.T) {
 
 	// The tab bar comes first: the tab, not the row of the folders.
 	mustClick(t, et, "a.txt")
-	et.Frame()
+	frame(et)
 	if shown(ec).name != "a.txt" {
 		t.Fatalf("shows %q after a click on its tab", shown(ec).name)
 	}
 	et.Key(ui.Ctrl, ui.KeyTab)
-	et.Frame()
+	frame(et)
 	if shown(ec).name != "b.txt" {
 		t.Fatalf("shows %q after Ctrl+Tab", shown(ec).name)
 	}
 	et.Key(ui.Ctrl|ui.Shift, ui.KeyTab)
-	et.Frame()
+	frame(et)
 	if shown(ec).name != "a.txt" {
 		t.Fatalf("shows %q after Ctrl+Shift+Tab", shown(ec).name)
 	}
 	mustClick(t, et, "b.txt")
-	et.Frame()
+	frame(et)
 
 	b := shown(ec)
 	b.st.Buffer.Set("changed\n")
-	et.Frame()
+	frame(et)
 	mustClick(t, et, "Close “b.txt”")
 	waitFor(t, et, "question", func() bool { return et.HasText("Save changes to “b.txt”?") })
 	mustClick(t, et, "Cancel")
-	et.Frame()
+	frame(et)
 	if len(ec.ed.tabs) != 2 {
 		t.Fatal("canceling closed the tab")
 	}
 	mustClick(t, et, "Close “b.txt”")
 	waitFor(t, et, "question", func() bool { return et.HasText("Don’t Save") })
 	mustClick(t, et, "Don’t Save")
-	et.Frame()
+	frame(et)
 	if len(ec.ed.tabs) != 1 || shown(ec).name != "a.txt" || read(filepath.Join(root, "b.txt")) != "b\n" {
 		t.Fatalf("after Don't Save: %d tabs, %q", len(ec.ed.tabs), read(filepath.Join(root, "b.txt")))
 	}
 	mustClick(t, et, "Close “a.txt”")
-	et.Frame()
+	frame(et)
 	if len(ec.ed.tabs) != 0 || a.conns[ec.id] != ec {
 		t.Fatalf("the last tab closed: %d tabs", len(ec.ed.tabs))
 	}
@@ -112,21 +112,20 @@ func TestEditorFolders(t *testing.T) {
 	tr := &ec.ed.tree
 	waitFor(t, et, "folders", func() bool { return et.HasText("deep") && et.HasText("pic.png") })
 	waitFor(t, et, "file chosen", func() bool {
-		return tr.root == sub && tr.sel >= 0 && tr.sel < tr.out.Rows() && tr.out.Item(tr.sel) == path.Join(sub, "in.txt")
+		return tr.root == sub && tr.sel == path.Join(sub, "in.txt")
 	})
 
 	mustClick(t, et, "Up One Folder")
 	waitFor(t, et, "up", func() bool { return et.HasText("top.txt") && et.HasText("deep") })
-	if tr.root != root || !tr.out.Open.Has(sub) {
-		t.Fatalf("root %q, open %v", tr.root, slices.Collect(tr.out.Open.All()))
+	if tr.root != root || !tr.open.Has(sub) {
+		t.Fatalf("root %q, open %v", tr.root, tr.open.Keys())
 	}
 
 	open := func(name string) {
 		t.Helper()
 		et.Advance(time.Second) // not a double click with the one before
-		mustClick(t, et, name)
-		mustClick(t, et, name)
-		et.Frame()
+		mustDoubleClick(t, et, name)
+		frame(et)
 	}
 	open("deep")
 	waitFor(t, et, "deep open", func() bool { return et.HasText("x.txt") })
@@ -143,7 +142,7 @@ func TestEditorFolders(t *testing.T) {
 	open("doc.pdf")
 	waitFor(t, et, "open with", func() bool { return et.HasText("Open “doc.pdf”") })
 	mustClick(t, et, "Cancel")
-	et.Frame()
+	frame(et)
 	if len(wins.list()) != 1 || len(ec.ed.tabs) != 3 {
 		t.Fatalf("%d windows, %d tabs", len(wins.list()), len(ec.ed.tabs))
 	}
@@ -178,17 +177,17 @@ func TestEditorFolderOps(t *testing.T) {
 			t.Fatal(err)
 		}
 		ec.fs.askOpen = false
-		et.Frame()
+		frame(et)
 	}
 	mustClick(t, et, "New File…")
-	et.Frame()
+	frame(et)
 	answer(askNewFile, root, "new.txt")
 	waitFor(t, et, "new file in a tab", func() bool { ed := shown(ec); return ed != nil && ed.name == "new.txt" && !ed.loading })
 	if fi, err := os.Stat(filepath.Join(root, "new.txt")); err != nil || fi.Size() != 0 {
 		t.Fatalf("new file %v, %v", fi, err)
 	}
 	mustClick(t, et, "New Folder…")
-	et.Frame()
+	frame(et)
 	answer(askMkdir, root, "made")
 	waitFor(t, et, "new folder", func() bool { return et.HasText("made") })
 	if fi, err := os.Stat(filepath.Join(root, "made")); err != nil || !fi.IsDir() {
@@ -199,11 +198,8 @@ func TestEditorFolderOps(t *testing.T) {
 	if err := et.RightClick("old.txt"); err != nil {
 		t.Fatal(err)
 	}
-	et.Frame()
-	tt.Frame()
-	if a.ctx.win != ec.id {
-		t.Fatalf("menu %q in window %d", menuOf(a), a.ctx.win)
-	}
+	frame(et)
+	frame(tt)
 	if got := menuOf(a); !slices.Contains(got, "Rename") || !slices.Contains(got, "Download To…") || !slices.Contains(got, "Upload Files…") {
 		t.Fatalf("file menu %q", got)
 	}
@@ -227,7 +223,7 @@ func TestEditorFolderOps(t *testing.T) {
 	waitFor(t, et, "gone.txt in a tab", func() bool { ed := shown(ec); return ed != nil && ed.name == "gone.txt" })
 	n := len(ec.ed.tabs)
 	a.treeDelete(ec, path.Join(root, "gone.txt"))
-	et.Frame()
+	frame(et)
 	mustClick(t, et, "Delete")
 	waitFor(t, et, "deleted", func() bool { return len(ec.ed.tabs) == n-1 })
 	if _, err := os.Stat(filepath.Join(root, "gone.txt")); !os.IsNotExist(err) {
@@ -252,8 +248,8 @@ func TestEditorFolderOps(t *testing.T) {
 
 	// Off the rows, the menu is the top folder's.
 	r := mustFind(t, et, "Folders")
-	et.RightClickAt(r.X+r.W/2, r.Y+r.H-8)
-	et.Frame()
+	et.RightClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H - 8})
+	frame(et)
 	if got := menuOf(a); !slices.Contains(got, "New File…") || slices.Contains(got, "Rename") {
 		t.Fatalf("folder menu %q", got)
 	}
@@ -274,7 +270,7 @@ func TestEditorWindowSaveAll(t *testing.T) {
 	for _, ed := range ec.ed.tabs {
 		ed.st.Buffer.Set("new " + ed.name)
 	}
-	et.Frame()
+	frame(et)
 	waitFor(t, et, "window edited", func() bool { _, edited, _, _ := w.state(); return edited })
 	if w.userClose() {
 		t.Fatal("closed with unsaved changes")
@@ -300,14 +296,14 @@ func TestEditorFoldersLayout(t *testing.T) {
 		t.Fatalf("starts at %v", ec.ed.treeW)
 	}
 	ec.ed.treeW = 300
-	et.Frame()
+	frame(et)
 	et.Advance(time.Second)
-	et.Frame()
+	frame(et)
 	if saved, err := settings.Load(filepath.Join(a.p.DataDir, "settings.json")); err != nil || saved.EditorTreeWidth != 300 {
 		t.Fatalf("saved %v, %v", saved.EditorTreeWidth, err)
 	}
 	mustClick(t, et, "Show Folders")
-	et.Frame()
+	frame(et)
 	if !a.settings.EditorTreeHidden {
 		t.Fatal("the folders' button did not hide them")
 	}

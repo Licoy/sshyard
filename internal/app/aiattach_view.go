@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,70 +31,71 @@ func (f *aiAttach) format() string {
 // attachStrip shares chips between the composer and sent messages, with
 // removal available only in the composer: each one row tall, a thumbnail
 // or the file's icon flush with its start, its name and kind beside it.
-func (a *App) attachStrip(c *ui.Context, tok theme.Tokens, m locales.Messages, files []*aiAttach, remove func(i int)) {
+func (a *App) attachStrip(tok theme.Tokens, m locales.Messages, files []*aiAttach, remove func(i int)) {
 	side := theme.Space(10)
-	ui.Row(c.Key("attach")).FillWidth().Wrap().Gap(theme.Space(2)).Children(func() {
+	ui.Row().Key("attach").Style(s.Width(s.Fill), s.Wrap(true), s.Gap(theme.Space(2))).Children(func() {
 		for i, f := range files {
 			end := theme.Space(3)
 			if remove != nil {
 				end = theme.Space(1)
 			}
-			ui.Row(c.Key("at:"+strconv.Itoa(i))).MaxWidth(theme.Space(55)).Shrink(1).MinWidth(0).Height(side).
-				Gap(theme.Space(1)).Padding(0, end, 0, 0).AlignItems(ui.Center).Radius(theme.RadiusControl).
-				Background(a.contentSurfaceFill(tok.Inset)).Border(1, tok.Line).Clip().Label(f.name).Children(func() {
-				var body ui.Element
-				if f.bmp != nil {
-					body = ui.ButtonBase(c.Key("preview")).Shrink(1).MinWidth(0).Gap(theme.Space(2)).AlignItems(ui.Center).
-						Label(m.AiPreviewAttachment(f.name)).Tooltip(m.AiPreviewAttachment(f.name)).Cursor(ui.CursorPointer)
-				} else {
-					body = ui.Row(c.Key("file")).Shrink(1).MinWidth(0).Gap(theme.Space(2)).AlignItems(ui.Center).Tooltip(f.name)
-				}
-				body.Children(func() {
-					if f.bmp != nil {
-						ui.Image(c, f.bmp).Size(side, side).Shrink(0).Fit(ui.Cover)
-					} else {
-						ui.Box(c).Size(side, side).Shrink(0).Center().Background(tok.Fill).Children(func() {
-							ui.Icon(c, f.icon().SVG).Size(theme.Space(4), theme.Space(4)).TextColor(tok.TextMuted)
+			ui.Row().Key("at:"+strconv.Itoa(i)).Style(s.MaxWidth(theme.Space(55)), s.Shrink(1), s.MinWidth(0), s.Height(side), s.Gap(theme.Space(1)), s.Padding(0, end, 0, 0), s.Align(s.Center), s.Radius(theme.RadiusControl), s.BorderWidth(1), s.BorderColor(tok.Line), s.Overflow(s.Clip), s.Dynamic(val(func() s.Attr { return s.Background(a.contentSurfaceFill(tok.Inset)) }))).Label(val(func() string { return f.name })).Children(func() {
+				on(func() bool { return f.bmp != nil }, func(pic bool) {
+					var body ui.Element
+					if pic {
+						preview := val(func() string { return m.AiPreviewAttachment(f.name) })
+						body = ui.ButtonBase().Key("preview").Style(s.Cursor(s.CursorPointer)).Label(preview).Tooltip(preview).OnClick(func() {
+							a.attachmentPreview = &aiAttachmentPreview{file: f, open: true}
 						})
+					} else {
+						body = ui.Row().Key("file").Tooltip(val(func() string { return f.name }))
 					}
-					ui.Column(c).Shrink(1).MinWidth(0).MaxWidth(theme.Space(35)).Children(func() {
-						ui.Text(c, f.name).FontSize(theme.Footnote).FontWeight(500).SingleLine().Shrink(1)
-						ui.Text(c, f.format()+" · "+humanSize(int64(len(f.data)))).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
+					body.Style(s.Shrink(1), s.MinWidth(0), s.Gap(theme.Space(2)), s.Align(s.Center)).Children(func() {
+						if pic {
+							ui.Image(picture(func() *ui.Bitmap { return f.bmp })).Fit(ui.Cover).Style(s.Width(side), s.Height(side), s.NoShrink(true))
+						} else {
+							ui.Box().Style(s.Width(side), s.Height(side), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(tok.Fill)).Children(func() {
+								ui.Icon(val(func() *ui.SVG { return f.icon().SVG })).Style(s.Width(theme.Space(4)), s.Height(theme.Space(4)), s.TextColor(tok.TextMuted))
+							})
+						}
+						ui.Column().Style(s.Shrink(1), s.MinWidth(0), s.MaxWidth(theme.Space(35))).Children(func() {
+							ui.Text(val(func() string { return f.name })).Style(s.FontSize(theme.Footnote), s.FontWeight(500), s.SingleLine(true), s.Shrink(1))
+							ui.Text(val(func() string { return f.format() + " · " + humanSize(int64(len(f.data))) })).Style(s.FontSize(theme.Caption), s.TextColor(tok.TextMuted), s.SingleLine(true), s.Shrink(1))
+						})
 					})
 				})
-				if f.bmp != nil && body.Clicked() {
-					a.attachmentPreview = &aiAttachmentPreview{file: f, open: true}
-				}
 				if remove != nil {
-					button := (IconButton{Icon: icons.Close, Label: m.AiRemoveAttachment(f.name), Size: Tiny}).Show(c, "rm").Shrink(0)
-					if button.Clicked() {
-						remove(i)
-					}
+					IconButton{Icon: icons.Close, Label: m.AiRemoveAttachment(f.name), Size: Tiny}.Show(func() { remove(i) }).Style(s.NoShrink(true))
 				}
 			})
 		}
 	})
 }
 
-func (a *App) aiAttachmentPreviewView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	p := a.attachmentPreview
-	if p == nil {
-		return
-	}
-	ww, wh := c.Size()
-	w, h := min(float32(960), max(0, ww-theme.Space(24))), min(float32(640), max(0, wh-theme.Space(48)))
-	sheet(ui.Modal(c.Key("aiattachmentpreview"), &p.open, func() {
-		ui.Column(c).Width(w).Gap(theme.Space(3)).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space(2)).Children(func() {
-				ui.Text(c, p.file.name).FontSize(theme.Title3).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-				if (IconButton{Icon: icons.Close, Label: m.ClosePreview()}).Clicked(c, "closeattachpreview") {
-					p.open = false
-				}
+func (a *App) aiAttachmentPreviewView(m locales.Messages, tok theme.Tokens) {
+	c := ui.Current()
+	anew(func() *aiAttachmentPreview { return a.attachmentPreview }, func(p *aiAttachmentPreview) {
+		if p == nil {
+			return
+		}
+		ww := func() float32 { return c.Size().Get().Width }
+		wh := func() float32 { return c.Size().Get().Height }
+		width := s.Dynamic(func() s.Attr { return s.Width(min(float32(960), max(0, ww()-theme.Space(24)))) })
+		height := s.Dynamic(func() s.Attr { return s.Height(min(float32(640), max(0, wh()-theme.Space(48)))) })
+		modal(&p.open, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(width, s.Gap(theme.Space(3))).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(theme.Space(2))).Children(func() {
+					ui.Text(val(func() string { return p.file.name })).Style(s.FontSize(theme.Title3), s.FontWeight(600), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+					IconButton{Icon: icons.Close, Label: m.ClosePreview()}.Show(func() {
+						p.open = false
+					})
+				})
+				ui.Image(picture(func() *ui.Bitmap { return p.file.bmp })).Fit(ui.ScaleDown).Style(width, height, s.Radius(theme.RadiusControl), s.Background(tok.Canvas)).Label(val(func() string { return m.AiPreviewAttachment(p.file.name) }))
 			})
-			ui.Image(c, p.file.bmp).Size(w, h).Fit(ui.ScaleDown).Radius(theme.RadiusControl).Background(tok.Canvas).Label(m.AiPreviewAttachment(p.file.name))
 		})
-	}), tok)
-	if !p.open {
-		a.attachmentPreview = nil
-	}
+		when(func() bool { return !p.open }, func() {
+			a.attachmentPreview = nil
+		})
+	})
 }

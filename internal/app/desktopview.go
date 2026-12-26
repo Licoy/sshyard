@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Licoy/sshyard/internal/assets"
 	"image"
 	"math"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"github.com/Licoy/sshyard/internal/rdpinput"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,7 +22,7 @@ import (
 const wheelUnits = 3
 
 // desktopStateColor is the dot of a remote desktop's state.
-func desktopStateColor(tok theme.Tokens, st rdp.State) ui.Color {
+func desktopStateColor(tok theme.Tokens, st rdp.State) style.Color {
 	switch st {
 	case rdp.Connected:
 		return tok.Success
@@ -33,36 +35,44 @@ func desktopStateColor(tok theme.Tokens, st rdp.State) ui.Color {
 }
 
 // desktopPane draws remote desktop pane n: its header, then the desktop.
-func (a *App) desktopPane(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, tok theme.Tokens, m locales.Messages) {
-	d := cn.rd
-	st := d.s.Status()
-	focused := t.Focus == n.ID
-	multi := len(t.Panes()) > 1
-	ui.Column(c.Key("headbar")).Shrink(0).FillWidth().Children(func() {
-		title := a.pv(cn.host.Label())
-		leadMin := paneHeadIcon + 8 + titleRoom(c, title) + 7 + 8
-		head := a.paneHead(c, cn, m, func() {
-			dot(c, desktopStateColor(tok, st.State))
-			hostAvatar(c, tok, a.liveHost(cn.host), paneHeadIcon)
-			tt := ui.Text(c, title).FontWeight(600).FontSize(theme.Footnote).SingleLine().Shrink(1).MinWidth(0)
-			if !focused && multi {
-				tt.TextColor(tok.TextMuted)
-			}
-			if isTemp(cn.host.ID) {
-				tempBadge(c, m, tok)
-			}
-			ui.Text(c, a.pv(cn.host.Target())).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
-			if st.State == rdp.Connected && st.Width > 0 {
-				ui.Text(c, strconv.Itoa(st.Width)+"×"+strconv.Itoa(st.Height)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(0)
-			}
-		}, leadMin, a.desktopActions(t, n, cn, m), nil)
-		if head.Clicked() {
-			t.Focus = n.ID
-			a.focusReq = cn.id
-		}
-		ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
+func (a *App) desktopPane(t *layout.Tab, n *layout.Node, cn *conn, tok theme.Tokens, m locales.Messages) {
+	anew(func() *desktop { return cn.rd }, func(d *desktop) {
+		st := func() rdp.Status { return d.s.Status() }
+		focused := func() bool { return t.Focus == n.ID }
+		multi := func() bool { return len(t.Panes()) > 1 }
+		ui.Column().Key("headbar").Style(style.NoShrink(true), style.Width(style.Fill)).Children(func() {
+			title := func() string { return a.pv(cn.host.Label()) }
+			leadMin := func() float32 { return paneHeadIcon + 8 + titleRoom(title()) + 7 + 8 }
+			head := a.paneHead(cn, m, func() {
+				anew(func() style.Color { return desktopStateColor(tok, st().State) }, func(v style.Color) {
+					dot(v)
+				})
+				anewValue(func() assets.Host { return a.liveHost(cn.host) }, func(v assets.Host) {
+					hostAvatar(tok, v, paneHeadIcon)
+				})
+				tt := ui.Text(val(title)).Style(style.FontWeight(600), style.FontSize(theme.Footnote), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				tt.Style(style.Dynamic(val(func() style.Attr {
+					if !focused() && multi() {
+						return style.Of(style.TextColor(tok.TextMuted))
+					}
+					return style.Of()
+				})))
+				show(func() bool { return isTemp(cn.host.ID) }, func() {
+					tempBadge(m, tok)
+				})
+				ui.Text(val(func() string { return a.pv(cn.host.Target()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1))
+				show(func() bool { return st().State == rdp.Connected && st().Width > 0 }, func() {
+					ui.Text(val(func() string { return strconv.Itoa(st().Width) + "×" + strconv.Itoa(st().Height) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.NoShrink(true))
+				})
+			}, leadMin, func() []barAction { return a.desktopActions(t, n, cn, m) }, nil)
+			head.OnClick(func() {
+				t.Focus = n.ID
+				a.focusReq = cn.id
+			})
+			ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+		})
+		a.desktopBody(t, n, cn, tok, m)
 	})
-	a.desktopBody(c, t, n, cn, tok, m)
 }
 
 // desktopActions are the actions of a remote desktop's header.
@@ -146,107 +156,134 @@ func (a *App) reconnectDesktopPane(cn *conn) bool {
 // desktopBody is the desktop itself: the remote screen, scaled to fit the
 // pane where it is larger, taking the pointer and the keys while it has
 // the focus; and what it is doing while it is not connected.
-func (a *App) desktopBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, tok theme.Tokens, m locales.Messages) {
+func (a *App) desktopBody(t *layout.Tab, n *layout.Node, cn *conn, tok theme.Tokens, m locales.Messages) {
 	d := cn.rd
-	cn.drawn = a.frame
-	st := d.s.Status()
-	live := st.State == rdp.Connected
-	d.refresh()
-	body := ui.Box(c.Key("desk")).Grow(1).Shrink(1).MinHeight(0).FillWidth().Focusable().FocusRing(false).Clip().
-		Label(m.RemoteDesktop() + " " + cn.host.Label())
-	if a.focusReq == cn.id && a.page == pageWorkspace {
-		body.Focus()
-		a.focusReq = 0
+	if d == nil {
+		return
 	}
-	has := body.Focused()
-	svc := c.Services()
-	d.focusChanged(has, live, svc)
-	if has && t.Focus != n.ID {
-		t.Focus = n.ID
-	}
-	d.over = body.Hovered()
-	if live && d.over && d.inView() && d.ownPointer() {
-		body.Cursor(ui.CursorNone)
-	}
-	body.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind == ui.InputPointerDown {
+	a.showing(cn)
+	live := func() bool { return d.s.Status().State == rdp.Connected }
+	body := ui.Box().Key("desk").Focusable().FocusRing(false).
+		Label(val(func() string { return m.RemoteDesktop() + " " + cn.host.Label() })).
+		Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill), style.Overflow(style.Clip), style.Cursor(val(func() style.CursorShape {
+			if live() && d.over && d.inView() && d.ownPointer() {
+				return style.CursorNone
+			}
+			return style.CursorDefault
+		})))
+	over := hoverOf(body)
+	win := &window{c: ui.Current()}
+	always(func() {
+		d.refresh()
+		if a.focusReq == cn.id && a.page == pageWorkspace {
+			body.Focus()
+			a.focusReq = 0
+		}
+		has := body.Focused()
+		d.focusChanged(has, live(), win)
+		if has && t.Focus != n.ID {
 			t.Focus = n.ID
-			if !has {
+			changes.Changed()
+		}
+		if d.over != over() {
+			d.over = over()
+			changes.Changed()
+		}
+		body.Repaint()
+	}, func() { body.Focused(); over() })
+	onInput(body, func() ui.Rect { return ui.Rect{} }, func(ev inputEvent) bool {
+		if ev.Kind == inputPointerDown {
+			t.Focus = n.ID
+			if !body.Focused() {
 				a.focusReq = cn.id
 			}
 		}
 		if a.altTabKey(ev) {
 			return true
 		}
-		if !live {
-			if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 {
+		if !live() {
+			if ev.Kind == inputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 {
 				return a.reconnectDesktopPane(cn)
 			}
 			return false
 		}
-		return a.desktopInput(d, ev, svc)
+		return a.desktopInput(d, ev, win)
 	})
-	full := a.screen.id == cn.id
-	body.Draw(func(p *ui.Painter, r ui.Rect) { d.paint(p, r, tok, live, full) })
+	run := here()
+	body.Draw(func(p *ui.Painter, r ui.Rect) { run(func() { d.paint(p, r, tok, live(), a.screen.id == cn.id) }) })
 	body.Children(func() {
-		if !live {
-			a.desktopStatus(c, cn, st, tok, m)
-		}
+		show(func() bool { return !live() }, func() {
+			anewValue(d.s.Status, func(v rdp.Status) {
+				a.desktopStatus(cn, v, tok, m)
+			})
+		})
 	})
 }
 
 // desktopStatus is the card over a remote desktop that is not connected:
 // connecting, waiting for the secrets, or why it ended, with a way to
 // connect again.
-func (a *App) desktopStatus(c *ui.Context, cn *conn, st rdp.Status, tok theme.Tokens, m locales.Messages) {
-	d := cn.rd
-	waiting := st.State == rdp.Idle && cn.waitingSecrets
-	busy := !waiting && (st.State == rdp.Connecting || st.State == rdp.Reconnecting || st.State == rdp.Idle)
-	col := tok.Warning
-	if st.State == rdp.Failed {
-		col = tok.Danger
-	}
-	text := a.desktopStatusText(m, cn.host, st)
-	if waiting {
-		text = m.SecretsLockedTitle()
-		if a.unlocked() {
-			text = m.Connect()
+func (a *App) desktopStatus(cn *conn, st rdp.Status, tok theme.Tokens, m locales.Messages) {
+	anew(func() *desktop { return cn.rd }, func(d *desktop) {
+		waiting := func() bool { return st.State == rdp.Idle && cn.waitingSecrets }
+		busy := func() bool {
+			return !waiting() && (st.State == rdp.Connecting || st.State == rdp.Reconnecting || st.State == rdp.Idle)
 		}
-	}
-	// Over the last frame, while there is one: a notice at the bottom;
-	// over none, a card in the middle.
-	if d.bm != nil {
-		ui.Column(c.Key("desk-overlay")).Fill().Justify(ui.End).Children(func() {
-			ui.Row(c.Key("banner")).Margin(0, 8, 8, 8).Padding(6, 8, 6, 12).MinHeight(36).Gap(8).AlignItems(ui.Center).
-				Radius(theme.RadiusControl).Background(tok.Inset).Border(1, col.Alpha(0.4)).Children(func() {
-				if busy {
-					ui.Spinner(c)
-				} else {
-					ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(col)
+		col := tok.Warning
+		if st.State == rdp.Failed {
+			col = tok.Danger
+		}
+		text := func() string {
+			text := a.desktopStatusText(m, cn.host, st)
+			if waiting() {
+				text = m.SecretsLockedTitle()
+				if a.unlocked() {
+					text = m.Connect()
 				}
-				ui.Text(c, a.pv(text)).FontSize(theme.Footnote).Grow(1).Shrink(1)
-				a.desktopStatusButtons(c, cn, waiting, m)
+			}
+			return text
+		}
+		// Over the last frame, while there is one: a notice at the bottom;
+		// over none, a card in the middle.
+		show(func() bool { return d.bm != nil }, func() {
+			ui.Column().Key("desk-overlay").Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End)).Children(func() {
+				ui.Row().Key("banner").Style(style.Margin(0, 8, 8, 8), style.Padding(6, 8, 6, 12), style.MinHeight(36), style.Gap(8), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(tok.Inset), style.BorderWidth(1), style.BorderColor(col.Alpha(0.4))).Children(func() {
+					show(busy, func() {
+						ui.Spinner()
+					}, func() {
+						ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col))
+					})
+					ui.Text(val(func() string { return a.pv(text()) })).Style(style.FontSize(theme.Footnote), style.Grow(1), style.Shrink(1))
+					anew(waiting, func(v bool) {
+						a.desktopStatusButtons(cn, v, m)
+					})
+				})
 			})
-		})
-		return
-	}
-	ui.Column(c.Key("desk-card")).Fill().Center().Children(func() {
-		card := ui.Column(c.Key("card")).Width(360).Shrink(1).Margin(theme.Space(4)).Padding(theme.Space(5)).Gap(theme.Space(3)).AlignItems(ui.Center).
-			Radius(theme.RadiusCard).Background(tok.Inset).Border(1, tok.Line)
-		theme.Shadow(tok.Card).On(card)
-		card.Children(func() {
-			hostAvatar(c, tok, a.liveHost(cn.host), 44)
-			ui.Text(c, a.pv(cn.host.Label())).FontSize(theme.Title3).FontWeight(600).SingleLine()
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if busy {
-					ui.Spinner(c)
-				} else if st.State == rdp.Failed {
-					ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(col)
-				}
-				ui.Text(c, a.pv(text)).FontSize(theme.Footnote).TextColor(tok.TextMuted).TextAlign(ui.Center).Shrink(1)
-			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				a.desktopStatusButtons(c, cn, waiting, m)
+		}, func() {
+			ui.Column().Key("desk-card").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				card := ui.Column().Key("card").Style(style.Width(360), style.Shrink(1), style.Margin(theme.Space(4)), style.Padding(theme.Space(5)), style.Gap(theme.Space(3)), style.Align(style.Center), style.Radius(theme.RadiusCard), style.Background(tok.Inset), style.BorderWidth(1), style.BorderColor(tok.Line))
+				theme.Shadow(tok.Card).On(card)
+				card.Children(func() {
+					anewValue(func() assets.Host { return a.liveHost(cn.host) }, func(v assets.Host) {
+						hostAvatar(tok, v, 44)
+					})
+					ui.Text(val(func() string { return a.pv(cn.host.Label()) })).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.SingleLine(true))
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						show(busy, func() {
+							ui.Spinner()
+						}, func() {
+							if st.State == rdp.Failed {
+								ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(col))
+							}
+						})
+						ui.Text(val(func() string { return a.pv(text()) })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.TextAlign(style.Center), style.Shrink(1))
+					})
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						anew(waiting, func(v bool) {
+							a.desktopStatusButtons(cn, v, m)
+						})
+					})
+				})
 			})
 		})
 	})
@@ -254,27 +291,37 @@ func (a *App) desktopStatus(c *ui.Context, cn *conn, st rdp.Status, tok theme.To
 
 // desktopStatusButtons are what a remote desktop not connected offers:
 // unlocking the secrets it waits for, connecting again, editing its host.
-func (a *App) desktopStatusButtons(c *ui.Context, cn *conn, waiting bool, m locales.Messages) {
+func (a *App) desktopStatusButtons(cn *conn, waiting bool, m locales.Messages) {
 	if waiting {
-		label := m.SecretsRetry()
-		if a.unlocked() {
-			label = m.Connect()
+		label := func() string {
+			label := m.SecretsRetry()
+			if a.unlocked() {
+				label = m.Connect()
+			}
+			return label
 		}
-		if (IconButton{Icon: icons.Key, Label: label, Size: Small, Disabled: a.unlock.busy}).Clicked(c, "unlock-connection") {
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.Key, Label: label(), Size: Small, Disabled: a.unlock.busy}
+		}, func() {
 			a.reconnectDesktopPane(cn)
-		}
+		})
 		return
 	}
-	if a.canReconnectDesktop(cn) {
-		if (IconButton{Icon: icons.Reconnect, Label: m.Reconnect(), Size: Small}).Clicked(c, "reconnect") {
+	show(func() bool { return a.canReconnectDesktop(cn) }, func() {
+		IconButton{Icon: icons.Reconnect, Label: m.Reconnect(), Size: Small}.Show(func() {
 			a.reconnectDesktopPane(cn)
-		}
-	}
-	if h, ok := a.host(cn.host.ID); ok && !isTemp(h.ID) {
-		if (IconButton{Icon: icons.Edit, Label: m.EditHost(), Size: Small}).Clicked(c, "edit-host") {
+		})
+	})
+	show(func() bool {
+		h, ok := a.host(cn.host.ID)
+		return ok && !isTemp(h.ID)
+	}, func() {
+		h := func() assets.Host { v, _ := a.host(cn.host.ID); return v }
+		IconButton{Icon: icons.Edit, Label: m.EditHost(), Size: Small}.Show(func() {
+			h := h()
 			a.openEditor(&h)
-		}
-	}
+		})
+	})
 }
 
 // refresh brings the bitmap the desktop is drawn from up to date, and the
@@ -346,7 +393,7 @@ func (d *desktop) paint(p *ui.Painter, r ui.Rect, tok theme.Tokens, live, full b
 	view := ui.Rect{X: r.X + d.view.X, Y: r.Y + d.view.Y, W: vw, H: vh}
 	p.Image(d.bm, view, ui.FillBox)
 	if !live {
-		p.Fill(view, ui.RGBA(0, 0, 0, 0.35), 0)
+		p.Fill(view, style.RGBA(0, 0, 0, 0.35), 0)
 		return
 	}
 	if d.over && d.ptrBm != nil && d.inView() {
@@ -418,7 +465,7 @@ func (d *desktop) setShown(shown bool) {
 		return
 	}
 	if !shown {
-		d.focusChanged(false, false, ui.Services{})
+		d.focusChanged(false, false, nil)
 	}
 	d.hidden = !shown
 	d.s.SetVisible(shown)
@@ -427,7 +474,7 @@ func (d *desktop) setShown(shown bool) {
 // focusChanged follows the desktop gaining and losing the keyboard: what
 // is held is let go when it leaves, and the local clipboard is offered
 // when it comes back.
-func (d *desktop) focusChanged(has, live bool, svc ui.Services) {
+func (d *desktop) focusChanged(has, live bool, svc *window) {
 	if has == d.focused {
 		return
 	}
@@ -470,16 +517,16 @@ func pointerButton(b int) (rdp.Button, bool) {
 // whether it took it. Keys go by their place on the keyboard, as RDP
 // sends them, but for the app's own shortcuts and the text an input
 // method composes.
-func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
+func (a *App) desktopInput(d *desktop, ev inputEvent, svc *window) bool {
 	switch ev.Kind {
-	case ui.InputPointerMove:
+	case inputPointerMove:
 		d.at = d.point(ev.X, ev.Y)
 		if len(d.held) > 0 || d.inView() {
 			pt := d.clamp(d.at)
 			d.s.MouseMove(pt.X, pt.Y)
 		}
 		return true
-	case ui.InputPointerDown:
+	case inputPointerDown:
 		b, ok := pointerButton(ev.Button)
 		if !ok {
 			return false
@@ -491,7 +538,7 @@ func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
 		d.held[b] = true
 		d.s.MouseButton(d.at.X, d.at.Y, b, true)
 		return true
-	case ui.InputPointerUp:
+	case inputPointerUp:
 		b, ok := pointerButton(ev.Button)
 		if !ok || !d.held[b] {
 			return ok
@@ -500,7 +547,7 @@ func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
 		pt := d.clamp(d.point(ev.X, ev.Y))
 		d.s.MouseButton(pt.X, pt.Y, b, false)
 		return true
-	case ui.InputScroll:
+	case inputScroll:
 		if ev.Mods&ui.Ctrl != 0 && runtime.GOOS == "darwin" {
 			return false
 		}
@@ -515,7 +562,7 @@ func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
 			d.s.Wheel(pt.X, pt.Y, dx, dy)
 		}
 		return true
-	case ui.InputKeyDown:
+	case inputKeyDown:
 		if isAppShortcut(a.settings.Shortcuts, ev.Key, ev.Mods) {
 			return false
 		}
@@ -531,7 +578,7 @@ func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
 		}
 		d.keyed = d.key(keyCode(ev), true)
 		return d.keyed
-	case ui.InputKeyUp:
+	case inputKeyUp:
 		d.keyed = false
 		if d.pasteKey != ui.KeyUnknown && ev.Key == d.pasteKey {
 			d.pasteKey = ui.KeyUnknown
@@ -541,13 +588,13 @@ func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
 			return false
 		}
 		return d.key(keyCode(ev), false)
-	case ui.InputCompose:
+	case inputCompose:
 		d.composing = ev.Text != ""
 		if d.composing {
 			d.composed = true
 		}
 		return false
-	case ui.InputText:
+	case inputText:
 		// A key sent as a key typed its text on the remote side; what an
 		// input method commits, or text with no key (an emoji picker,
 		// dictation), goes as text.
@@ -561,7 +608,7 @@ func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
 			d.s.Unicode(r, false)
 		}
 		return true
-	case ui.InputCommand:
+	case inputCommand:
 		return a.desktopCommand(d, ev.Text, svc)
 	}
 	return false
@@ -569,7 +616,7 @@ func (a *App) desktopInput(d *desktop, ev ui.InputEvent, svc ui.Services) bool {
 
 // desktopCommand runs an edit command of the menus on the desktop as its
 // keys do on the server's: ⌘C on macOS copies there with Ctrl+C.
-func (a *App) desktopCommand(d *desktop, cmd string, svc ui.Services) bool {
+func (a *App) desktopCommand(d *desktop, cmd string, svc *window) bool {
 	var key ui.KeyCode
 	switch cmd {
 	case "copy":
@@ -639,7 +686,7 @@ var namedCodes = map[ui.Key]ui.KeyCode{
 }
 
 // keyCode is the physical key of key event ev.
-func keyCode(ev ui.InputEvent) ui.KeyCode {
+func keyCode(ev inputEvent) ui.KeyCode {
 	if ev.Code != 0 {
 		return ev.Code
 	}

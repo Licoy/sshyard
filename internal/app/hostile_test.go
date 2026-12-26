@@ -27,7 +27,7 @@ func hostilePane(t *testing.T, ffs *sshtest.FakeFS) (*App, *ui.Tester, *conn, st
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
 	a.selected = h.ID
 	showLocal(a)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Open Files")
 	fc := a.focused()
 	waitFor(t, tt, "files connected", func() bool { return fc.fs.remote.client != nil })
@@ -102,7 +102,7 @@ func TestHostileNamesDownload(t *testing.T) {
 		t.Fatalf("written: %v", got)
 	}
 	mustClick(t, tt, "Dismiss")
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("Left out of the download") {
 		t.Fatal("notice still shown")
 	}
@@ -115,7 +115,7 @@ func TestDownloadSkippedNoticeMore(t *testing.T) {
 		ffs.Dirs["/d"] = append(ffs.Dirs["/d"], sshtest.FakeEntry{Name: fmt.Sprintf("%02d:00.log", i), Size: 1})
 	}
 	a, tt, fc, _, _ := hostilePane(t, ffs)
-	waitFor(t, tt, "listing", func() bool { return tt.HasText("d") })
+	waitFor(t, tt, "listing", func() bool { return tt.HasExactText("d") })
 	if err := tt.RightClick("d"); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestHostileNamesOpenWithDefaultApp(t *testing.T) {
 		if err := chooseMenu(a, tt, "Open With Default App"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Frame()
+		frame(tt)
 	}
 	for _, name := range []string{evilName, "CON.txt"} {
 		open(name)
@@ -160,7 +160,7 @@ func TestHostileNamesOpenWithDefaultApp(t *testing.T) {
 		t.Fatalf("no question in %q", tt.Texts())
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	mu.Lock()
 	n := len(opened)
 	mu.Unlock()

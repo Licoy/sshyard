@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,7 +15,7 @@ import (
 const BrandHex = "#1984FC"
 
 // Brand is the brand color.
-var Brand = ui.Hex(BrandHex)
+var Brand = style.Hex(BrandHex)
 
 // Mode is the appearance the user chose.
 type Mode string
@@ -44,9 +45,9 @@ func (m Mode) IsDark(systemDark bool) bool {
 
 // Terminal is the palette of the terminal view.
 type Terminal struct {
-	Foreground, Background, Cursor, CursorText, Selection, Match, MatchCurrent ui.Color
+	Foreground, Background, Cursor, CursorText, Selection, Match, MatchCurrent style.Color
 	// ANSI are the 16 colors of SGR 30–37 and 90–97.
-	ANSI [16]ui.Color
+	ANSI [16]style.Color
 }
 
 // Radii are the corner radii, small to large. Shapes nest concentrically:
@@ -90,36 +91,41 @@ const (
 // Shadow is one soft drop shadow.
 type Shadow struct {
 	X, Y, Blur, Spread float32
-	Color              ui.Color
+	Color              style.Color
+}
+
+// Attr is the shadow as a style attribute.
+func (s Shadow) Attr() style.Attr {
+	return style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.Color})
 }
 
 // On gives e the shadow.
-func (s Shadow) On(e ui.Element) ui.Element { return e.Shadow(s.X, s.Y, s.Blur, s.Spread, s.Color) }
+func (s Shadow) On(e ui.Element) ui.Element { return e.Style(s.Attr()) }
 
 // Tokens are the colors and metrics of one appearance.
 type Tokens struct {
 	Dark                                      bool
-	Background, Surface, SurfaceHover         ui.Color
-	SurfacePressed, Border, Text, TextMuted   ui.Color
-	Accent, AccentHover, AccentPressed        ui.Color
-	AccentText, Danger, Warning, Success      ui.Color
-	Selection, Focus, Sidebar, TabActive      ui.Color
-	Inverse, InverseText, Scrollbar           ui.Color
+	Background, Surface, SurfaceHover         style.Color
+	SurfacePressed, Border, Text, TextMuted   style.Color
+	Accent, AccentHover, AccentPressed        style.Color
+	AccentText, Danger, Warning, Success      style.Color
+	Selection, Focus, Sidebar, TabActive      style.Color
+	Inverse, InverseText, Scrollbar           style.Color
 	Radius, Spacing, FontSize, ScrollbarWidth float32
 
 	// Canvas is the content area behind the panes, beside the sidebar.
-	Canvas ui.Color
+	Canvas style.Color
 	// Inset is the fill of what sits on the canvas: panes, cards, the
 	// selected tab, menus.
-	Inset ui.Color
+	Inset style.Color
 	// Glass is the translucent fill of the toolbar and of the controls
 	// floating on content; GlassEdge is its hairline.
-	Glass, GlassEdge ui.Color
+	Glass, GlassEdge style.Color
 	// Line is a hairline separator; Hover and Press tint a control under
 	// the pointer and pressed, over any fill.
-	Line, Hover, Press ui.Color
+	Line, Hover, Press style.Color
 	// Fill is the quiet fill of capsule controls at rest.
-	Fill ui.Color
+	Fill style.Color
 	// Card is the shadow of a card on the canvas, Lift that of a sheet
 	// or popover floating over the window.
 	Card, Lift Shadow
@@ -133,56 +139,56 @@ func LightTokens() Tokens { return lightTokens }
 var lightTokens, darkTokens = makeLightTokens(), makeDarkTokens()
 
 func makeLightTokens() Tokens {
-	ink := ui.Hex("#1D1D1F")
+	ink := style.Hex("#1D1D1F")
 	return Tokens{
-		Background:     ui.Hex("#FFFFFF"),
-		Surface:        ui.Hex("#FFFFFF"),
-		SurfaceHover:   ui.Hex("#F2F2F4"),
-		SurfacePressed: ui.Hex("#E8E8EB"),
-		Border:         ui.Hex("#DCDCE0"),
+		Background:     style.Hex("#FFFFFF"),
+		Surface:        style.Hex("#FFFFFF"),
+		SurfaceHover:   style.Hex("#F2F2F4"),
+		SurfacePressed: style.Hex("#E8E8EB"),
+		Border:         style.Hex("#DCDCE0"),
 		Text:           ink,
-		TextMuted:      ui.Hex("#67676C"),
+		TextMuted:      style.Hex("#67676C"),
 		Accent:         Brand,
-		AccentHover:    ui.Hex("#2A8DFC"),
-		AccentPressed:  ui.Hex("#1570D6"),
-		AccentText:     ui.Hex("#FFFFFF"),
-		Danger:         ui.Hex("#E5342A"),
-		Warning:        ui.Hex("#D97E00"),
-		Success:        ui.Hex("#24A148"),
+		AccentHover:    style.Hex("#2A8DFC"),
+		AccentPressed:  style.Hex("#1570D6"),
+		AccentText:     style.Hex("#FFFFFF"),
+		Danger:         style.Hex("#E5342A"),
+		Warning:        style.Hex("#D97E00"),
+		Success:        style.Hex("#24A148"),
 		Selection:      Brand.Alpha(0.25),
 		Focus:          Brand.Alpha(0.5),
-		Sidebar:        ui.Hex("#EDEDF0"),
-		TabActive:      ui.Hex("#FFFFFF"),
+		Sidebar:        style.Hex("#EDEDF0"),
+		TabActive:      style.Hex("#FFFFFF"),
 		Inverse:        ink,
-		InverseText:    ui.Hex("#FFFFFF"),
+		InverseText:    style.Hex("#FFFFFF"),
 		Scrollbar:      ink.Alpha(0.28),
 		Radius:         RadiusControl,
 		Spacing:        SpaceUnit,
 		FontSize:       Body,
 		ScrollbarWidth: 8,
-		Canvas:         ui.Hex("#F5F5F7"),
-		Inset:          ui.Hex("#FFFFFF"),
-		Glass:          ui.RGBA(0xFF, 0xFF, 0xFF, 0.72),
-		GlassEdge:      ui.RGBA(0, 0, 0, 0.08),
-		Line:           ui.RGBA(0, 0, 0, 0.07),
-		Hover:          ui.RGBA(0, 0, 0, 0.05),
-		Press:          ui.RGBA(0, 0, 0, 0.10),
-		Fill:           ui.RGBA(0, 0, 0, 0.06),
-		Card:           Shadow{0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.08)},
-		Lift:           Shadow{0, 12, 36, 0, ui.RGBA(0, 0, 0, 0.20)},
+		Canvas:         style.Hex("#F5F5F7"),
+		Inset:          style.Hex("#FFFFFF"),
+		Glass:          style.RGBA(0xFF, 0xFF, 0xFF, 0.72),
+		GlassEdge:      style.RGBA(0, 0, 0, 0.08),
+		Line:           style.RGBA(0, 0, 0, 0.07),
+		Hover:          style.RGBA(0, 0, 0, 0.05),
+		Press:          style.RGBA(0, 0, 0, 0.10),
+		Fill:           style.RGBA(0, 0, 0, 0.06),
+		Card:           Shadow{0, 1, 3, 0, style.RGBA(0, 0, 0, 0.08)},
+		Lift:           Shadow{0, 12, 36, 0, style.RGBA(0, 0, 0, 0.20)},
 		Terminal: Terminal{
-			Foreground:   ui.Hex("#1F2328"),
-			Background:   ui.Hex("#FFFFFF"),
+			Foreground:   style.Hex("#1F2328"),
+			Background:   style.Hex("#FFFFFF"),
 			Cursor:       Brand,
-			CursorText:   ui.Hex("#FFFFFF"),
+			CursorText:   style.Hex("#FFFFFF"),
 			Selection:    Brand.Alpha(0.25),
-			Match:        ui.RGBA(0xF5, 0xB0, 0x00, 0.35),
-			MatchCurrent: ui.RGBA(0xF5, 0x8A, 0x00, 0.70),
-			ANSI: [16]ui.Color{
-				ui.Hex("#24292F"), ui.Hex("#CF222E"), ui.Hex("#116329"), ui.Hex("#9A6700"),
-				ui.Hex("#0B63D6"), ui.Hex("#8250DF"), ui.Hex("#1B7C83"), ui.Hex("#6E7781"),
-				ui.Hex("#57606A"), ui.Hex("#E0383E"), ui.Hex("#1A7F37"), ui.Hex("#B88700"),
-				Brand, ui.Hex("#A475F9"), ui.Hex("#3192AA"), ui.Hex("#8C959F"),
+			Match:        style.RGBA(0xF5, 0xB0, 0x00, 0.35),
+			MatchCurrent: style.RGBA(0xF5, 0x8A, 0x00, 0.70),
+			ANSI: [16]style.Color{
+				style.Hex("#24292F"), style.Hex("#CF222E"), style.Hex("#116329"), style.Hex("#9A6700"),
+				style.Hex("#0B63D6"), style.Hex("#8250DF"), style.Hex("#1B7C83"), style.Hex("#6E7781"),
+				style.Hex("#57606A"), style.Hex("#E0383E"), style.Hex("#1A7F37"), style.Hex("#B88700"),
+				Brand, style.Hex("#A475F9"), style.Hex("#3192AA"), style.Hex("#8C959F"),
 			},
 		},
 	}
@@ -192,57 +198,57 @@ func makeLightTokens() Tokens {
 func DarkTokens() Tokens { return darkTokens }
 
 func makeDarkTokens() Tokens {
-	ink := ui.Hex("#F5F5F7")
+	ink := style.Hex("#F5F5F7")
 	return Tokens{
 		Dark:           true,
-		Background:     ui.Hex("#18181A"),
-		Surface:        ui.Hex("#333336"),
-		SurfaceHover:   ui.Hex("#3C3C3F"),
-		SurfacePressed: ui.Hex("#47474A"),
-		Border:         ui.Hex("#3A3A3D"),
+		Background:     style.Hex("#18181A"),
+		Surface:        style.Hex("#333336"),
+		SurfaceHover:   style.Hex("#3C3C3F"),
+		SurfacePressed: style.Hex("#47474A"),
+		Border:         style.Hex("#3A3A3D"),
 		Text:           ink,
-		TextMuted:      ui.Hex("#98989D"),
+		TextMuted:      style.Hex("#98989D"),
 		Accent:         Brand,
-		AccentHover:    ui.Hex("#2A8DFC"),
-		AccentPressed:  ui.Hex("#1570D6"),
-		AccentText:     ui.Hex("#FFFFFF"),
-		Danger:         ui.Hex("#FF453A"),
-		Warning:        ui.Hex("#FF9F0A"),
-		Success:        ui.Hex("#30D158"),
+		AccentHover:    style.Hex("#2A8DFC"),
+		AccentPressed:  style.Hex("#1570D6"),
+		AccentText:     style.Hex("#FFFFFF"),
+		Danger:         style.Hex("#FF453A"),
+		Warning:        style.Hex("#FF9F0A"),
+		Success:        style.Hex("#30D158"),
 		Selection:      Brand.Alpha(0.4),
 		Focus:          Brand.Alpha(0.6),
-		Sidebar:        ui.Hex("#28282A"),
-		TabActive:      ui.Hex("#3A3A3D"),
+		Sidebar:        style.Hex("#28282A"),
+		TabActive:      style.Hex("#3A3A3D"),
 		Inverse:        ink,
-		InverseText:    ui.Hex("#1D1D1F"),
+		InverseText:    style.Hex("#1D1D1F"),
 		Scrollbar:      ink.Alpha(0.25),
 		Radius:         RadiusControl,
 		Spacing:        SpaceUnit,
 		FontSize:       Body,
 		ScrollbarWidth: 8,
-		Canvas:         ui.Hex("#1E1E20"),
-		Inset:          ui.Hex("#2A2A2D"),
-		Glass:          ui.RGBA(0x2C, 0x2C, 0x2E, 0.72),
-		GlassEdge:      ui.RGBA(0xFF, 0xFF, 0xFF, 0.09),
-		Line:           ui.RGBA(0xFF, 0xFF, 0xFF, 0.08),
-		Hover:          ui.RGBA(0xFF, 0xFF, 0xFF, 0.06),
-		Press:          ui.RGBA(0xFF, 0xFF, 0xFF, 0.12),
-		Fill:           ui.RGBA(0xFF, 0xFF, 0xFF, 0.07),
-		Card:           Shadow{0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)},
-		Lift:           Shadow{0, 14, 40, 0, ui.RGBA(0, 0, 0, 0.50)},
+		Canvas:         style.Hex("#1E1E20"),
+		Inset:          style.Hex("#2A2A2D"),
+		Glass:          style.RGBA(0x2C, 0x2C, 0x2E, 0.72),
+		GlassEdge:      style.RGBA(0xFF, 0xFF, 0xFF, 0.09),
+		Line:           style.RGBA(0xFF, 0xFF, 0xFF, 0.08),
+		Hover:          style.RGBA(0xFF, 0xFF, 0xFF, 0.06),
+		Press:          style.RGBA(0xFF, 0xFF, 0xFF, 0.12),
+		Fill:           style.RGBA(0xFF, 0xFF, 0xFF, 0.07),
+		Card:           Shadow{0, 1, 3, 0, style.RGBA(0, 0, 0, 0.35)},
+		Lift:           Shadow{0, 14, 40, 0, style.RGBA(0, 0, 0, 0.50)},
 		Terminal: Terminal{
-			Foreground:   ui.Hex("#D8DEE9"),
-			Background:   ui.Hex("#161618"),
+			Foreground:   style.Hex("#D8DEE9"),
+			Background:   style.Hex("#161618"),
 			Cursor:       Brand,
-			CursorText:   ui.Hex("#FFFFFF"),
+			CursorText:   style.Hex("#FFFFFF"),
 			Selection:    Brand.Alpha(0.38),
-			Match:        ui.RGBA(0xF5, 0xB0, 0x00, 0.35),
-			MatchCurrent: ui.RGBA(0xF5, 0x8A, 0x00, 0.75),
-			ANSI: [16]ui.Color{
-				ui.Hex("#2E3440"), ui.Hex("#F0626A"), ui.Hex("#7FCF8A"), ui.Hex("#E9C46A"),
-				Brand, ui.Hex("#C08CF0"), ui.Hex("#5CC8D7"), ui.Hex("#C9D1DC"),
-				ui.Hex("#5C6675"), ui.Hex("#FF7B83"), ui.Hex("#9BE3A5"), ui.Hex("#F4D58A"),
-				ui.Hex("#5BA8FD"), ui.Hex("#D4A9F7"), ui.Hex("#86DCE6"), ui.Hex("#F2F5F9"),
+			Match:        style.RGBA(0xF5, 0xB0, 0x00, 0.35),
+			MatchCurrent: style.RGBA(0xF5, 0x8A, 0x00, 0.75),
+			ANSI: [16]style.Color{
+				style.Hex("#2E3440"), style.Hex("#F0626A"), style.Hex("#7FCF8A"), style.Hex("#E9C46A"),
+				Brand, style.Hex("#C08CF0"), style.Hex("#5CC8D7"), style.Hex("#C9D1DC"),
+				style.Hex("#5C6675"), style.Hex("#FF7B83"), style.Hex("#9BE3A5"), style.Hex("#F4D58A"),
+				style.Hex("#5BA8FD"), style.Hex("#D4A9F7"), style.Hex("#86DCE6"), style.Hex("#F2F5F9"),
 			},
 		},
 	}
@@ -250,15 +256,15 @@ func makeDarkTokens() Tokens {
 
 // Tints are Apple's system colors, light then dark, for the tiles that
 // tell hosts apart; the brand blue stays the accent.
-var Tints = [][2]ui.Color{
-	{ui.Hex("#28B14C"), ui.Hex("#30D158")}, // green
-	{ui.Hex("#F59100"), ui.Hex("#FF9F0A")}, // orange
-	{ui.Hex("#14A3BE"), ui.Hex("#40C8E0")}, // teal
-	{ui.Hex("#AF52DE"), ui.Hex("#BF5AF2")}, // purple
-	{ui.Hex("#5856D6"), ui.Hex("#5E5CE6")}, // indigo
-	{ui.Hex("#FF2D55"), ui.Hex("#FF375F")}, // pink
-	{ui.Hex("#FF3B30"), ui.Hex("#FF453A")}, // red
-	{ui.Hex("#007AFF"), ui.Hex("#0A84FF")}, // blue
+var Tints = [][2]style.Color{
+	{style.Hex("#28B14C"), style.Hex("#30D158")}, // green
+	{style.Hex("#F59100"), style.Hex("#FF9F0A")}, // orange
+	{style.Hex("#14A3BE"), style.Hex("#40C8E0")}, // teal
+	{style.Hex("#AF52DE"), style.Hex("#BF5AF2")}, // purple
+	{style.Hex("#5856D6"), style.Hex("#5E5CE6")}, // indigo
+	{style.Hex("#FF2D55"), style.Hex("#FF375F")}, // pink
+	{style.Hex("#FF3B30"), style.Hex("#FF453A")}, // red
+	{style.Hex("#007AFF"), style.Hex("#0A84FF")}, // blue
 }
 
 // TintNames name the Tints, in order: what a host saves as its color.
@@ -266,7 +272,7 @@ var TintNames = []string{"green", "orange", "teal", "purple", "indigo", "pink", 
 
 // TintNamed is the tint of a name of TintNames for the mode; ok is false
 // for any other name, "" too.
-func (t Tokens) TintNamed(name string) (c ui.Color, ok bool) {
+func (t Tokens) TintNamed(name string) (c style.Color, ok bool) {
 	i := slices.Index(TintNames, name)
 	if i < 0 {
 		return c, false
@@ -275,7 +281,7 @@ func (t Tokens) TintNamed(name string) (c ui.Color, ok bool) {
 }
 
 // Tint is the system color picked for name, the same for every run.
-func (t Tokens) Tint(name string) ui.Color {
+func (t Tokens) Tint(name string) style.Color {
 	var h uint32 = 2166136261
 	for i := 0; i < len(name); i++ {
 		h = (h ^ uint32(name[i])) * 16777619
@@ -291,7 +297,7 @@ func (t Tokens) Tint(name string) ui.Color {
 // (vibrancy), whose own fill must stay clear for the material to show.
 func (t Tokens) Material(base ui.Theme) *ui.Theme {
 	th := t.Apply(base)
-	th.Background = ui.Transparent
+	th.Background = style.Transparent
 	return th
 }
 
@@ -302,7 +308,7 @@ func (t Tokens) SidebarTheme(base ui.Theme, clear bool) *ui.Theme {
 	th := t.Apply(base)
 	th.Surface = t.Sidebar
 	if clear {
-		th.Surface, th.Background = ui.Transparent, ui.Transparent
+		th.Surface, th.Background = style.Transparent, style.Transparent
 	}
 	th.SurfaceHover = t.Hover
 	th.SurfacePressed = t.Press
@@ -337,7 +343,7 @@ func (t Tokens) Apply(base ui.Theme) *ui.Theme {
 }
 
 // Luminance is the relative luminance of c (WCAG 2), ignoring alpha.
-func Luminance(c ui.Color) float64 {
+func Luminance(c style.Color) float64 {
 	ch := func(v uint8) float64 {
 		s := float64(v) / 255
 		if s <= 0.04045 {
@@ -349,7 +355,7 @@ func Luminance(c ui.Color) float64 {
 }
 
 // Contrast is the WCAG contrast ratio of two opaque colors.
-func Contrast(a, b ui.Color) float64 {
+func Contrast(a, b style.Color) float64 {
 	la, lb := Luminance(a), Luminance(b)
 	if la < lb {
 		la, lb = lb, la
@@ -359,7 +365,7 @@ func Contrast(a, b ui.Color) float64 {
 
 // TintAt returns the i-th system tint for the mode: 0 green, 1 orange,
 // 2 teal, 3 purple, 4 indigo, 5 pink, 6 red, 7 blue.
-func (t Tokens) TintAt(i int) ui.Color {
+func (t Tokens) TintAt(i int) style.Color {
 	p := Tints[((i%len(Tints))+len(Tints))%len(Tints)]
 	if t.Dark {
 		return p[1]

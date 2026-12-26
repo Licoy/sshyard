@@ -24,7 +24,7 @@ func TestTerminalWheelFont(t *testing.T) {
 	v.zoomFont = func(n int) { steps = append(steps, n) }
 	scroll := func(dy float32, mods ui.Modifiers, precise, momentum bool) {
 		t.Helper()
-		if !v.input(ui.InputEvent{Kind: ui.InputScroll, DY: dy, Mods: mods, Precise: precise, Momentum: momentum}, nil) {
+		if !v.input(inputEvent{Kind: inputScroll, DY: dy, Mods: mods, Precise: precise, Momentum: momentum}, nil) {
 			t.Fatalf("scroll %v with %v not taken", dy, mods)
 		}
 	}
@@ -52,7 +52,7 @@ func TestTerminalWheelFont(t *testing.T) {
 	steps = nil
 	pinch := func(scale float32) {
 		t.Helper()
-		if !v.input(ui.InputEvent{Kind: ui.InputZoom, Scale: scale}, nil) {
+		if !v.input(inputEvent{Kind: inputZoom, Scale: scale}, nil) {
 			t.Fatalf("pinch %v not taken", scale)
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -331,25 +332,33 @@ func (a *App) openSetting(p prefPage, label string) {
 // revealRow scrolls to el, the row or section labelled label, when the
 // search opened its page at it, and lights lit (el, or a section's
 // title) a moment.
-func (a *App) revealRow(c *ui.Context, tok theme.Tokens, label string, el, lit ui.Element) {
+func (a *App) revealRow(tok theme.Tokens, label string, el, lit ui.Element) {
+	c := ui.Current()
 	if settingsRowDrawn != nil {
 		settingsRowDrawn(label)
 	}
+	if label == "" {
+		return
+	}
 	ps := &a.prefSearch
-	if label == "" || label != ps.flash {
-		return
+	when(func() bool { return label == ps.row && label == ps.flash }, func() {
+		el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		ps.row, ps.flashTill = "", c.Now().Add(prefFlashFor)
+	})
+	left := func() time.Duration {
+		if label != ps.flash || label == ps.row {
+			return 0
+		}
+		return ps.flashTill.Sub(c.Now())
 	}
-	now := c.Now()
-	if label == ps.row {
-		el.ScrollIntoView()
-		ps.row, ps.flashTill = "", now.Add(prefFlashFor)
-	}
-	if now.Before(ps.flashTill) {
-		lit.Background(tok.Accent.Alpha(0.12)).Radius(theme.RadiusCard)
-		c.After(ps.flashTill.Sub(now))
-		return
-	}
-	ps.flash = ""
+	tick(left)
+	when(func() bool { return label == ps.flash && label != ps.row && left() <= 0 }, func() { ps.flash = "" })
+	lit.Style(style.Dynamic(val(func() style.Attr {
+		if left() > 0 {
+			return style.Of(style.Background(tok.Accent.Alpha(0.12)), style.Radius(theme.RadiusCard))
+		}
+		return style.Of()
+	})))
 }
 
 // settingsRowDrawn hears of each row and section drawn on a settings
@@ -358,41 +367,37 @@ var settingsRowDrawn func(label string)
 
 // settingsSearchField is the search at the top of the settings' sidebar:
 // Up and Down choose a match, Enter opens it, Escape empties the field.
-func (a *App) settingsSearchField(c *ui.Context, m locales.Messages, tok theme.Tokens, hits []settingHits) {
+func (a *App) settingsSearchField(m locales.Messages, tok theme.Tokens, hits func() []settingHits) {
 	ps := &a.prefSearch
-	ui.Box(c).FillWidth().Shrink(0).Padding(theme.Space(3), theme.Space(2.5), theme.Space(1), theme.Space(2.5)).Children(func() {
-		in := searchField(c, m, tok, "pref:search", &ps.query, m.SearchSettings())
-		if ps.focus {
+	ui.Box().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(theme.Space(3), theme.Space(2.5), theme.Space(1), theme.Space(2.5))).Children(func() {
+		in := searchField(m, tok, &ps.query, m.SearchSettings())
+		when(func() bool { return ps.focus }, func() {
 			in.Focus()
 			ps.focus = false
-		}
-		n := 0
-		for _, h := range hits {
-			n += len(h.hits)
-		}
-		in.OnTextKey(func(k ui.TextKey) bool {
+		})
+		in.OnSubmit(func() {
+			if all := flatHits(hits()); len(all) > 0 {
+				h := all[pos(ps.sel, len(all))]
+				a.openSetting(h.page, h.label)
+			}
+		})
+		in.OnKey(func(k ui.KeyEvent) bool {
+			n := len(flatHits(hits()))
 			if k.Mods != 0 || n == 0 {
 				return false
 			}
 			switch k.Key {
 			case ui.KeyDown:
-				ps.sel++
+				ps.sel = pos(ps.sel+1, n)
 			case ui.KeyUp:
-				ps.sel--
+				ps.sel = pos(ps.sel-1, n)
 			default:
 				return false
 			}
 			ps.reveal = true
 			return true
 		})
-		if in.Changed() {
-			ps.sel = 0
-		}
-		ps.sel = max(0, min(ps.sel, n-1))
-		if in.Submitted() && n > 0 {
-			h := flatHits(hits)[ps.sel]
-			a.openSetting(h.page, h.label)
-		}
+		in.OnChange(func() { ps.sel = 0 })
 	})
 }
 
@@ -407,29 +412,32 @@ func flatHits(hits []settingHits) []settingHit {
 
 // settingsResults shows the matches in place of a page: a card for each
 // page, with a row for each match; a click opens the page at it.
-func (a *App) settingsResults(c *ui.Context, m locales.Messages, tok theme.Tokens, hits []settingHits) {
+func (a *App) settingsResults(m locales.Messages, tok theme.Tokens, hits []settingHits) {
 	ps := &a.prefSearch
-	ui.Scroll(c.Key("prefsearch")).Fill().Children(func() {
-		ui.Column(c).Padding(theme.Space(7), theme.Space(8), theme.Space(10), theme.Space(8)).Gap(theme.Space(6)).MaxWidth(720).FillWidth().Children(func() {
+	ui.ScrollView().Key("prefsearch").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Padding(theme.Space(7), theme.Space(8), theme.Space(10), theme.Space(8)), style.Gap(theme.Space(6)), style.MaxWidth(720), style.Width(style.Fill)).Children(func() {
 			if len(hits) == 0 {
-				ui.Text(c, m.SettingsNoResults()).FontSize(theme.Body).TextColor(tok.TextMuted).Padding(0, theme.Space(1))
+				ui.Text(m.SettingsNoResults()).Style(style.FontSize(theme.Body), style.TextColor(tok.TextMuted), style.Padding(0, theme.Space(1)))
 				return
 			}
 			i := 0
 			for _, h := range hits {
-				ui.Column(c).Gap(8).FillWidth().Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 4).Children(func() {
-						glyph(c, h.item.icon, tok.Accent, 20)
-						ui.Text(c, h.item.title).FontSize(theme.Body).FontWeight(600)
+				ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(0, 4)).Children(func() {
+						glyph(h.item.icon, tok.Accent, 20)
+						ui.Text(h.item.title).Style(style.FontSize(theme.Body), style.FontWeight(600))
 					})
-					a.contentCard(c, tok).FillWidth().Children(func() {
+					a.contentCard(tok).Style(style.Width(style.Fill)).Children(func() {
 						for j, hit := range h.hits {
 							if j > 0 {
-								ui.Box(c).FillWidth().Padding(0, 0, 0, 14).Children(func() { ui.Box(c).Height(1).FillWidth().Background(tok.Line) })
+								ui.Box().Style(style.Width(style.Fill), style.Padding(0, 0, 0, 14)).Children(func() {
+									ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+								})
 							}
-							if a.settingResult(c, tok, h.item, hit, i == ps.sel) {
+							at := i
+							a.settingResult(tok, h.item, hit, func() bool { return at == ps.sel }, func() {
 								a.openSetting(hit.page, hit.label)
-							}
+							})
 							i++
 						}
 					})
@@ -437,35 +445,38 @@ func (a *App) settingsResults(c *ui.Context, m locales.Messages, tok theme.Token
 			}
 		})
 	})
-	ps.reveal = false
 }
 
 // settingResult is one match's row: its label and note, or a page's
 // title and description; it reports a click.
-func (a *App) settingResult(c *ui.Context, tok theme.Tokens, it prefItem, hit settingHit, chosen bool) bool {
+func (a *App) settingResult(tok theme.Tokens, it prefItem, hit settingHit, chosen func() bool, run func()) {
 	label, note := hit.label, hit.note
 	if label == "" {
 		label, note = it.title, it.desc
 	}
-	row := ui.ButtonBase(c.Key("prefhit:"+string(hit.page)+":"+hit.label)).Label(label).FillWidth().MinHeight(48).
-		Padding(8, 14).Gap(16).Radius(theme.RadiusCard).AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer)
-	switch {
-	case chosen:
-		row.Background(tok.Press)
-		if a.prefSearch.reveal {
-			row.ScrollIntoView()
+	row := ui.ButtonBase().Label(label)
+	over := hoverOf(row)
+	row.Style(style.Width(style.Fill), style.MinHeight(48), style.Padding(8, 14), style.Gap(16), style.Radius(theme.RadiusCard), style.Align(style.Center), style.Dynamic(val(func() style.Attr {
+		switch {
+		case chosen():
+			return style.Background(tok.Press)
+		case over():
+			return style.Background(tok.Hover)
 		}
-	case row.Hovered():
-		row.Background(tok.Hover)
-	}
+		return style.Of()
+	})))
+	when(func() bool { return chosen() && a.prefSearch.reveal }, func() {
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		a.prefSearch.reveal = false
+	})
+	row.OnClick(run)
 	row.Children(func() {
-		ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
-			ui.Text(c, label).FontSize(theme.Body).FontWeight(500)
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.Gap(2)).Children(func() {
+			ui.Text(label).Style(style.FontSize(theme.Body), style.FontWeight(500))
 			if note != "" {
-				ui.Text(c, note).FontSize(theme.Caption).TextColor(tok.TextMuted)
+				ui.Text(note).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 			}
 		})
-		ui.Icon(c, icons.Submenu.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
+		ui.Icon(icons.Submenu.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
 	})
-	return row.Clicked()
 }

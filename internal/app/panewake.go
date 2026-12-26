@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"sync/atomic"
 	"time"
 )
@@ -41,9 +42,8 @@ func (w *paneWake) ask(invalidate func(), after func(time.Duration, func())) {
 // afterFunc is time.AfterFunc for paneWake.ask.
 func afterFunc(d time.Duration, fn func()) { time.AfterFunc(d, fn) }
 
-// markShown notes, at the end of the frame of window w, which of its
-// terminals it drew (termElement sets their drawn to a.frame, which
-// counts the frames of every window), and that their sessions wake w.
+// markShown notes which terminals of window w show (showing), and that
+// their sessions wake w.
 func (a *App) markShown(w *winState) {
 	for _, it := range w.ws.Items() {
 		cn := a.conns[it.ID]
@@ -52,10 +52,10 @@ func (a *App) markShown(w *winState) {
 		}
 		cn.wid.Store(int32(w.id))
 		if cn.tv != nil {
-			cn.wake.shown.Store(cn.drawn == a.frame)
+			cn.wake.shown.Store(cn.drawn > 0)
 		}
 		if cn.rd != nil {
-			shown := cn.drawn == a.frame
+			shown := cn.drawn > 0
 			cn.wake.shown.Store(shown)
 			cn.rd.setShown(shown)
 		}
@@ -70,4 +70,21 @@ func (a *App) invalidateMain() {
 	if live {
 		svc.Invalidate()
 	}
+}
+
+// showing counts pane cn as shown while the view being made stands.
+func (a *App) showing(cn *conn) {
+	mark := func() {
+		on := cn.drawn > 0
+		cn.wake.shown.Store(on)
+		if cn.rd != nil {
+			cn.rd.setShown(on)
+		}
+	}
+	cn.drawn++
+	mark()
+	ui.OnCleanup(func() {
+		cn.drawn--
+		mark()
+	})
 }

@@ -55,28 +55,28 @@ func TestStepFilesZoom(t *testing.T) {
 // fontPinchStep of its log scale.
 func TestWheelZoomSteps(t *testing.T) {
 	var w wheelZoom
-	if n, took := w.steps(ui.InputEvent{Kind: ui.InputScroll, DY: -1}); n != 0 || took {
+	if n, took := w.steps(inputEvent{Kind: inputScroll, DY: -1}); n != 0 || took {
 		t.Fatalf("plain wheel zoomed: %d, %v", n, took)
 	}
-	if n, took := w.steps(ui.InputEvent{Kind: ui.InputScroll, DY: -1, Mods: ui.Ctrl}); n != 1 || !took {
+	if n, took := w.steps(inputEvent{Kind: inputScroll, DY: -1, Mods: ui.Ctrl}); n != 1 || !took {
 		t.Fatalf("a notch up = %d, %v", n, took)
 	}
-	if n, _ := w.steps(ui.InputEvent{Kind: ui.InputScroll, DY: 1, Mods: ui.Ctrl}); n != -1 {
+	if n, _ := w.steps(inputEvent{Kind: inputScroll, DY: 1, Mods: ui.Ctrl}); n != -1 {
 		t.Fatalf("a notch down = %d", n)
 	}
-	if n, took := w.steps(ui.InputEvent{Kind: ui.InputScroll, DY: -fontScrollStep / 2, Mods: ui.Ctrl, Precise: true}); n != 0 || !took {
+	if n, took := w.steps(inputEvent{Kind: inputScroll, DY: -fontScrollStep / 2, Mods: ui.Ctrl, Precise: true}); n != 0 || !took {
 		t.Fatalf("half a step = %d, %v", n, took)
 	}
-	if n, _ := w.steps(ui.InputEvent{Kind: ui.InputScroll, DY: -fontScrollStep / 2, Mods: ui.Ctrl, Precise: true}); n != 1 {
+	if n, _ := w.steps(inputEvent{Kind: inputScroll, DY: -fontScrollStep / 2, Mods: ui.Ctrl, Precise: true}); n != 1 {
 		t.Fatalf("a whole step = %d", n)
 	}
-	if n, took := w.steps(ui.InputEvent{Kind: ui.InputScroll, DY: -10 * fontScrollStep, Mods: ui.Ctrl, Precise: true, Momentum: true}); n != 0 || !took {
+	if n, took := w.steps(inputEvent{Kind: inputScroll, DY: -10 * fontScrollStep, Mods: ui.Ctrl, Precise: true, Momentum: true}); n != 0 || !took {
 		t.Fatalf("glide zoomed: %d, %v", n, took)
 	}
-	if n, took := w.steps(ui.InputEvent{Kind: ui.InputZoom, Scale: 1.2}); n != 2 || !took {
+	if n, took := w.steps(inputEvent{Kind: inputZoom, Scale: 1.2}); n != 2 || !took {
 		t.Fatalf("pinch out = %d, %v", n, took)
 	}
-	if n, took := w.steps(ui.InputEvent{Kind: ui.InputPointerDown}); n != 0 || took {
+	if n, took := w.steps(inputEvent{Kind: inputPointerDown}); n != 0 || took {
 		t.Fatalf("a press zoomed: %d, %v", n, took)
 	}
 }

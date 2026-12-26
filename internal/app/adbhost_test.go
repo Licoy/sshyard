@@ -193,7 +193,7 @@ func TestADBHostEditor(t *testing.T) {
 		return []adb.Device{{Serial: "emulator-5554", State: "offline"}, {Serial: "R58M123ABC", State: "device", Model: "Pixel 7"}}, nil
 	}
 	a.openEditor(nil)
-	tt.Frame()
+	frame(tt)
 	f := a.form
 	f.user, f.auth, f.secret.password = "admin", m.CredKindPassword(), "pw"
 	prev := f.proto
@@ -202,7 +202,7 @@ func TestADBHostEditor(t *testing.T) {
 	if f.protocol() != assets.ProtoADB {
 		t.Fatalf("protocol %v", f.protocol())
 	}
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "the devices", func() bool { return f.adb.read && !f.adb.busy })
 	if f.address != "R58M123ABC" || len(f.adb.devices) != 2 {
 		t.Fatalf("device %q of %v", f.address, f.adb.devices)
@@ -217,7 +217,7 @@ func TestADBHostEditor(t *testing.T) {
 
 	// Saving with no device says the device is required.
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	a.form.address = ""
 	if a.SaveForm(m) || a.form.err != m.RequiredField(m.FieldAdbDevice()) {
 		t.Fatalf("no device: %q", a.form.err)

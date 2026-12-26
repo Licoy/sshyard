@@ -90,7 +90,7 @@ func TestFilesRemoteListLatest(t *testing.T) {
 	<-slowDone
 	for range 5 {
 		time.Sleep(20 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 	}
 	if s.dir != fast {
 		t.Fatalf("an older listing showed over the last: %q", s.dir)

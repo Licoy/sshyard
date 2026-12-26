@@ -44,7 +44,7 @@ func TestFilesSingleByDefault(t *testing.T) {
 		t.Errorf("saved %+v, %v", saved, err)
 	}
 	mustClick(t, tt, "Show Local Files")
-	tt.Frame()
+	frame(tt)
 	if a.settings.FilesDual {
 		t.Error("still dual")
 	}
@@ -87,7 +87,7 @@ func TestFilesUploadAndDownloadTo(t *testing.T) {
 	mustClick(t, tt, "Upload Folder…")
 	waitFor(t, tt, "folder uploaded", func() bool { return read(filepath.Join(root, "dir", "in.txt")) == "in" })
 	mustClick(t, tt, "a.txt")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Download To…")
 	waitFor(t, tt, "downloaded", func() bool { return read(filepath.Join(dest, "a.txt")) == "remote a" })
 
@@ -174,10 +174,10 @@ func TestFilesWideTableAndFolderSize(t *testing.T) {
 	write(t, filepath.Join(root, "sub", "two.bin"), strings.Repeat("y", 2000))
 	a.refreshSides(fc)
 	waitFor(t, tt, "listing", func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{"Size", "Modified", "Permissions"} {
 		if _, ok := tt.Find(s); !ok {
-			t.Errorf("no %q column at %v in %q", s, fc.fs.remote.width, tt.Texts())
+			t.Errorf("no %q column in %q", s, tt.Texts())
 		}
 	}
 	if !tt.HasText("rw- (644/") {

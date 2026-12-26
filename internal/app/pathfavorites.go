@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"path"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -259,43 +261,42 @@ func (a *App) managePathFavorites(id string) {
 
 // statusPath is the status bar's folder of the focused pane, which opens
 // the menu of its host's path favorites.
-func (a *App) statusPath(c *ui.Context, m locales.Messages, tok theme.Tokens, cn *conn) {
-	dir := paneDir(cn)
-	content := func(text string, fg ui.Color) func() {
-		return func() {
-			ui.Icon(c, icons.Folder.SVG).Size(12, 12).Shrink(0).TextColor(fg)
-			ui.Text(c, text).FontSize(theme.Caption).TextColor(fg).SingleLine().Shrink(1)
+func (a *App) statusPath(m locales.Messages, tok theme.Tokens, cn *conn) {
+	dir := func() string { return paneDir(cn) }
+	content := func(text func() string, fg func() style.Color) {
+		col := style.TextColor(val(fg))
+		ui.Icon(icons.Folder.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), col)
+		ui.Text(val(text)).Style(style.FontSize(theme.Caption), col, style.SingleLine(true), style.Shrink(1))
+	}
+	show(func() bool { return !hasPaths(cn) }, func() {
+		show(func() bool { return cn.kind == layout.Terminal && dir() != "" }, func() {
+			ui.Row().Style(style.Gap(4), style.Shrink(1), style.MinWidth(0), style.Align(style.Center)).Label(m.StatusWorkingDir()).Tooltip(val(dir)).
+				Children(func() { content(dir, func() style.Color { return tok.TextMuted }) })
+		})
+	}, func() {
+		text := func() string { return cmp.Or(dir(), m.PathFavorites()) }
+		const key = "pathfavs"
+		open := func() bool { return a.menu.key == key }
+		b := ui.ButtonBase().Label(m.PathFavorites()).Tooltip(val(text)).Style(style.Gap(4), style.Shrink(1), style.MinWidth(0), style.Align(style.Center), style.Padding(2, 5), style.Margin(0, -5), style.Radius(theme.RadiusSmall), style.Cursor(style.CursorPointer),
+			style.Background(val(func() style.Color {
+				if open() {
+					return tok.Text.Alpha(0.08)
+				}
+				return style.Transparent
+			})), style.Hover(style.Background(tok.Text.Alpha(0.08))), style.Pressed(style.Background(tok.Text.Alpha(0.14))))
+		over := hoverOf(b)
+		fg := func() style.Color {
+			if over() || open() {
+				return tok.Text
+			}
+			return tok.TextMuted
 		}
-	}
-	if !hasPaths(cn) {
-		if cn.kind == layout.Terminal && dir != "" {
-			ui.Row(c.Key("cwd")).Gap(4).Shrink(1).MinWidth(0).AlignItems(ui.Center).Label(m.StatusWorkingDir()).Tooltip(dir).
-				Children(content(dir, tok.TextMuted))
-		}
-		return
-	}
-	text := dir
-	if text == "" {
-		text = m.PathFavorites()
-	}
-	const key = "pathfavs"
-	open := a.menu.key == key
-	b := ui.ButtonBase(c.Key("cwd")).Label(m.PathFavorites()).Tooltip(text).Gap(4).Shrink(1).MinWidth(0).AlignItems(ui.Center).
-		Padding(2, 5).Margin(0, -5).Radius(theme.RadiusSmall).Cursor(ui.CursorPointer)
-	fg := tok.TextMuted
-	switch {
-	case b.Pressed():
-		b.Background(tok.Text.Alpha(0.14))
-		fg = tok.Text
-	case b.Hovered() || open:
-		b.Background(tok.Text.Alpha(0.08))
-		fg = tok.Text
-	}
-	b.Children(func() {
-		content(text, fg)()
-		ui.Icon(c, icons.Collapse.SVG).Size(12, 12).Shrink(0).TextColor(fg)
+		b.Children(func() {
+			content(text, fg)
+			ui.Icon(icons.Collapse.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(val(fg)))
+		})
+		a.dropDown(key, b, func() []menuEntry { return a.pathEntries(cn, m) })
 	})
-	a.dropDown(c, key, b, false, func() []menuEntry { return a.pathEntries(cn, m) })
 }
 
 // pathEntries are the menu of the path favorites of cn's host, which take
@@ -328,19 +329,24 @@ func (a *App) pathEntries(cn *conn, m locales.Messages) []menuEntry {
 
 // pathStar is the button of a Files pane's breadcrumbs that adds the
 // server folder shown to the path favorites, or takes it out.
-func (a *App) pathStar(c *ui.Context, cn *conn, m locales.Messages) {
-	dir := cn.fs.remote.dir
-	_, on := pathFavoriteAt(a.liveHost(cn.host), dir, cn.fs.remote.home)
-	label := m.PathFavoriteAddHere()
-	switch {
-	case on:
-		label = m.PathFavoriteRemoveHere()
-	case isTemp(cn.host.ID):
-		label = m.PathFavoriteSaveHost()
+func (a *App) pathStar(cn *conn, m locales.Messages) {
+	dir := func() string { return cn.fs.remote.dir }
+	on := func() bool { _, v := pathFavoriteAt(a.liveHost(cn.host), dir(), cn.fs.remote.home); return v }
+	label := func() string {
+		label := m.PathFavoriteAddHere()
+		switch {
+		case on():
+			label = m.PathFavoriteRemoveHere()
+		case isTemp(cn.host.ID):
+			label = m.PathFavoriteSaveHost()
+		}
+		return label
 	}
-	if (IconButton{Icon: icons.Star, On: icons.StarOn, Label: label, Active: on, Toggle: true, Disabled: !a.canFavorite(cn, dir), Size: Tiny}).Clicked(c, "pathstar") {
-		a.togglePathFavorite(cn, dir, m)
-	}
+	liveIconButton(func() IconButton {
+		return IconButton{Icon: icons.Star, On: icons.StarOn, Label: label(), Active: on(), Toggle: true, Disabled: !a.canFavorite(cn, dir()), Size: Tiny}
+	}, func() {
+		a.togglePathFavorite(cn, dir(), m)
+	})
 }
 
 // pathEntry is the entry of a Files pane's menus that adds the server
@@ -368,25 +374,30 @@ func pathSection(id string) string { return "p:" + id }
 
 // hostPaths are the path favorites of the sidebar host h, below it: a
 // double click goes there (openPathFavorite).
-func (a *App) hostPaths(c *ui.Context, m locales.Messages, tok theme.Tokens, h assets.Host, prefix string) {
-	if len(h.PathFavorites) == 0 || a.multi.on || !*a.section(pathSection(h.ID)) {
+func (a *App) hostPaths(m locales.Messages, tok theme.Tokens, h assets.Host, prefix string) {
+	if len(h.PathFavorites) == 0 {
 		return
 	}
-	for i, f := range h.PathFavorites {
-		first, last := i == 0, i == len(h.PathFavorites)-1
-		id := "path:" + prefix + h.ID + ":" + f.Path
-		ui.Column(c.Key(id)).PaddingStart(groupIndent).Shrink(0).
-			DrawOver(func(p *ui.Painter, r ui.Rect) { treeGuide(p, r, tok, theme.Space(2)+10, first, last) }).Children(func() {
-			it := ui.SidebarItem(c.Key("item"), id, icons.Star.SVG, f.Label()).Tooltip(f.Path).Description(f.Path)
-			if a.selected == id {
-				it.Background(tok.Press).TextColor(tok.Text)
-			}
-			if it.DoubleClicked() {
-				a.openPathFavorite(h.ID, f.Path)
-			}
-			a.contextMenu(it, func() []menuEntry { return a.sidebarPathEntries(m, h, f) })
-		})
-	}
+	show(func() bool { return !a.multi.on && *a.section(pathSection(h.ID)) }, func() {
+		for i, f := range h.PathFavorites {
+			first, last := i == 0, i == len(h.PathFavorites)-1
+			id := "path:" + prefix + h.ID + ":" + f.Path
+			ui.Column().Key(id).Style(style.PaddingStart(groupIndent), style.NoShrink(true)).
+				DrawOver(func(p *ui.Painter, r ui.Rect) { treeGuide(p, r, tok, theme.Space(2)+10, first, last) }).Children(func() {
+				it := ui.SidebarItem(id, icons.Star.SVG, f.Label()).Key("item").Tooltip(f.Path).Description(f.Path)
+				it.Style(style.Dynamic(val(func() style.Attr {
+					if a.selected == id {
+						return style.Of(style.Background(tok.Press), style.TextColor(tok.Text))
+					}
+					return style.Of()
+				})))
+				onDoubleClick(it, func() {
+					a.openPathFavorite(h.ID, f.Path)
+				})
+				a.contextMenu(it, func() []menuEntry { return a.sidebarPathEntries(m, h, f) })
+			})
+		}
+	})
 }
 
 // sidebarPathEntries are what can be done with the path favorite f of the
@@ -474,52 +485,52 @@ type dragPath struct {
 
 // pathFields are the editor's path favorites: a name and a path a row, the
 // rows dragged into order by their handles.
-func (a *App) pathFields(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	ui.Column(c).Gap(6).FillWidth().Margin(8, 0, 0, 0).Children(func() {
-		// The buttons and the drops replace f.paths; this build shows the
-		// rows it began with.
-		rows := f.paths
-		for _, r := range rows {
-			el := ui.Row(c.Key(r.id)).Gap(6).AlignItems(ui.Center).FillWidth()
+func (a *App) pathFields(m locales.Messages, tok theme.Tokens, f *hostForm) {
+	ui.Column().Style(style.Gap(6), style.Width(style.Fill), style.Margin(8, 0, 0, 0)).Children(func() {
+		each(func() []*pathRow { return f.paths }, func(r *pathRow) int { return r.id }, func(r *pathRow) {
+			el := ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Width(style.Fill))
 			el.Children(func() {
-				ui.Box(c.Key("drag")).Size(16, 24).Shrink(0).Center().Cursor(ui.CursorGrab).Label(m.PathFavoriteDrag()).Tooltip(m.PathFavoriteDrag()).
+				ui.Box().Key("drag").Style(style.Width(16), style.Height(24), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorGrab)).Label(m.PathFavoriteDrag()).Tooltip(m.PathFavoriteDrag()).
 					Drag(dragPath{f, r.id}).Children(func() {
-					ui.Icon(c, icons.DragHandle.SVG).Size(14, 14).TextColor(tok.TextMuted)
+					ui.Icon(icons.DragHandle.SVG).Style(style.Width(14), style.Height(14), style.TextColor(tok.TextMuted))
 				})
-				hint := m.FieldName()
-				if p, ok := assets.CleanFavoritePath(strings.TrimSpace(r.path)); ok {
-					hint = path.Base(p)
-				}
-				formTextInput(c.Key("name"), &r.name).Placeholder(hint).Label(m.FieldName()).Grow(2).Basis(0).MinWidth(0)
-				formTextInput(c.Key("path"), &r.path).Placeholder("/srv/app").Label(m.PathFavoritePath()).Grow(3).Basis(0).MinWidth(0)
-				if (IconButton{Icon: icons.Close, Label: m.PathFavoriteRemove(), Size: Small}).Clicked(c, "rm") {
-					f.removePath(r.id)
-				}
-			})
-			_, y, _ := el.PointerPosition()
-			after := y >= el.Bounds().H/2
-			if d, ok := ui.DragOver[dragPath](el); ok && d.f == f && d.id != r.id {
-				el.DrawOver(func(p *ui.Painter, b ui.Rect) {
-					if after {
-						b.Y += b.H + 2
-					} else {
-						b.Y -= 4
+				hint := func() string {
+					hint := m.FieldName()
+					if p, ok := assets.CleanFavoritePath(strings.TrimSpace(r.path)); ok {
+						hint = path.Base(p)
 					}
-					b.H = 2
-					p.Fill(b, tok.Accent, 1)
+					return hint
+				}
+				formTextInput(&r.name).Placeholder(val(hint)).Label(m.FieldName()).Style(style.Grow(2), style.Basis(0), style.MinWidth(0))
+				formTextInput(&r.path).Placeholder("/srv/app").Label(m.PathFavoritePath()).Style(style.Grow(3), style.Basis(0), style.MinWidth(0))
+				IconButton{Icon: icons.Close, Label: m.PathFavoriteRemove(), Size: Small}.Show(func() {
+					f.removePath(r.id)
 				})
-			}
-			if d, ok := ui.Drop[dragPath](el); ok && d.f == f {
-				f.movePath(d.id, r.id, after)
-			}
-		}
-		if len(rows) < assets.PathFavoritesMax {
-			ui.Row(c.Key("add")).Children(func() {
-				if pill(c, m.PathFavoriteNewRow(), false, false, false) {
-					f.addPath("", "")
+			})
+			dropZone(el, func(p *ui.Painter, b ui.Rect, d dragPath, at dropAt) {
+				if d.f != f || d.id == r.id {
+					return
+				}
+				if at.Down {
+					b.Y += b.H + 2
+				} else {
+					b.Y -= 4
+				}
+				b.H = 2
+				p.Fill(b, tok.Accent, 1)
+			}, func(d dragPath, at dropAt) {
+				if d.f == f {
+					f.movePath(d.id, r.id, at.Down)
 				}
 			})
-		}
-		ui.Text(c, m.PathFavoritesHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+		})
+		show(func() bool { return len(f.paths) < assets.PathFavoritesMax }, func() {
+			ui.Row().Key("add").Children(func() {
+				pill(m.PathFavoriteNewRow(), false, false, false, func() {
+					f.addPath("", "")
+				})
+			})
+		})
+		ui.Text(m.PathFavoritesHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 	})
 }

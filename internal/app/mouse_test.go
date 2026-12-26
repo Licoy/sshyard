@@ -97,33 +97,33 @@ func TestMouseReporting(t *testing.T) {
 	a, tt := newTestApp(t)
 	c := connected(t, a, tt, srv)
 	waitFor(t, tt, "mouse mode", func() bool { return c.s.Term.Modes().Mouse == vt.MouseButton })
-	tt.Frame()
+	frame(tt)
 	sh.take()
 
 	// press, drag, release: SGR, 1-based
 	x, y := cellPoint(t, tt, c, 2, 1)
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	expectRead(t, tt, sh, "\x1b[<0;3;2M")
 	x2, _ := cellPoint(t, tt, c, 5, 1)
-	tt.Move(x2, y)
+	tt.MoveTo(ui.Point{X: x2, Y: y})
 	expectRead(t, tt, sh, "\x1b[<32;6;2M")
-	tt.Release(x2, y)
+	tt.Release(ui.Point{X: x2, Y: y})
 	expectRead(t, tt, sh, "\x1b[<0;6;2m")
 	if c.tv.selected {
 		t.Error("a reported drag selected text")
 	}
 
 	// the wheel: 64 up, 65 down, one report a notch
-	tt.Wheel(x, y, 0, -1)
+	tt.Wheel(ui.Point{X: x, Y: y}, 0, -1, false, 0)
 	expectRead(t, tt, sh, "\x1b[<64;3;2M")
-	tt.Wheel(x, y, 0, 1)
+	tt.Wheel(ui.Point{X: x, Y: y}, 0, 1, false, 0)
 	expectRead(t, tt, sh, "\x1b[<65;3;2M")
 	if c.tv.offset != 0 {
 		t.Errorf("the wheel scrolled the view to %d", c.tv.offset)
 	}
 
 	// the right button goes to the program, not to the context menu
-	tt.RightClickAt(x, y)
+	tt.RightClickAt(ui.Point{X: x, Y: y})
 	expectRead(t, tt, sh, "\x1b[<2;3;2m")
 	if m := menuOf(a); m != nil {
 		t.Errorf("menu %q opened on a reported right click", m)
@@ -132,26 +132,26 @@ func TestMouseReporting(t *testing.T) {
 	// Shift keeps the mouse for selecting, and the context menu. The
 	// Tester's drags carry no modifiers: a Shift click through it, and a
 	// Shift drag and right click as the element gets them.
-	tt.ClickAtWith(ui.Shift, x, y)
-	tt.Frame()
+	clickAtWith(tt, ui.Shift, ui.Point{X: x, Y: y})
+	frame(tt)
 	if got := sh.take(); strings.Contains(got, "\x1b[<") {
 		t.Errorf("Shift+click reported %q", got)
 	}
 	r, _ := tt.Find("Terminal box")
 	lx, ly := x-r.X, termPad+c.tv.cellH/2 // over "program"
 	svc := fakeClipboard{}
-	if !c.tv.input(ui.InputEvent{Kind: ui.InputPointerDown, X: lx, Y: ly, Mods: ui.Shift, Clicks: 1}, svc) ||
-		!c.tv.input(ui.InputEvent{Kind: ui.InputPointerMove, X: lx + 3*c.tv.cellW, Y: ly, Mods: ui.Shift}, svc) ||
-		!c.tv.input(ui.InputEvent{Kind: ui.InputPointerUp, X: lx + 3*c.tv.cellW, Y: ly, Mods: ui.Shift}, svc) {
+	if !c.tv.input(inputEvent{Kind: inputPointerDown, X: lx, Y: ly, Mods: ui.Shift, Clicks: 1}, svc) ||
+		!c.tv.input(inputEvent{Kind: inputPointerMove, X: lx + 3*c.tv.cellW, Y: ly, Mods: ui.Shift}, svc) ||
+		!c.tv.input(inputEvent{Kind: inputPointerUp, X: lx + 3*c.tv.cellW, Y: ly, Mods: ui.Shift}, svc) {
 		t.Error("Shift drag not taken")
 	}
 	if !c.tv.selected || c.tv.SelectedText() != "ogra" {
 		t.Errorf("Shift+drag did not select: %q", c.tv.SelectedText())
 	}
-	if c.tv.input(ui.InputEvent{Kind: ui.InputPointerDown, Button: 1, X: lx, Y: ly, Mods: ui.Shift, Clicks: 1}, svc) {
+	if c.tv.input(inputEvent{Kind: inputPointerDown, Button: 1, X: lx, Y: ly, Mods: ui.Shift, Clicks: 1}, svc) {
 		t.Error("Shift+right click taken: no context menu")
 	}
-	tt.Frame()
+	frame(tt)
 	if got := sh.take(); strings.Contains(got, "\x1b[<") {
 		t.Errorf("Shift reported %q", got)
 	}
@@ -159,9 +159,9 @@ func TestMouseReporting(t *testing.T) {
 	// the program turns the mouse off
 	sh.out <- "\x1b[?1002l\x1b[?1006l"
 	waitFor(t, tt, "mouse off", func() bool { return !c.s.Term.Modes().MouseTracking })
-	tt.Frame()
+	frame(tt)
 	// on the alternate screen without reports the wheel is the arrows
-	tt.Wheel(x, y, 0, 1)
+	tt.Wheel(ui.Point{X: x, Y: y}, 0, 1, false, 0)
 	expectRead(t, tt, sh, "\x1b[B")
 }
 
@@ -170,15 +170,15 @@ func TestMouseDefaultEncodingAndAny(t *testing.T) {
 	a, tt := newTestApp(t)
 	c := connected(t, a, tt, srv)
 	waitFor(t, tt, "mouse mode", func() bool { return c.s.Term.Modes().Mouse == vt.MouseAny })
-	tt.Frame()
+	frame(tt)
 	sh.take()
 	x, y := cellPoint(t, tt, c, 0, 0)
-	tt.Move(x, y)
-	tt.Move(x+c.tv.cellW, y) // a hover, no button
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	tt.MoveTo(ui.Point{X: x + c.tv.cellW, Y: y}) // a hover, no button
 	expectRead(t, tt, sh, "\x1b[MC\"!")
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	expectRead(t, tt, sh, "\x1b[M !!")
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	expectRead(t, tt, sh, "\x1b[M#!!")
 }
 
@@ -187,17 +187,17 @@ func TestFocusReports(t *testing.T) {
 	a, tt := newTestApp(t)
 	c := connected(t, a, tt, srv)
 	waitFor(t, tt, "focus mode", func() bool { return c.s.Term.Modes().FocusReport })
-	tt.Frame()
+	frame(tt)
 	sh.take()
 	// The terminal loses the keyboard to the find field, and gets it back.
 	tt.Key(appMods, ui.KeyF)
-	tt.Frame()
+	frame(tt)
 	expectRead(t, tt, sh, "\x1b[O")
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	x, y := cellPoint(t, tt, c, 0, 0)
-	tt.ClickAt(x, y)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	frame(tt)
 	expectRead(t, tt, sh, "\x1b[I")
 }
 
@@ -207,17 +207,17 @@ func TestCombiningCopy(t *testing.T) {
 	a, tt := newTestApp(t)
 	c := connected(t, a, tt, srv)
 	waitFor(t, tt, "output", func() bool { return strings.Contains(c.s.Term.ScreenText(), line) })
-	tt.Frame()
+	frame(tt)
 	tt.Command("selectAll")
 	tt.Command("copy")
 	if got := strings.TrimSpace(tt.Clipboard()); got != line {
 		t.Errorf("copied %q (% x), want %q", got, got, line)
 	}
 	tt.Key(appMods, ui.KeyF)
-	tt.Frame()
+	frame(tt)
 	tt.Type("ñ") // precomposed, as typed
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	if len(c.tv.matches) != 1 {
 		t.Errorf("%d matches for ñ", len(c.tv.matches))
 	}

@@ -2,7 +2,7 @@ package app
 
 import (
 	"path/filepath"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/Licoy/sshyard/internal/assets"
@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -69,52 +70,65 @@ func (a *App) knownKeyHosts() map[int][]string {
 
 // knownHostsPage lists the host keys SSHYard trusts, each of which can be
 // removed, so a host whose key changed for good can be trusted again.
-func (a *App) knownHostsPage(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	if a.known == nil {
-		return
-	}
-	path := a.known.Path()
-	a.settingsSection(c, tok, nil, "", func(g *settingsGroup) {
-		g.row(m.KnownHostsFile(a.homePath(path)), "", func() {
-			if a.p.OpenPath != nil && iconButton(c, "kh:folder", icons.OpenFile, m.OpenDataFolder()) {
-				if err := a.p.OpenPath(filepath.Dir(path)); err != nil {
-					c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
-				}
-			}
-		})
-	})
-	keys := a.known.List()
-	if len(keys) == 0 {
-		ui.Text(c, m.KnownHostsEmpty()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-		return
-	}
-	formTextInput(c.Key("kh:search"), &a.khQuery).Label(m.SearchHosts()).Placeholder(m.SearchHosts()).FillWidth()
-	used := a.knownKeyHosts()
-	q := strings.ToLower(strings.TrimSpace(a.khQuery))
-	shown := 0
-	a.settingsSection(c, tok, nil, "", func(g *settingsGroup) {
-		for _, k := range keys {
-			title := strings.Join(k.Hosts, ", ")
-			if k.Hashed() {
-				title = m.KnownHostsHashed()
-			}
-			note := k.Key.Type() + " · " + k.Fingerprint
-			if len(used[k.Line]) > 0 {
-				note += " · " + m.KnownHostsUsedBy(strings.Join(used[k.Line], ", "))
-			}
-			if q != "" && !strings.Contains(strings.ToLower(title+" "+note), q) {
-				continue
-			}
-			shown++
-			g.row(a.pv(title), a.pv(note), func() {
-				if (IconButton{Icon: icons.Delete, Label: m.RemoveHostKey(), Size: Small, Danger: true}).Clicked(c, "kh:rm:"+strconv.Itoa(k.Line)) {
-					a.removeKnownKey(k)
-				}
+func (a *App) knownHostsPage(m locales.Messages, tok theme.Tokens) {
+	c := ui.Current()
+	show(func() bool { return !(a.known == nil) }, func() {
+		path := func() string { return a.known.Path() }
+		a.settingsSection(tok, nil, "", func(g *settingsGroup) {
+			anew(func() string { return m.KnownHostsFile(a.homePath(path())) }, func(v string) {
+				g.row(v, "", func() {
+					show(func() bool { return a.p.OpenPath != nil }, func() {
+						iconButton(icons.OpenFile, m.OpenDataFolder(), func() {
+							if err := a.p.OpenPath(filepath.Dir(path())); err != nil {
+								c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
+							}
+						})
+					})
+				})
 			})
-		}
-		if shown == 0 {
-			g.row(m.KnownHostsNoMatch(), "", func() {})
-		}
+		})
+		keys := func() []session.KnownKey { return a.known.List() }
+		show(func() bool { return len(keys()) == 0 }, func() {
+			ui.Text(m.KnownHostsEmpty()).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+		}, func() {
+			formTextInput(&a.khQuery).Placeholder(m.SearchHosts()).Label(m.SearchHosts()).Style(s.Width(s.Fill))
+			title := func(k session.KnownKey) string {
+				if k.Hashed() {
+					return m.KnownHostsHashed()
+				}
+				return strings.Join(k.Hosts, ", ")
+			}
+			note := func(k session.KnownKey) string {
+				note := k.Key.Type() + " · " + k.Fingerprint
+				if used := a.knownKeyHosts()[k.Line]; len(used) > 0 {
+					note += " · " + m.KnownHostsUsedBy(strings.Join(used, ", "))
+				}
+				return note
+			}
+			found := func() []session.KnownKey {
+				q := strings.ToLower(strings.TrimSpace(a.khQuery))
+				if q == "" {
+					return keys()
+				}
+				return slices.DeleteFunc(slices.Clone(keys()), func(k session.KnownKey) bool {
+					return !strings.Contains(strings.ToLower(title(k)+" "+note(k)), q)
+				})
+			}
+			a.settingsSection(tok, nil, "", func(g *settingsGroup) {
+				rows(found, func(_ int, k session.KnownKey) {
+					anew(func() string { return a.pv(title(k)) }, func(title string) {
+						g.liveRow(title, func() string { return a.pv(note(k)) }, func() {
+							IconButton{Icon: icons.Delete, Label: m.RemoveHostKey(), Size: Small, Danger: true}.Show(func() {
+								a.removeKnownKey(k)
+							})
+						})
+					})
+				})
+				show(func() bool { return len(found()) == 0 }, func() {
+					g.row(m.KnownHostsNoMatch(), "", func() {})
+				})
+			})
+		})
 	})
 }
 

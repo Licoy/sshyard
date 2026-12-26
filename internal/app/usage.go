@@ -14,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,7 +41,6 @@ type usageState struct {
 	procs               []session.Proc
 	read                bool
 	err                 error
-	list                ui.ListState
 	sort                ui.SortOrder
 	filter              string
 }
@@ -84,7 +84,8 @@ func (a *App) usageNote(m locales.Messages, cn, tc *conn) string {
 
 // readUsage reads the processes of tc's server when it is time, and asks
 // for the frame of the next reading.
-func (a *App) readUsage(c *ui.Context, tc *conn) {
+func (a *App) readUsage(tc *conn) {
+	c := ui.Current()
 	u := a.usage
 	connects := tc.s.Status().Connects
 	if u.conn != tc.id || u.connects != connects {
@@ -101,7 +102,7 @@ func (a *App) readUsage(c *ui.Context, tc *conn) {
 	}
 	now := c.Now()
 	if wait := every - now.Sub(u.at); !u.at.IsZero() && wait > 0 {
-		c.After(wait)
+		a.wake(wait)
 		return
 	}
 	if errors.Is(u.err, session.ErrNoProcs) {
@@ -135,10 +136,10 @@ func (a *App) readUsage(c *ui.Context, tc *conn) {
 func usageCols(m locales.Messages) []ui.TableColumn {
 	return []ui.TableColumn{
 		{Title: m.ColProcess(), ID: "name", Sortable: true, MinWidth: 80},
-		{Title: "PID", ID: "pid", Width: 64, Align: ui.End, Sortable: true},
-		{Title: "CPU", ID: "cpu", Width: 72, Align: ui.End, Sortable: true},
-		{Title: m.ColMemory(), ID: "mem", Width: 80, Align: ui.End, Sortable: true},
-		{Title: m.ColDisk(), ID: "disk", Width: 88, Align: ui.End, Sortable: true},
+		{Title: "PID", ID: "pid", Width: 64, Align: style.End, Sortable: true},
+		{Title: "CPU", ID: "cpu", Width: 72, Align: style.End, Sortable: true},
+		{Title: m.ColMemory(), ID: "mem", Width: 80, Align: style.End, Sortable: true},
+		{Title: m.ColDisk(), ID: "disk", Width: 88, Align: style.End, Sortable: true},
 	}
 }
 
@@ -169,70 +170,98 @@ func sortProcs(ps []session.Proc, o ui.SortOrder) {
 func fmtCPU(p float64) string { return fmt.Sprintf("%.1f%%", p) }
 
 // usagePanel is the usage panel's body.
-func (a *App) usagePanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	if a.usage == nil {
-		a.usage = &usageState{sort: ui.SortOrder{Column: "cpu", Descending: true}, list: ui.ListState{RoundRows: true}}
-	}
-	u := a.usage
-	cn := a.focused()
-	tc := a.sshConn(cn)
-	if note := a.usageNote(m, cn, tc); note != "" {
-		panelNote(c, tok, note)
-		return
-	}
-	a.readUsage(c, tc)
-	switch {
-	case errors.Is(u.err, session.ErrNoProcs):
-		panelNote(c, tok, m.UsageLinuxOnly())
-		return
-	case u.err != nil && u.prev.CPUTotal == 0:
-		panelNote(c, tok, m.UsageFailed(u.err.Error()))
-		return
-	case u.prev.CPUTotal == 0:
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			panelNote(c, tok, m.MonitorWaiting())
-		})
-		return
-	}
-	ps := u.procs
-	if q := strings.ToLower(strings.TrimSpace(u.filter)); q != "" {
-		ps = slices.DeleteFunc(slices.Clone(ps), func(p session.Proc) bool {
-			return !strings.Contains(strings.ToLower(p.Name), q) && !strings.Contains(strings.ToLower(p.User), q) && strconv.Itoa(p.PID) != q
-		})
-	} else {
-		ps = slices.Clone(ps)
-	}
-	sortProcs(ps, u.sort)
-	ui.Row(c.Key("usagetools")).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
-		ui.Row(c.Key("usageq")).Grow(1).Shrink(1).MinWidth(0).Height(28).Padding(0, 10).Gap(6).AlignItems(ui.Center).
-			Radius(theme.RadiusControl).Background(tok.Fill).Children(func() {
-			ui.Icon(c, icons.Search.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
-			ui.TextInputBase(c.Key("q"), &u.filter).Placeholder(m.FilterProcesses()).Label(m.FilterProcesses()).Grow(1).Shrink(1).MinWidth(40)
-		})
-		ui.Text(c, m.ProcessCount(len(ps))).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+func (a *App) usagePanel(m locales.Messages, tok theme.Tokens) {
+	when(func() bool { return a.usage == nil }, func() {
+		a.usage = &usageState{sort: ui.SortOrder{Column: "cpu", Descending: true}}
 	})
-	u.list.Sort = &u.sort
-	fam := a.termFamily()
-	ui.Table(c.Key("procs"), &u.list, usageCols(m), len(ps), func(row, col int) {
-		p := ps[row]
+	anew(func() *usageState { return a.usage }, func(u *usageState) {
+		anew(func() *conn { return a.focused() }, func(cn *conn) {
+			anew(func() *conn { return a.sshConn(cn) }, func(tc *conn) {
+				show(func() bool {
+					note := a.usageNote(m, cn, tc)
+					return note != ""
+				}, func() {
+					note := func() string { return a.usageNote(m, cn, tc) }
+					anew(note, func(v string) {
+						panelNote(tok, v)
+					})
+				}, func() {
+					always(func() { a.readUsage(tc) })
+					anew(func() int {
+						switch {
+						case errors.Is(u.err, session.ErrNoProcs):
+							return 1
+						case u.err != nil && u.prev.CPUTotal == 0:
+							return 2
+						case u.prev.CPUTotal == 0:
+							return 3
+						}
+						return 0
+					}, func(v int) {
+						switch v {
+						case 1:
+							panelNote(tok, m.UsageLinuxOnly())
+							return
+						case 2:
+							anew(func() string {
+								if u.err == nil {
+									return ""
+								}
+								return m.UsageFailed(u.err.Error())
+							}, func(v string) { panelNote(tok, v) })
+							return
+						case 3:
+							ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+								ui.Spinner()
+								panelNote(tok, m.MonitorWaiting())
+							})
+							return
+						}
+						a.usageTable(m, tok, u)
+					})
+				})
+			})
+		})
+	})
+}
+
+// usageTable is the processes read, those the filter finds, sorted.
+func (a *App) usageTable(m locales.Messages, tok theme.Tokens, u *usageState) {
+	ps := computed(func() []session.Proc {
+		ps := slices.Clone(u.procs)
+		if q := strings.ToLower(strings.TrimSpace(u.filter)); q != "" {
+			ps = slices.DeleteFunc(ps, func(p session.Proc) bool {
+				return !strings.Contains(strings.ToLower(p.Name), q) && !strings.Contains(strings.ToLower(p.User), q) && strconv.Itoa(p.PID) != q
+			})
+		}
+		sortProcs(ps, u.sort)
+		return ps
+	})
+	ui.Row().Key("usagetools").Style(style.Gap(8), style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+		ui.Row().Key("usageq").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(28), style.Padding(0, 10), style.Gap(6), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(tok.Fill)).Children(func() {
+			ui.Icon(icons.Search.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+			ui.TextInputBase(bind(&u.filter)).Placeholder(m.FilterProcesses()).Key("q").Label(m.FilterProcesses()).Style(style.Grow(1), style.Shrink(1), style.MinWidth(40))
+		})
+		ui.Text(val(func() string { return m.ProcessCount(len(ps())) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+	})
+	ui.Table(val(ps), func(p session.Proc) int { return p.PID }, usageCols(m), func(p session.Proc, col int) {
 		num := func(s string, ok bool) {
-			t := ui.Text(c, s).FontSize(theme.Footnote).SingleLine().Font(fam)
+			t := ui.Text(s).Style(style.FontSize(theme.Footnote), style.SingleLine(true), style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) })))
 			if !ok {
-				t.TextColor(tok.TextMuted)
+				t.Style(style.TextColor(tok.TextMuted))
 			}
 		}
 		switch col {
 		case 0:
 			tip := p.Name + " · PID " + strconv.Itoa(p.PID) + " · " + p.User
-			ui.Text(c, p.Name).FontSize(theme.Footnote).SingleLine().Tooltip(tip)
+			ui.Text(p.Name).Style(style.FontSize(theme.Footnote), style.SingleLine(true)).Tooltip(tip)
 		case 1:
 			num(strconv.Itoa(p.PID), false)
 		case 2:
 			if p.CPUOK {
-				t := ui.Text(c, fmtCPU(p.CPU)).FontSize(theme.Footnote).SingleLine().Font(fam)
+				t := ui.Text(fmtCPU(p.CPU)).Style(style.FontSize(theme.Footnote), style.SingleLine(true), style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) })))
 				if p.CPU >= 50 {
-					t.TextColor(barColor(tok, min(p.CPU, 100)))
+					t.Style(style.TextColor(barColor(tok, min(p.CPU, 100))))
 				}
 			} else {
 				num(m.MetricsDash(), false)
@@ -246,5 +275,5 @@ func (a *App) usagePanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 				num(m.MetricsDash(), false)
 			}
 		}
-	}).Grow(1).Shrink(1).MinHeight(0).FillWidth()
+	}).Sort(bind(&u.sort)).RoundRows().Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill))
 }

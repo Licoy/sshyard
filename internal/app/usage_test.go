@@ -40,10 +40,10 @@ func TestUsagePanel(t *testing.T) {
 	ex := &procsExec{}
 	srv := startMetricSrv(t, ex.run)
 	a, tt := newTestApp(t)
-	tt.SetSize(1400, 900)
+	tt.Resize(1400, 900)
 	connected(t, a, tt, srv)
 	mustClick(t, tt, "Process Usage")
-	tt.Frame()
+	frame(tt)
 	if !a.toolHere(layout.Usage) {
 		t.Fatal("the pane did not open")
 	}
@@ -69,13 +69,13 @@ func TestUsagePanel(t *testing.T) {
 		t.Fatalf("by CPU: %v", got)
 	}
 	a.usage.sort = ui.SortOrder{Column: "mem", Descending: true}
-	tt.Frame()
+	frame(tt)
 	if got := names(); len(got) != 2 || got[0] != "idled" {
 		t.Fatalf("by memory: %v", got)
 	}
 
 	a.usage.filter = "busy"
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("idled") || !tt.HasText("1 process") {
 		t.Fatalf("filter: %q", tt.Texts())
 	}
@@ -95,7 +95,7 @@ func TestUsagePanelNotLinux(t *testing.T) {
 	a, tt := newTestApp(t)
 	connected(t, a, tt, srv)
 	a.ShowTool(layout.Usage)
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "the note", func() bool { return tt.HasText("only Linux servers") })
 	tt.Advance(3 * usageEvery)
 	if n := runs.Load(); n != 1 {

@@ -13,6 +13,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 )
@@ -38,16 +39,20 @@ func (a *App) metricsWanted(h assets.Host) bool {
 // caret. On the page itself the field saves on Enter and when focus
 // leaves it.
 func (a *App) commitMetricsMount() {
-	if (a.page == pageSettings && a.prefNow() == prefMonitoring) || !a.metMountFocus {
-		return
+	if a.main.page != pageSettings || a.prefNow() != prefMonitoring {
+		a.saveMetricsMount()
 	}
-	a.metMountFocus = false
+}
+
+// saveMetricsMount saves the extra mount as it was typed.
+func (a *App) saveMetricsMount() {
 	if a.metMount == a.settings.MetricsMount {
 		return
 	}
 	s := a.settings
 	s.MetricsMount = a.metMount
 	if err := a.ApplySettings(s); err != nil {
+		a.metMount = a.settings.MetricsMount
 		a.toast(func(m locales.Messages) ui.Toast {
 			return ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"}
 		})
@@ -272,7 +277,7 @@ func intervalIndex(n int) int {
 
 // meterColor is the color of a usage at pct: success below 60%, warning
 // below 80% and danger from 80%; muted when it is not known.
-func meterColor(tok theme.Tokens, pct float64, ok bool) ui.Color {
+func meterColor(tok theme.Tokens, pct float64, ok bool) style.Color {
 	switch {
 	case !ok:
 		return tok.TextMuted
@@ -286,7 +291,7 @@ func meterColor(tok theme.Tokens, pct float64, ok bool) ui.Color {
 
 // latencyColor is success below 100 ms, warning below 300 ms and danger
 // from 300 ms; muted when it is not known.
-func latencyColor(tok theme.Tokens, d time.Duration, ok bool) ui.Color {
+func latencyColor(tok theme.Tokens, d time.Duration, ok bool) style.Color {
 	switch {
 	case !ok:
 		return tok.TextMuted
@@ -456,7 +461,7 @@ func (a *App) retryMetrics(col *session.Collector) {
 type metricPart struct {
 	icon        *icons.Icon
 	word, value string
-	col         ui.Color
+	col         style.Color
 }
 
 // metric is an item of the metrics bar: its figures, its whole text for
@@ -468,42 +473,53 @@ type metric struct {
 	pop             func()
 }
 
-// metricItem shows it, its menu that of the bar; one that opens a popover
-// lights in a rounded shape under the pointer and while open. It keeps
-// the width the item took in the last frame.
-func (a *App) metricItem(c *ui.Context, cn *conn, m locales.Messages, tok theme.Tokens, fam string, it metric) {
+// metricItem shows the item get gives, its menu that of the bar; one that
+// opens a popover lights in a rounded shape under the pointer and while
+// open. It keeps the width the item is laid out in.
+func (a *App) metricItem(cn *conn, m locales.Messages, tok theme.Tokens, get func() metric) {
+	it := ui.Untrack(get)
 	var el ui.Element
 	if it.open != nil {
-		el = ui.ButtonBase(c.Key(it.key)).Cursor(ui.CursorPointer)
-		switch {
-		case *it.open || el.Pressed():
-			el.Background(tok.Press)
-		case el.Hovered():
-			el.Background(tok.Hover)
-		}
-		if el.Clicked() {
+		el = ui.ButtonBase()
+		down, over := pressOf(el), hoverOf(el)
+		el.Style(style.Cursor(style.CursorPointer), style.Dynamic(val(func() style.Attr {
+			switch {
+			case *it.open || down():
+				return style.Background(tok.Press)
+			case over():
+				return style.Background(tok.Hover)
+			}
+			return style.Of()
+		}))).OnClick(func() {
 			was := *it.open
 			closeMetricPops(cn)
 			*it.open = !was
-		}
+		})
 	} else {
-		el = ui.Row(c.Key(it.key))
+		el = ui.Row()
 	}
-	el.Label(it.label).Tooltip(it.tip).Height(18).Padding(0, 5).Gap(8).AlignItems(ui.Center).Radius(theme.RadiusSmall).Shrink(0)
+	el.Label(func() string { return get().label }).Tooltip(func() string { return get().tip }).
+		Style(style.Height(18), style.Padding(0, 5), style.Gap(8), style.Align(style.Center), style.Radius(theme.RadiusSmall), style.NoShrink(true))
 	a.metricsItemMenu(el, cn, m)
-	el.Children(func() { metricParts(c, tok, fam, it.parts, cn.metCompact) })
+	el.Children(func() {
+		on(func() bool { return cn.metCompact }, func(compact bool) {
+			a.metricParts(tok, func() []metricPart { return get().parts }, compact)
+		})
+	})
 	if it.open != nil {
-		ui.Popover(c, el, it.open, func() {
-			ui.Column(c).Padding(8, 10).Gap(6).Children(it.pop)
+		ui.Popover(el, bind(it.open), func(ui.Element) {
+			ui.Column().Style(style.Padding(8, 10), style.Gap(6)).Children(func() { get().pop() })
 		})
 	}
-	if w := el.Bounds().W; w > 0 && cn.metShown == cn.metCompact && w != cn.metW[it.key] {
-		if cn.metW == nil {
-			cn.metW = map[string]float32{}
+	ui.Watch(el.Size().Get, func(size, _ ui.Size) {
+		if size.Width > 0 && size.Width != cn.metW[it.key] {
+			if cn.metW == nil {
+				cn.metW = map[string]float32{}
+			}
+			cn.metW[it.key] = size.Width
+			changes.Changed()
 		}
-		cn.metW[it.key] = w
-		c.Invalidate()
-	}
+	})
 }
 
 func closeMetricPops(cn *conn) {
@@ -512,18 +528,18 @@ func closeMetricPops(cn *conn) {
 
 // metricParts shows the figures of an item; compact drops the words of
 // those with an icon.
-func metricParts(c *ui.Context, tok theme.Tokens, fam string, parts []metricPart, compact bool) {
-	for _, p := range parts {
-		ui.Row(c).Gap(4).AlignItems(ui.Center).PassThrough().Children(func() {
+func (a *App) metricParts(tok theme.Tokens, parts func() []metricPart, compact bool) {
+	rows(parts, func(_ int, p metricPart) {
+		ui.Row().Style(style.Gap(4), style.Align(style.Center)).PassThrough(true).Children(func() {
 			if p.icon != nil {
-				ui.Icon(c, p.icon.SVG).Size(12, 12).Shrink(0).TextColor(p.col)
+				ui.Icon(p.icon.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(p.col))
 			}
 			if p.word != "" && (!compact || p.icon == nil) {
-				ui.Text(c, p.word).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+				ui.Text(p.word).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 			}
-			ui.Text(c, p.value).Font(fam).FontSize(theme.Caption).FontWeight(500).TextColor(p.col).SingleLine()
+			ui.Text(p.value).Style(style.FontSize(theme.Caption), style.FontWeight(500), style.TextColor(p.col), style.SingleLine(true), style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) })))
 		})
-	}
+	})
 }
 
 // metricsMoreW is the width of the more button of the metrics bar.
@@ -561,270 +577,351 @@ func metricsFit(ws []float32, avail, gap float32) int {
 // items the bar has no room for, with their words, each tip its own. One
 // with details opens them under it, one at a time, as its own popover
 // does on the bar.
-func (a *App) metricsMore(c *ui.Context, cn *conn, m locales.Messages, tok theme.Tokens, fam string, hidden []metric) {
-	el := IconButton{Icon: icons.More, Label: m.MetricsMore(), Size: Tiny, Active: cn.metMore}.Show(c, "mmore")
-	el.Shrink(0)
-	a.metricsItemMenu(el, cn, m)
-	if el.Clicked() {
+func (a *App) metricsMore(cn *conn, m locales.Messages, tok theme.Tokens, hidden func() []metric) {
+	el := liveIconButton(func() IconButton {
+		return IconButton{Icon: icons.More, Label: m.MetricsMore(), Size: Tiny, Active: cn.metMore}
+	}, func() {
 		was := cn.metMore
 		closeMetricPops(cn)
 		cn.metMore = !was
 		cn.metMoreItem = ""
-	}
-	ui.Popover(c, el, &cn.metMore, func() {
-		ui.Column(c).Padding(8, 10).Gap(6).Children(func() {
-			for _, it := range hidden {
-				open := it.pop != nil && cn.metMoreItem == it.key
+	})
+	el.Style(style.NoShrink(true))
+	a.metricsItemMenu(el, cn, m)
+	ui.Popover(el, bind(&cn.metMore), func(ui.Element) {
+		ui.Column().Style(style.Padding(8, 10), style.Gap(6)).Children(func() {
+			eachMetric(hidden, func(get func() metric) {
+				it := ui.Untrack(get)
+				open := func() bool { return it.pop != nil && cn.metMoreItem == it.key }
 				var row ui.Element
 				if it.pop != nil {
-					row = ui.ButtonBase(c.Key("mm:" + it.key)).Cursor(ui.CursorPointer).Expanded(open)
-					switch {
-					case open || row.Pressed():
-						row.Background(tok.Press)
-					case row.Hovered():
-						row.Background(tok.Hover)
-					}
-					if row.Clicked() {
-						open = !open
-						cn.metMoreItem = ""
-						if open {
+					row = ui.ButtonBase().Expanded(val(open))
+					down, over := pressOf(row), hoverOf(row)
+					row.Style(style.Cursor(style.CursorPointer), style.Dynamic(val(func() style.Attr {
+						switch {
+						case open() || down():
+							return style.Background(tok.Press)
+						case over():
+							return style.Background(tok.Hover)
+						}
+						return style.Of()
+					}))).OnClick(func() {
+						if open() {
+							cn.metMoreItem = ""
+						} else {
 							cn.metMoreItem = it.key
 						}
-					}
+					})
 				} else {
-					row = ui.Row(c.Key("mm:" + it.key))
+					row = ui.Row()
 				}
-				row.Label(it.label).Tooltip(it.tip).Height(18).Padding(0, 5).Gap(8).AlignItems(ui.Center).Radius(theme.RadiusSmall)
-				row.Children(func() { metricParts(c, tok, fam, it.parts, false) })
-				if open {
-					ui.Column(c.Key("mmd:"+it.key)).Padding(2, 5, 4, 5).Gap(6).Children(it.pop)
-				}
-			}
+				row.Label(func() string { return get().label }).Tooltip(func() string { return get().tip }).
+					Style(style.Height(18), style.Padding(0, 5), style.Gap(8), style.Align(style.Center), style.Radius(theme.RadiusSmall))
+				row.Children(func() {
+					a.metricParts(tok, func() []metricPart { return get().parts }, false)
+				})
+				show(open, func() {
+					ui.Column().Style(style.Padding(2, 5, 4, 5), style.Gap(6)).Children(func() { get().pop() })
+				})
+			})
 		})
 	})
 }
 
-func (a *App) metricsBar(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
-	var rd session.Reading
-	var detail session.FailDetail
-	reason := ""
-	col := a.metricsCollector(cn)
-	if col != nil {
-		rd, reason = col.View()
-		detail = col.Detail()
-	}
-	fam := a.termFamily()
-	ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
-	row := ui.Row(c.Key("metrics")).MinHeight(24).Shrink(0).FillWidth().Padding(2, 6, 2, 6).Gap(2).AlignItems(ui.Center).
-		FontSize(theme.Caption).Label(m.MetricsBar()).ClipX()
-	if w := row.Bounds().W; w > 0 && (w < metricsCompact) != cn.metCompact {
-		// Measured anew: lay the items out again with or without words,
-		// and measure them again.
-		cn.metCompact = w < metricsCompact
-		cn.metW = nil
-		c.Invalidate()
-	}
-	a.metricsItemMenu(row, cn, m)
-	defer func() { cn.metShown = cn.metCompact }()
-	row.Children(func() {
-		if reason != "" {
-			label := m.MetricsUnavailable()
-			if why := metricsReason(m, reason); why != "" {
-				label = m.MetricsUnavailableReason(label, why)
+// eachMetric makes an item for each of the metrics, kept while its figures
+// change: get is the metric as it is now.
+func eachMetric(items func() []metric, item func(get func() metric)) {
+	each(func() []string {
+		var keys []string
+		for _, it := range items() {
+			keys = append(keys, it.key)
+		}
+		return keys
+	}, func(key string) string { return key }, func(key string) {
+		var last metric
+		item(val(func() metric {
+			for _, it := range items() {
+				if it.key == key {
+					last = it
+				}
 			}
-			tip := label
-			if more := metricsDetail(m, detail); more != "" {
-				tip += "\n" + more
-			}
-			ui.Icon(c, icons.Warning.SVG).Size(12, 12).Shrink(0).TextColor(tok.Warning).Margin(0, 4, 0, 4)
-			tx := ui.Text(c, label).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).Label(tip).Tooltip(tip)
-			a.metricsItemMenu(tx, cn, m)
-			if (IconButton{Icon: icons.Refresh, Label: m.MetricsRetry(), Size: Tiny}).Show(c, "metretry").Clicked() && col != nil {
-				a.retryMetrics(col)
-			}
-			ui.Spacer(c)
-			a.latencyItem(c, cn, tok, m, fam)
-			return
-		}
-		dash := m.MetricsDash()
-		cpuPct := dash
-		if rd.CPUOK {
-			cpuPct = fmtPct(rd.CPU)
-		}
-		cpu := m.MetricsCPU(cpuPct)
-		var items []metric
-		items = append(items, metric{key: "mcpu", label: cpu, tip: cpu, open: &cn.metCPU,
-			parts: []metricPart{{icons.CPU, m.BarCPU(), cpuPct, meterColor(tok, rd.CPU, rd.CPUOK)}},
-			pop:   func() { a.cpuPop(c, m, tok, fam, rd) }})
-
-		mem := memoryText(m, rd)
-		used, swap := dash, ""
-		if rd.MemOK {
-			used = fmtKB(rd.MemUsedKB) + "/" + fmtKB(rd.MemTotalKB)
-			if rd.SwapTotalKB > 0 {
-				swap = fmtKB(rd.SwapUsedKB) + "/" + fmtKB(rd.SwapTotalKB)
-			}
-		}
-		parts := []metricPart{{icons.Memory, m.BarMemory(), used, meterColor(tok, rd.MemPct, rd.MemOK)}}
-		if swap != "" {
-			parts = append(parts, metricPart{nil, m.BarSwap(), swap, meterColor(tok, rd.SwapPct, true)})
-		}
-		items = append(items, metric{key: "mmem", label: mem, tip: mem, parts: parts})
-
-		diskPct := dash
-		diskOK := false
-		var diskHot float64
-		if v, ok := rootVol(rd.Vols); ok {
-			diskPct = fmtPct(v.Pct)
-			diskHot, diskOK = v.Pct, true
-		}
-		disk := m.MetricsDisk(diskPct)
-		items = append(items, metric{key: "mdisk", label: disk, tip: disk, open: &cn.metDisk,
-			parts: []metricPart{{icons.Disk, m.BarDisk(), diskPct, meterColor(tok, diskHot, diskOK)}},
-			pop:   func() { a.diskPop(c, m, fam, rd) }})
-
-		up, down := dash, dash
-		netCol := tok.TextMuted
-		if rd.NetOK {
-			up, down, netCol = fmtRate(rd.NetUp), fmtRate(rd.NetDown), tok.Accent
-		}
-		netLabel := m.MetricsNetLabel(up, down)
-		items = append(items, metric{key: "mnet", label: netLabel, tip: a.netTip(m, rd, netLabel), open: &cn.metNet,
-			parts: []metricPart{{icons.Sent, "", up, netCol}, {icons.Received, "", down, netCol}},
-			pop:   func() { a.netPop(c, m, fam, rd) }})
-
-		loadValue, loadCol := dash, tok.TextMuted
-		if rd.LoadOK {
-			loadValue, loadCol = m.BarLoadPoints(fmtLoad(rd.Load1)), tok.Text
-		}
-		if pct, ok := loadPct(rd); ok {
-			loadCol = meterColor(tok, pct, true)
-		}
-		loadWord := m.BarLoad()
-		items = append(items, metric{key: "mload", label: loadWord + " " + loadValue, tip: loadText(m, rd), open: &cn.metLoad,
-			parts: []metricPart{{nil, loadWord, loadValue, loadCol}},
-			pop:   func() { a.loadPop(c, m, fam, rd) }})
-
-		if len(rd.GPUs) > 0 {
-			gp := dash
-			gok := false
-			var gpct float64
-			if p, ok := maxGPU(rd.GPUs); ok {
-				gp = fmtPct(p)
-				gpct, gok = p, true
-			}
-			gpu := m.MetricsGPU(gp)
-			items = append(items, metric{key: "mgpu", label: gpu, tip: gpu, open: &cn.metGPU,
-				parts: []metricPart{{icons.GPU, m.BarGPU(), gp, meterColor(tok, gpct, gok)}},
-				pop:   func() { a.gpuPop(c, m, fam, rd) }})
-		}
-
-		// As many items as the bar has room for, beside the latency at
-		// its end and its padding; the rest in the more popover.
-		const gap = 2
-		n := len(items)
-		if w := row.Bounds().W; w > 0 {
-			ws := make([]float32, len(items))
-			for i, it := range items {
-				ws[i] = cn.metW[it.key]
-			}
-			n = metricsFit(ws, w-12-cn.metW["mlat"]-2*gap, gap)
-		}
-		for _, it := range items[:n] {
-			a.metricItem(c, cn, m, tok, fam, it)
-		}
-		hidden := items[n:]
-		for _, it := range hidden {
-			if it.open != nil {
-				*it.open = false
-			}
-		}
-		if len(hidden) > 0 {
-			a.metricsMore(c, cn, m, tok, fam, hidden)
-		} else {
-			cn.metMore = false
-		}
-		ui.Spacer(c)
-		a.latencyItem(c, cn, tok, m, fam)
+			return last
+		}))
 	})
 }
 
-func (a *App) latencyItem(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages, fam string) {
-	d, ok := cn.s.Latency()
-	text := latencyText(m, d, ok)
-	a.metricItem(c, cn, m, tok, fam, metric{key: "mlat", label: text, tip: text,
-		parts: []metricPart{{icons.Monitor, "", latencyValue(m, d, ok), latencyColor(tok, d, ok)}}})
+// metricsView is what the bar shows of a host's collector.
+type metricsView struct {
+	rd     session.Reading
+	reason string
+	detail session.FailDetail
 }
 
-func (a *App) cpuPop(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
-	ui.Text(c, m.MetricsCores()).Font(fam).FontSize(theme.Caption).FontWeight(600)
-	if len(rd.Cores) == 0 {
-		ui.Text(c, m.MetricsNoCores()).Font(fam).FontSize(theme.Caption).Label(m.MetricsNoCores())
-		return
-	}
-	if n := len(rd.Cores); rd.CPUCount > n {
-		note := m.MetricsCoresShown(strconv.Itoa(n), strconv.Itoa(rd.CPUCount))
-		ui.Text(c, note).Font(fam).FontSize(theme.Caption).TextColor(tok.TextMuted).Label(note)
-	}
-	// Many cores go in up to four columns of 16, scrolling past that, so
-	// the popover stays inside the window.
-	cols := min(4, (len(rd.Cores)+15)/16)
-	rows := (len(rd.Cores) + cols - 1) / cols
-	barW := float32(76)
-	if cols > 1 {
-		barW = 40
-	}
-	gutterScroll(c, ui.Scroll(c.Key("cores")).MaxHeight(menuHeight)).Children(func() {
-		ui.Row(c).Gap(16).Children(func() {
-			for col := 0; col < cols; col++ {
-				ui.Column(c).Gap(6).Children(func() {
-					for i := col * rows; i < min((col+1)*rows, len(rd.Cores)); i++ {
-						cpuPopCore(c, m, tok, fam, i, rd.Cores[i], barW)
-					}
-				})
+func (a *App) metricsBar(cn *conn, tok theme.Tokens, m locales.Messages) {
+	view := computed(func() (v metricsView) {
+		if col := a.metricsCollector(cn); col != nil {
+			v.rd, v.reason = col.View()
+			v.detail = col.Detail()
+		}
+		return v
+	})
+	items := computed(func() []metric { return a.metricItems(cn, m, tok, view) })
+	ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+	row := ui.Row().Style(style.MinHeight(24), style.NoShrink(true), style.Width(style.Fill), style.Padding(2, 6, 2, 6), style.Gap(2), style.Align(style.Center), style.FontSize(theme.Caption), style.Overflow(style.ClipX)).Label(m.MetricsBar())
+	size := row.Size()
+	// As many items as the bar has room for, beside the latency at its
+	// end and its padding; the rest in the more popover.
+	const gap = 2
+	fits := computed(func() int {
+		all := items()
+		w := size.Get().Width
+		if w <= 0 {
+			return len(all)
+		}
+		ws := make([]float32, len(all))
+		for i, it := range all {
+			ws[i] = cn.metW[it.key]
+		}
+		return metricsFit(ws, w-12-cn.metW["mlat"]-2*gap, gap)
+	})
+	ui.Watch(size.Get, func(size, _ ui.Size) {
+		w := size.Width
+		if w <= 0 {
+			return
+		}
+		if compact := w < metricsCompact; compact != cn.metCompact {
+			// The items are laid out again with or without words; those
+			// not shown are shown to be measured again.
+			for _, it := range items()[fits():] {
+				delete(cn.metW, it.key)
 			}
+			cn.metCompact = compact
+		}
+		changes.Changed()
+	})
+	a.metricsItemMenu(row, cn, m)
+	row.Children(func() {
+		show(func() bool { return view().reason != "" }, func() {
+			label := func() string {
+				if why := metricsReason(m, view().reason); why != "" {
+					return m.MetricsUnavailableReason(m.MetricsUnavailable(), why)
+				}
+				return m.MetricsUnavailable()
+			}
+			tip := func() string {
+				if more := metricsDetail(m, view().detail); more != "" {
+					return label() + "\n" + more
+				}
+				return label()
+			}
+			ui.Icon(icons.Warning.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(tok.Warning), style.Margin(0, 4, 0, 4))
+			tx := ui.Text(val(label)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1)).Label(val(tip)).Tooltip(val(tip))
+			a.metricsItemMenu(tx, cn, m)
+			IconButton{Icon: icons.Refresh, Label: m.MetricsRetry(), Size: Tiny}.Show(func() {
+				if col := a.metricsCollector(cn); col != nil {
+					a.retryMetrics(col)
+				}
+			})
+		}, func() {
+			shown := func() []metric { all := items(); return all[:min(fits(), len(all))] }
+			hidden := func() []metric { all := items(); return all[min(fits(), len(all)):] }
+			eachMetric(shown, func(get func() metric) { a.metricItem(cn, m, tok, get) })
+			always(func() {
+				rest := hidden()
+				for _, it := range rest {
+					if it.open != nil {
+						*it.open = false
+					}
+				}
+				if len(rest) == 0 {
+					cn.metMore = false
+				}
+			})
+			show(func() bool { return len(hidden()) > 0 }, func() {
+				a.metricsMore(cn, m, tok, hidden)
+			})
+		})
+		ui.Spacer()
+		a.latencyItem(cn, tok, m)
+	})
+}
+
+// metricItems are the items of the bar for what view gives.
+func (a *App) metricItems(cn *conn, m locales.Messages, tok theme.Tokens, view func() metricsView) []metric {
+	rd := view().rd
+	// pop follows the reading while it is open.
+	pop := func(show func(fam string, rd session.Reading)) func() {
+		type made struct {
+			fam string
+			rd  session.Reading
+		}
+		return func() {
+			anewValue(func() made { return made{a.termFamily(), view().rd} }, func(v made) { show(v.fam, v.rd) })
+		}
+	}
+	dash := m.MetricsDash()
+	cpuPct := dash
+	if rd.CPUOK {
+		cpuPct = fmtPct(rd.CPU)
+	}
+	cpu := m.MetricsCPU(cpuPct)
+	var items []metric
+	items = append(items, metric{key: "mcpu", label: cpu, tip: cpu, open: &cn.metCPU,
+		parts: []metricPart{{icons.CPU, m.BarCPU(), cpuPct, meterColor(tok, rd.CPU, rd.CPUOK)}},
+		pop:   func() { a.cpuPop(m, tok, func() session.Reading { return view().rd }) }})
+	mem := memoryText(m, rd)
+	used, swap := dash, ""
+	if rd.MemOK {
+		used = fmtKB(rd.MemUsedKB) + "/" + fmtKB(rd.MemTotalKB)
+		if rd.SwapTotalKB > 0 {
+			swap = fmtKB(rd.SwapUsedKB) + "/" + fmtKB(rd.SwapTotalKB)
+		}
+	}
+	parts := []metricPart{{icons.Memory, m.BarMemory(), used, meterColor(tok, rd.MemPct, rd.MemOK)}}
+	if swap != "" {
+		parts = append(parts, metricPart{nil, m.BarSwap(), swap, meterColor(tok, rd.SwapPct, true)})
+	}
+	items = append(items, metric{key: "mmem", label: mem, tip: mem, parts: parts})
+	diskPct := dash
+	diskOK := false
+	var diskHot float64
+	if v, ok := rootVol(rd.Vols); ok {
+		diskPct = fmtPct(v.Pct)
+		diskHot, diskOK = v.Pct, true
+	}
+	disk := m.MetricsDisk(diskPct)
+	items = append(items, metric{key: "mdisk", label: disk, tip: disk, open: &cn.metDisk,
+		parts: []metricPart{{icons.Disk, m.BarDisk(), diskPct, meterColor(tok, diskHot, diskOK)}},
+		pop:   pop(func(fam string, rd session.Reading) { a.diskPop(m, fam, rd) })})
+	up, down := dash, dash
+	netCol := tok.TextMuted
+	if rd.NetOK {
+		up, down, netCol = fmtRate(rd.NetUp), fmtRate(rd.NetDown), tok.Accent
+	}
+	netLabel := m.MetricsNetLabel(up, down)
+	items = append(items, metric{key: "mnet", label: netLabel, tip: a.netTip(m, rd, netLabel), open: &cn.metNet,
+		parts: []metricPart{{icons.Sent, "", up, netCol}, {icons.Received, "", down, netCol}},
+		pop:   pop(func(fam string, rd session.Reading) { a.netPop(m, fam, rd) })})
+	loadValue, loadCol := dash, tok.TextMuted
+	if rd.LoadOK {
+		loadValue, loadCol = m.BarLoadPoints(fmtLoad(rd.Load1)), tok.Text
+	}
+	if pct, ok := loadPct(rd); ok {
+		loadCol = meterColor(tok, pct, true)
+	}
+	loadWord := m.BarLoad()
+	items = append(items, metric{key: "mload", label: loadWord + " " + loadValue, tip: loadText(m, rd), open: &cn.metLoad,
+		parts: []metricPart{{nil, loadWord, loadValue, loadCol}},
+		pop:   pop(func(fam string, rd session.Reading) { a.loadPop(m, fam, rd) })})
+	if len(rd.GPUs) > 0 {
+		gp := dash
+		gok := false
+		var gpct float64
+		if p, ok := maxGPU(rd.GPUs); ok {
+			gp = fmtPct(p)
+			gpct, gok = p, true
+		}
+		gpu := m.MetricsGPU(gp)
+		items = append(items, metric{key: "mgpu", label: gpu, tip: gpu, open: &cn.metGPU,
+			parts: []metricPart{{icons.GPU, m.BarGPU(), gp, meterColor(tok, gpct, gok)}},
+			pop:   pop(func(fam string, rd session.Reading) { a.gpuPop(m, fam, rd) })})
+	}
+	return items
+}
+
+func (a *App) latencyItem(cn *conn, tok theme.Tokens, m locales.Messages) {
+	a.metricItem(cn, m, tok, val(func() metric {
+		d, ok := cn.s.Latency()
+		text := latencyText(m, d, ok)
+		return metric{key: "mlat", label: text, tip: text,
+			parts: []metricPart{{icons.Monitor, "", latencyValue(m, d, ok), latencyColor(tok, d, ok)}}}
+	}))
+}
+
+func (a *App) cpuPop(m locales.Messages, tok theme.Tokens, rd func() session.Reading) {
+	type made struct {
+		fam          string
+		cores, count int
+	}
+	on(func() made { return made{a.termFamily(), len(rd().Cores), rd().CPUCount} }, func(v made) {
+		fam := v.fam
+		ui.Text(m.MetricsCores()).Style(style.Font(fam), style.FontSize(theme.Caption), style.FontWeight(600))
+		if v.cores == 0 {
+			ui.Text(m.MetricsNoCores()).Style(style.Font(fam), style.FontSize(theme.Caption)).Label(m.MetricsNoCores())
+			return
+		}
+		if v.count > v.cores {
+			note := m.MetricsCoresShown(strconv.Itoa(v.cores), strconv.Itoa(v.count))
+			ui.Text(note).Style(style.Font(fam), style.FontSize(theme.Caption), style.TextColor(tok.TextMuted)).Label(note)
+		}
+		// Many cores go in up to four columns of 16, scrolling past that, so
+		// the popover stays inside the window.
+		cols := min(4, (v.cores+15)/16)
+		rows := (v.cores + cols - 1) / cols
+		barW := float32(76)
+		if cols > 1 {
+			barW = 40
+		}
+		gutterScroll(ui.ScrollView().Style(style.MaxHeight(menuHeight))).Children(func() {
+			ui.Row().Style(style.Gap(16)).Children(func() {
+				for col := range cols {
+					ui.Column().Style(style.Gap(6)).Children(func() {
+						for i := col * rows; i < min((col+1)*rows, v.cores); i++ {
+							cpuPopCore(m, tok, fam, i, func() session.Core {
+								if all := rd().Cores; i < len(all) {
+									return all[i]
+								}
+								return session.Core{}
+							}, barW)
+						}
+					})
+				}
+			})
 		})
 	})
 }
 
 // cpuPopCore is one core's line in the CPU popover: its label and a bar
 // up to barW wide.
-func cpuPopCore(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, i int, core session.Core, barW float32) {
-	pct := m.MetricsDash()
-	col := meterColor(tok, 0, false)
-	if core.OK {
-		pct = fmtPct(core.Pct)
-		col = meterColor(tok, core.Pct, true)
-	}
-	label := m.MetricsCore(strconv.Itoa(i), pct)
-	w := float32(4)
-	if core.OK && core.Pct > 0 {
-		w = 4 + barW*float32(min(core.Pct, 100))/100
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).Font(fam).FontSize(theme.Caption).TextColor(col).Label(label).SingleLine()
-		ui.Box(c).Width(w).Height(6).Radius(3).Background(col)
+func cpuPopCore(m locales.Messages, tok theme.Tokens, fam string, i int, core func() session.Core, barW float32) {
+	label := val(func() string {
+		pct := m.MetricsDash()
+		if c := core(); c.OK {
+			pct = fmtPct(c.Pct)
+		}
+		return m.MetricsCore(strconv.Itoa(i), pct)
+	})
+	col := func() style.Color { c := core(); return meterColor(tok, c.Pct, c.OK) }
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Text(label).Style(style.Font(fam), style.FontSize(theme.Caption), style.SingleLine(true), style.Dynamic(val(func() style.Attr { return style.TextColor(col()) }))).Label(label)
+		ui.Box().Style(style.Height(6), style.Radius(3), style.Dynamic(val(func() style.Attr {
+			w := float32(4)
+			if c := core(); c.OK && c.Pct > 0 {
+				w = 4 + barW*float32(min(c.Pct, 100))/100
+			}
+			return style.Of(style.Width(w), style.Background(col()))
+		})))
 	})
 }
 
-func (a *App) diskPop(c *ui.Context, m locales.Messages, fam string, rd session.Reading) {
-	ui.Text(c, m.MetricsDiskTitle()).Font(fam).FontSize(theme.Caption).FontWeight(600)
+func (a *App) diskPop(m locales.Messages, fam string, rd session.Reading) {
+	ui.Text(m.MetricsDiskTitle()).Style(style.Font(fam), style.FontSize(theme.Caption), style.FontWeight(600))
 	if len(rd.Vols) == 0 {
-		ui.Text(c, m.MetricsDash()).Font(fam).FontSize(theme.Caption)
+		ui.Text(m.MetricsDash()).Style(style.Font(fam), style.FontSize(theme.Caption))
 		return
 	}
 	for _, v := range rd.Vols {
 		line := m.MetricsVol(v.Mount, fmtKB(v.UsedKB), fmtKB(v.TotalKB), fmtPct(v.Pct))
-		ui.Text(c, line).Font(fam).FontSize(theme.Caption).Label(line)
+		ui.Text(line).Style(style.Font(fam), style.FontSize(theme.Caption)).Label(line)
 	}
 }
 
 // loadPop lists the load averages over 1, 5 and 15 minutes, and how many
 // CPUs share them.
-func (a *App) loadPop(c *ui.Context, m locales.Messages, fam string, rd session.Reading) {
-	ui.Text(c, m.MetricsLoadTitle()).Font(fam).FontSize(theme.Caption).FontWeight(600)
+func (a *App) loadPop(m locales.Messages, fam string, rd session.Reading) {
+	ui.Text(m.MetricsLoadTitle()).Style(style.Font(fam), style.FontSize(theme.Caption), style.FontWeight(600))
 	if !rd.LoadOK {
-		ui.Text(c, m.MetricsDash()).Font(fam).FontSize(theme.Caption)
+		ui.Text(m.MetricsDash()).Style(style.Font(fam), style.FontSize(theme.Caption))
 		return
 	}
 	for _, l := range []struct {
@@ -832,11 +929,11 @@ func (a *App) loadPop(c *ui.Context, m locales.Messages, fam string, rd session.
 		v   float64
 	}{{1, rd.Load1}, {5, rd.Load5}, {15, rd.Load15}} {
 		line := m.MetricsLoadLine(l.min, fmtLoad(l.v))
-		ui.Text(c, line).Font(fam).FontSize(theme.Caption).Label(line)
+		ui.Text(line).Style(style.Font(fam), style.FontSize(theme.Caption)).Label(line)
 	}
 	if rd.CPUCount > 0 {
 		line := m.MetricsLoadCPUs(rd.CPUCount)
-		ui.Text(c, line).Font(fam).FontSize(theme.Caption).TextColor(currentTokens(c).TextMuted).Label(line)
+		ui.Text(line).Style(style.Font(fam), style.FontSize(theme.Caption), style.TextColor(currentTokens().TextMuted)).Label(line)
 	}
 }
 
@@ -862,15 +959,15 @@ func nicLine(m locales.Messages, n session.NICRate) string {
 	return m.MetricsNIC(n.Name, up, down)
 }
 
-func (a *App) netPop(c *ui.Context, m locales.Messages, fam string, rd session.Reading) {
-	ui.Text(c, m.MetricsNetTitle()).Font(fam).FontSize(theme.Caption).FontWeight(600)
+func (a *App) netPop(m locales.Messages, fam string, rd session.Reading) {
+	ui.Text(m.MetricsNetTitle()).Style(style.Font(fam), style.FontSize(theme.Caption), style.FontWeight(600))
 	if len(rd.NICs) == 0 {
-		ui.Text(c, m.MetricsDash()).Font(fam).FontSize(theme.Caption)
+		ui.Text(m.MetricsDash()).Style(style.Font(fam), style.FontSize(theme.Caption))
 		return
 	}
 	for _, n := range rd.NICs {
 		line := nicLine(m, n)
-		ui.Text(c, line).Font(fam).FontSize(theme.Caption).Label(line)
+		ui.Text(line).Style(style.Font(fam), style.FontSize(theme.Caption)).Label(line)
 	}
 }
 
@@ -888,11 +985,11 @@ func gpuBits(m locales.Messages, g session.GPU) (util, mem, temp string) {
 	return util, mem, temp
 }
 
-func (a *App) gpuPop(c *ui.Context, m locales.Messages, fam string, rd session.Reading) {
-	ui.Text(c, m.MetricsGPUTitle()).Font(fam).FontSize(theme.Caption).FontWeight(600)
+func (a *App) gpuPop(m locales.Messages, fam string, rd session.Reading) {
+	ui.Text(m.MetricsGPUTitle()).Style(style.Font(fam), style.FontSize(theme.Caption), style.FontWeight(600))
 	for _, g := range rd.GPUs {
 		util, mem, temp := gpuBits(m, g)
 		line := m.MetricsGPULine(util, mem, temp)
-		ui.Text(c, line).Font(fam).FontSize(theme.Caption).Label(line)
+		ui.Text(line).Style(style.Font(fam), style.FontSize(theme.Caption)).Label(line)
 	}
 }

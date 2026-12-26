@@ -14,7 +14,7 @@ import (
 func TestTerminalCursorStyleSettings(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(prefTerminal)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	names := []string{m.CursorBlock(), m.CursorBar(), m.CursorUnderline()}
 	codes := []string{settings.CursorBlock, settings.CursorBar, settings.CursorUnderline}
@@ -22,9 +22,9 @@ func TestTerminalCursorStyleSettings(t *testing.T) {
 		current := names[slices.Index(codes, a.Settings().TerminalCursorStyle)]
 		scrollToSetting(t, tt, current)
 		mustClick(t, tt, current)
-		tt.Frame()
+		frame(tt)
 		mustClick(t, tt, names[next])
-		tt.Frame()
+		frame(tt)
 		if got := a.Settings().TerminalCursorStyle; got != codes[next] {
 			t.Fatalf("live cursor = %q, want %q", got, codes[next])
 		}
@@ -41,8 +41,8 @@ func scrollToSetting(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	r := mustFind(t, tt, label)
 	if r.Y < 160 || r.Y+r.H > 560 {
-		tt.Scroll(900, 600, 0, r.Y-360)
+		tt.Scroll(ui.Point{X: 900, Y: 600}, 0, r.Y-360)
 		tt.Advance(300 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 	}
 }

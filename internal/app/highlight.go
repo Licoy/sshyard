@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -94,19 +95,19 @@ func hlSpans(h *highlight.Highlighter, text string, pal theme.Terminal) []ui.Spa
 // hlSpan is text in style s, as the terminal draws it: bold brightens the
 // first eight colors of the text.
 func hlSpan(text string, s highlight.Style, pal theme.Terminal) ui.Span {
-	sp := ui.Span{Text: text, Underline: s.Underline}
+	look := []style.Attr{style.Underline(s.Underline)}
 	switch i := s.Color % 16; {
 	case s.Background:
-		sp.Background = pal.ANSI[i]
+		look = append(look, style.Background(pal.ANSI[i]))
 	case s.Bold && i < 8:
-		sp.Color = pal.ANSI[i+8]
+		look = append(look, style.TextColor(pal.ANSI[i+8]))
 	default:
-		sp.Color = pal.ANSI[i]
+		look = append(look, style.TextColor(pal.ANSI[i]))
 	}
 	if s.Bold {
-		sp.Weight = 700
+		look = append(look, style.FontWeight(700))
 	}
-	return sp
+	return ui.Span{Text: text, Style: style.Of(look...)}
 }
 
 // hlSample is the output the settings preview the highlighting on.
@@ -119,94 +120,97 @@ var hlSample = []string{
 
 // hlPreview draws lines in the terminal's font and colors, as h shows
 // them.
-func (a *App) hlPreview(c *ui.Context, tok theme.Tokens, key string, h *highlight.Highlighter, lines []string) {
-	pal := a.termPalette(tok)
-	fam := a.termFamily()
-	ui.Column(c.Key(key)).FillWidth().Padding(12, 14).Gap(2).Radius(theme.RadiusControl).
-		Background(pal.Background).TextColor(pal.Foreground).Border(1, tok.Line).Children(func() {
+func (a *App) hlPreview(tok theme.Tokens, key string, h *highlight.Highlighter, lines []string) {
+	pal := func() theme.Terminal { return a.termPalette(tok) }
+	ui.Column().Key(key).Style(style.Width(style.Fill), style.Padding(12, 14), style.Gap(2), style.Radius(theme.RadiusControl), style.BorderWidth(1), style.BorderColor(tok.Line), style.Dynamic(val(func() style.Attr {
+		return style.Of(style.Background(pal().Background), style.TextColor(pal().Foreground))
+	}))).Children(func() {
 		for _, l := range lines {
-			spans := hlSpans(h, l, pal)
-			for i := range spans {
-				spans[i].Font = fam
-			}
-			ui.RichText(c, spans...).FontSize(theme.Footnote)
+			ui.Spans(val(func() []ui.Span { return hlSpans(h, l, pal()) })).Style(style.FontSize(theme.Footnote), style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) })))
 		}
 	})
 }
 
 // highlightSection is the Terminal settings' keyword highlighting: on or
 // off, how far it goes, the built-in rules and the user's own.
-func (a *App) highlightSection(c *ui.Context, m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
+func (a *App) highlightSection(m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
 	h := &s.Highlight
-	a.settingsSection(c, tok, icons.Highlight, m.HighlightSection(), func(g *settingsGroup) {
+	a.settingsSection(tok, icons.Highlight, m.HighlightSection(), func(g *settingsGroup) {
 		toggle := func(key, label, note string, v *bool) {
 			g.row(label, note, func() {
-				on := *v
-				if formSwitch(c.Key(key), &on).Label(label).Changed() {
+				var on bool
+				linked(&on, func() bool {
+					on := *v
+					return on
+				})
+				formSwitch(&on).Label(label).OnChange(func() {
 					*v, *changed = on, true
-				}
+				})
 			})
 		}
 		toggle("hl:on", m.HighlightOn(), m.HighlightOnNote(), &h.On)
-		if !h.On {
-			return
-		}
-		toggle("hl:override", m.HighlightOverride(), m.HighlightOverrideNote(), &h.Override)
-		toggle("hl:full", m.HighlightFullScreen(), m.HighlightFullScreenNote(), &h.FullScreen)
-		g.divider()
-		ui.Column(c).FillWidth().Padding(10, 14, 12, 14).Gap(6).Children(func() {
-			ui.Text(c, m.HighlightPreview()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			a.hlPreview(c, tok, "hl:preview", a.highlighter(), hlSample)
+		show(func() bool { return h.On }, func() {
+			toggle("hl:override", m.HighlightOverride(), m.HighlightOverrideNote(), &h.Override)
+			toggle("hl:full", m.HighlightFullScreen(), m.HighlightFullScreenNote(), &h.FullScreen)
+			g.divider()
+			ui.Column().Style(style.Width(style.Fill), style.Padding(10, 14, 12, 14), style.Gap(6)).Children(func() {
+				ui.Text(m.HighlightPreview()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+				anew(func() *highlight.Highlighter { return a.highlighter() }, func(v *highlight.Highlighter) {
+					a.hlPreview(tok, "hl:preview", v, hlSample)
+				})
+			})
 		})
 	})
-	if !h.On {
-		return
-	}
-	a.settingsSection(c, tok, icons.Logs, m.HighlightPresets(), func(g *settingsGroup) {
-		for _, p := range highlight.Presets {
-			name := presetName(m, p.ID)
-			g.row(name, p.Sample, func() {
-				on := !slices.Contains(h.PresetsOff, p.ID)
-				if formSwitch(c.Key("hl:preset:"+p.ID), &on).Label(name).Changed() {
-					// A new slice: the one held is the settings' in force.
-					off := slices.DeleteFunc(slices.Clone(h.PresetsOff), func(id string) bool { return id == p.ID })
-					if !on {
-						off = append(off, p.ID)
-					}
-					h.PresetsOff, *changed = off, true
-				}
+	show(func() bool { return h.On }, func() {
+		a.settingsSection(tok, icons.Logs, m.HighlightPresets(), func(g *settingsGroup) {
+			for _, p := range highlight.Presets {
+				name := presetName(m, p.ID)
+				g.row(name, p.Sample, func() {
+					var on bool
+					linked(&on, func() bool {
+						on := !slices.Contains(h.PresetsOff, p.ID)
+						return on
+					})
+					formSwitch(&on).Label(name).OnChange(func() {
+						// A new slice: the one held is the settings' in force.
+						off := slices.DeleteFunc(slices.Clone(h.PresetsOff), func(id string) bool { return id == p.ID })
+						if !on {
+							off = append(off, p.ID)
+						}
+						h.PresetsOff, *changed = off, true
+					})
+				})
+			}
+		})
+		pal := func() theme.Terminal { return a.termPalette(tok) }
+		a.settingsSection(tok, icons.Edit, m.HighlightRules(), func(g *settingsGroup) {
+			show(func() bool { return len(h.Rules) == 0 }, func() {
+				g.row(m.HighlightNoRules(), "", func() {})
 			})
-		}
-	})
-	pal := a.termPalette(tok)
-	a.settingsSection(c, tok, icons.Edit, m.HighlightRules(), func(g *settingsGroup) {
-		if len(h.Rules) == 0 {
-			g.row(m.HighlightNoRules(), "", func() {})
-		}
-		for i, r := range h.Rules {
-			key := "hl:rule:" + strconv.Itoa(i)
-			swatch := func() {
-				ui.Box(c).Size(12, 12).Shrink(0).Radius(theme.Capsule).Background(pal.ANSI[r.Color%16])
-			}
-			g.row(r.Pattern, hlRuleNote(m, r), func() {
-				on := !r.Off
-				if formSwitch(c.Key(key+":on"), &on).Label(m.HighlightUse()).Changed() {
-					rules := slices.Clone(h.Rules)
-					rules[i].Off = !on
-					h.Rules, *changed = rules, true
+			rows(func() []highlight.Rule { return h.Rules }, func(i int, r highlight.Rule) {
+				swatch := func() {
+					ui.Box().Style(style.Width(12), style.Height(12), style.NoShrink(true), style.Radius(theme.Capsule), style.Dynamic(val(func() style.Attr { return style.Background(pal().ANSI[r.Color%16]) })))
 				}
-				if (IconButton{Icon: icons.Edit, Label: m.HighlightEdit(), Size: Small}).Clicked(c, key+":edit") {
-					a.openHighlightRule(i)
-				}
-				if (IconButton{Icon: icons.Delete, Label: m.HighlightDelete(), Danger: true, Size: Small}).Clicked(c, key+":del") {
-					h.Rules, *changed = slices.Delete(slices.Clone(h.Rules), i, i+1), true
-				}
-			}, swatch)
-		}
-		g.row("", "", func() {
-			if pill(c, m.HighlightAdd(), false, false, len(h.Rules) >= highlight.MaxRules) {
-				a.openHighlightRule(-1)
-			}
+				g.row(r.Pattern, hlRuleNote(m, r), func() {
+					on := !r.Off
+					formSwitch(&on).Label(m.HighlightUse()).OnChange(func() {
+						rules := slices.Clone(h.Rules)
+						rules[i].Off = !on
+						h.Rules, *changed = rules, true
+					})
+					IconButton{Icon: icons.Edit, Label: m.HighlightEdit(), Size: Small}.Show(func() {
+						a.openHighlightRule(i)
+					})
+					IconButton{Icon: icons.Delete, Label: m.HighlightDelete(), Danger: true, Size: Small}.Show(func() {
+						h.Rules, *changed = slices.Delete(slices.Clone(h.Rules), i, i+1), true
+					})
+				}, swatch)
+			})
+			g.row("", "", func() {
+				pill(m.HighlightAdd(), false, false, func() bool { return len(h.Rules) >= highlight.MaxRules }, func() {
+					a.openHighlightRule(-1)
+				})
+			})
 		})
 	})
 }
@@ -276,96 +280,119 @@ func (a *App) saveHighlightRule(m locales.Messages) {
 
 // highlightView is the rule sheet: the pattern and how it matches, the
 // style of its matches, and a sample to try it on.
-func (a *App) highlightView(c *ui.Context, m locales.Messages) {
-	f := a.hlForm
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	r := &f.rule
-	sheet(stickyModal(c, &a.hlEditing, func() {
-		ui.Column(c).Gap(16).Width(440).Children(func() {
-			title := m.HighlightAdd()
-			if f.index >= 0 {
-				title = m.HighlightEdit()
-			}
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Highlight, theme.Brand, 36)
-				sheetTitle(c, title)
-			})
-			ui.Form(c, func() {
-				ui.Field(c, m.HighlightPattern(), func() {
-					in := formTextInput(c.Key("hl:f:pattern"), &r.Pattern).Placeholder(m.HighlightPatternPlaceholder()).AutoFocus()
-					a.hlHold.apply(c, f, in)
-					if in.Changed() {
-						f.err = ""
+func (a *App) highlightView(m locales.Messages) {
+	anew(func() *hlRuleForm { return a.hlForm }, func(f *hlRuleForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		r := &f.rule
+		stickyModal(&a.hlEditing, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(16), style.Width(440)).Children(func() {
+				title := func() string {
+					title := m.HighlightAdd()
+					if f.index >= 0 {
+						title = m.HighlightEdit()
 					}
-					if in.Submitted() {
+					return title
+				}
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					tile(icons.Highlight, theme.Brand, 36)
+					anew(title, func(v string) {
+						sheetTitle(v)
+					})
+				})
+				ui.Form(func() {
+					ui.Field(m.HighlightPattern(), func() {
+						in := formTextInput(&r.Pattern).Placeholder(m.HighlightPatternPlaceholder()).OnSubmit(func() {
+							a.saveHighlightRule(m)
+						}).AutoFocus()
+						a.hlHold.apply(f, in)
+						in.OnChange(func() {
+							f.err = ""
+						})
+					})
+				})
+				flag := func(key, label string, v *bool) {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+						ui.Text(label).Style(style.FontSize(theme.Body), style.Grow(1))
+						formSwitch(v).Label(label).OnChange(func() {
+							f.err = ""
+						})
+					})
+				}
+				ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+					flag("hl:f:regex", m.HighlightRegex(), &r.Regex)
+					flag("hl:f:case", m.HighlightCase(), &r.CaseSensitive)
+					flag("hl:f:word", m.HighlightWord(), &r.WholeWord)
+				})
+				pal := func() theme.Terminal { return a.termPalette(tok) }
+				ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+					ui.Text(m.HighlightColor()).Style(style.FontSize(theme.Body))
+					ui.Row().Key("hl:f:colors").Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+						for _, i := range hlColors {
+							name := hlColorName(m, i)
+							on := func() bool { return r.Color == i }
+							sw := ui.ButtonBase().Key("hl:f:color:"+strconv.Itoa(int(i))).Label(name).Tooltip(name).Style(style.Width(22), style.Height(22), style.Radius(theme.Capsule), style.Cursor(style.CursorPointer), style.Dynamic(val(func() style.Attr { return style.Background(pal().ANSI[i]) }))).Checked(val(on))
+							swOver := hoverOf(sw)
+							sw.Style(style.Dynamic(val(func() style.Attr {
+								if on() {
+									return style.Of(style.BorderWidth(2), style.BorderColor(tok.Text.Alpha(0.75)))
+								} else if swOver() {
+									return style.Of(style.BorderWidth(2), style.BorderColor(tok.Text.Alpha(0.25)))
+								}
+								return style.Of()
+							})))
+							sw.OnClick(func() {
+								r.Color = i
+							})
+						}
+					})
+					flag("hl:f:bg", m.HighlightBackground(), &r.Background)
+					flag("hl:f:bold", m.HighlightBold(), &r.Bold)
+					flag("hl:f:underline", m.HighlightUnderline(), &r.Underline)
+				})
+				ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+					formTextInput(&f.sample).Placeholder(m.HighlightSample()).Label(m.HighlightSample()).Style(style.Width(style.Fill))
+					sample := func() string {
+						sample := f.sample
+						if sample == "" {
+							sample = r.Pattern
+						}
+						return sample
+					}
+					try := func() highlight.Rule {
+						try := *r
+						try.Off = false
+						return try
+					}
+					{
+						type made struct {
+							a *highlight.Highlighter
+							b []string
+						}
+						anewValue(func() made { return made{highlight.New([]highlight.Rule{try()}, nil), []string{sample()}} }, func(v made) {
+							a.hlPreview(tok, "hl:f:preview", v.a, v.b)
+						})
+					}
+				})
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+				})
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.hlEditing = false
+					})
+					pill(m.Save(), true, false, false, func() {
 						a.saveHighlightRule(m)
-					}
+					})
 				})
-			})
-			flag := func(key, label string, v *bool) {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-					ui.Text(c, label).FontSize(theme.Body).Grow(1)
-					if formSwitch(c.Key(key), v).Label(label).Changed() {
-						f.err = ""
-					}
-				})
-			}
-			ui.Column(c).Gap(8).FillWidth().Children(func() {
-				flag("hl:f:regex", m.HighlightRegex(), &r.Regex)
-				flag("hl:f:case", m.HighlightCase(), &r.CaseSensitive)
-				flag("hl:f:word", m.HighlightWord(), &r.WholeWord)
-			})
-			pal := a.termPalette(tok)
-			ui.Column(c).Gap(8).FillWidth().Children(func() {
-				ui.Text(c, m.HighlightColor()).FontSize(theme.Body)
-				ui.Row(c.Key("hl:f:colors")).Wrap().Gap(6).AlignItems(ui.Center).FillWidth().Children(func() {
-					for _, i := range hlColors {
-						name := hlColorName(m, i)
-						on := r.Color == i
-						sw := ui.ButtonBase(c.Key("hl:f:color:"+strconv.Itoa(int(i)))).Label(name).Tooltip(name).Size(22, 22).Radius(theme.Capsule).
-							Background(pal.ANSI[i]).Cursor(ui.CursorPointer).Checked(on)
-						if on {
-							sw.Border(2, tok.Text.Alpha(0.75))
-						} else if sw.Hovered() {
-							sw.Border(2, tok.Text.Alpha(0.25))
-						}
-						if sw.Clicked() {
-							r.Color = i
-						}
-					}
-				})
-				flag("hl:f:bg", m.HighlightBackground(), &r.Background)
-				flag("hl:f:bold", m.HighlightBold(), &r.Bold)
-				flag("hl:f:underline", m.HighlightUnderline(), &r.Underline)
-			})
-			ui.Column(c).Gap(6).FillWidth().Children(func() {
-				formTextInput(c.Key("hl:f:sample"), &f.sample).Placeholder(m.HighlightSample()).Label(m.HighlightSample()).FillWidth()
-				sample := f.sample
-				if sample == "" {
-					sample = r.Pattern
-				}
-				try := *r
-				try.Off = false
-				a.hlPreview(c, tok, "hl:f:preview", highlight.New([]highlight.Rule{try}, nil), []string{sample})
-			})
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.hlEditing = false
-				}
-				if pill(c, m.Save(), true, false, false) {
-					a.saveHighlightRule(m)
-				}
 			})
 		})
-	}), tok)
-	if !a.hlEditing {
-		a.hlForm = nil
-	}
+		when(func() bool { return !a.hlEditing }, func() {
+			a.hlForm = nil
+		})
+	})
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,37 +20,55 @@ type desktopPanelResize struct {
 	revision                               uint64
 }
 
-func (d *desktop) panelResizeHandle(c *ui.Context) {
+func (d *desktop) panelResizeHandle() {
 	s := &d.panelResize
-	grip := ui.Box(c).Absolute().Left(0).Right(0).Height(theme.Space(2)).Cursor(ui.CursorResizeNS).Role(ui.RoleNone)
-	if s.top {
-		grip.Top(0)
-	} else {
-		grip.Bottom(0)
-	}
-	_, _, held := grip.Dragged()
-	pointerY := mygo.Screen.CursorScreenPoint().Y
-	if held {
-		if !s.dragging {
-			d.beginPanelResize(pointerY)
-		}
-		if delta := pointerY - s.pointerY; delta != s.delta {
+	held := ui.NewSignal(false)
+	move := func() {
+		if delta := mygo.Screen.CursorScreenPoint().Y - s.pointerY; delta != s.delta {
 			s.delta, s.moved = delta, true
 			d.resizePanelHeight(false)
 		}
-	} else if s.dragging {
+	}
+	release := func() {
+		held.Set(false)
+		if !s.dragging {
+			return
+		}
 		s.dragging = false
-		s.delta = pointerY - s.pointerY
+		s.delta = mygo.Screen.CursorScreenPoint().Y - s.pointerY
 		if s.moved || s.delta != 0 {
 			d.resizePanelHeight(true)
 		}
 	}
-	color := ui.Transparent
-	if grip.Hovered() || held {
-		color = c.Theme().TextMuted.Alpha(.55)
-	}
-	grip.AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Box(c).Size(theme.Space(9), theme.Space(.75)).Radius(theme.RadiusSmall).Background(color)
+	idle, over := style.Transparent, style.Palette.TextMuted.Alpha(.55)
+	hovered := ui.NewSignal(false)
+	ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Height(theme.Space(2)), style.Cursor(style.CursorResizeNS),
+		style.Align(style.Center), style.Justify(style.Center), style.Dynamic(func() style.Attr {
+			if d.panelTop.Get() {
+				return style.Top(0)
+			}
+			return style.Bottom(0)
+		})).Role(ui.RoleNone).OnHover(hovered.Set).OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				held.Set(true)
+				d.beginPanelResize(mygo.Screen.CursorScreenPoint().Y)
+			}
+		case ui.PointerMove:
+			if s.dragging {
+				move()
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			release()
+		}
+	}).Children(func() {
+		ui.Box().Style(style.Width(theme.Space(9)), style.Height(theme.Space(.75)), style.Radius(theme.RadiusSmall), style.Dynamic(func() style.Attr {
+			if hovered.Get() || held.Get() {
+				return style.Background(over)
+			}
+			return style.Background(idle)
+		}))
 	})
 }
 
@@ -85,6 +104,7 @@ func (d *desktop) syncPanelResizeEdge() {
 	}
 	bounds := d.panel.Bounds()
 	d.panelResize.top = bounds.Y+bounds.Height/2 < icon.Y+icon.Height/2
+	d.panelTop.Set(d.panelResize.top)
 }
 
 func (d *desktop) resizePanelHeight(persist bool) {

@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -103,64 +104,76 @@ func (a *App) TrustDesktopCert() error {
 
 // desktopCertView is the sheet asking to trust a remote desktop's
 // certificate: one never seen, or one that is not the one trusted before.
-func (a *App) desktopCertView(c *ui.Context, m locales.Messages) {
-	k := a.certAsk
-	if k == nil {
-		return
-	}
-	name := k.err.Addr
-	if cn := a.conns[k.conn]; cn != nil {
-		name = cn.host.Label()
-	}
-	changed := k.err.Known != ""
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &a.askingCert, func() {
-		ui.Column(c).Gap(14).Width(460).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				col := tok.Warning
-				title := m.RdpCertUnknownTitle()
-				if changed {
-					col, title = tok.Danger, m.RdpCertChangedTitle()
-				}
-				tile(c, icons.HostKey, col, 36)
-				sheetTitle(c, title)
-			})
-			text := m.RdpCertUnknown(a.pv(name))
-			if changed {
-				text = m.RdpCertChanged(a.pv(name))
+func (a *App) desktopCertView(m locales.Messages) {
+	c := ui.Current()
+	anew(func() *desktopCertAsk { return a.certAsk }, func(k *desktopCertAsk) {
+		if k == nil {
+			return
+		}
+		name := func() string {
+			name := k.err.Addr
+			if cn := a.conns[k.conn]; cn != nil {
+				name = cn.host.Label()
 			}
-			ui.Text(c, text).FontSize(theme.Footnote)
-			ui.Column(c).Gap(4).Padding(10, 12).Radius(theme.RadiusControl).Background(tok.Fill).FillWidth().Children(func() {
-				if k.err.Subject != "" {
-					ui.Text(c, m.RdpCertSubject(k.err.Subject)).FontSize(theme.Caption).TextColor(tok.TextMuted)
-				}
-				if !k.err.NotAfter.IsZero() {
-					ui.Text(c, m.RdpCertExpires(k.err.NotAfter.Local().Format("2006-01-02"))).FontSize(theme.Caption).TextColor(tok.TextMuted)
-				}
-				if changed {
-					ui.Text(c, m.RdpCertSaved(k.err.Known)).FontSize(theme.Caption).TextColor(tok.TextMuted).Selectable()
-				}
-				ui.Text(c, m.RdpCertOffered(k.err.Fingerprint)).FontSize(theme.Caption).FontWeight(600).Selectable()
-			})
-			ui.Text(c, m.RdpCertVerifyHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			ui.Row(c).Gap(8).Margin(4, 0, 0, 0).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.askingCert = false
-				}
-				label := m.TrustAndConnect()
-				if changed {
-					label = m.TrustNewKeyAndConnect()
-				}
-				if pill(c, label, !changed, changed, false) {
-					if err := a.TrustDesktopCert(); err != nil {
-						c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
+			return name
+		}
+		changed := func() bool { return k.err.Known != "" }
+		tok := currentTokens()
+		modal(&a.askingCert, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(14), style.Width(460)).Children(func() {
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					col := tok.Warning
+					title := m.RdpCertUnknownTitle()
+					if changed() {
+						col, title = tok.Danger, m.RdpCertChangedTitle()
 					}
+					tile(icons.HostKey, col, 36)
+					sheetTitle(title)
+				})
+				text := func() string {
+					text := m.RdpCertUnknown(a.pv(name()))
+					if changed() {
+						text = m.RdpCertChanged(a.pv(name()))
+					}
+					return text
 				}
+				ui.Text(val(text)).Style(style.FontSize(theme.Footnote))
+				ui.Column().Style(style.Gap(4), style.Padding(10, 12), style.Radius(theme.RadiusControl), style.Background(tok.Fill), style.Width(style.Fill)).Children(func() {
+					show(func() bool { return k.err.Subject != "" }, func() {
+						ui.Text(val(func() string { return m.RdpCertSubject(k.err.Subject) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					})
+					show(func() bool { return !k.err.NotAfter.IsZero() }, func() {
+						ui.Text(val(func() string { return m.RdpCertExpires(k.err.NotAfter.Local().Format("2006-01-02")) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					})
+					show(changed, func() {
+						ui.Text(val(func() string { return m.RdpCertSaved(k.err.Known) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted)).Selectable()
+					})
+					ui.Text(val(func() string { return m.RdpCertOffered(k.err.Fingerprint) })).Style(style.FontSize(theme.Caption), style.FontWeight(600)).Selectable()
+				})
+				ui.Text(m.RdpCertVerifyHint()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+				ui.Row().Style(style.Gap(8), style.Margin(4, 0, 0, 0)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
+						a.askingCert = false
+					})
+					label := func() string {
+						label := m.TrustAndConnect()
+						if changed() {
+							label = m.TrustNewKeyAndConnect()
+						}
+						return label
+					}
+					pill(label(), !changed(), changed(), false, func() {
+						if err := a.TrustDesktopCert(); err != nil {
+							c.AddToast(ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"})
+						}
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.askingCert {
-		a.certAsk = nil
-	}
+		when(func() bool { return !a.askingCert }, func() {
+			a.certAsk = nil
+		})
+	})
 }

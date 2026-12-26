@@ -112,9 +112,9 @@ SSHYard는 macOS, Windows 및 Linux용 네이티브 데스크톱 SSH / SFTP 클�
 
 SSHYard는 root나 `sudo` 없이 일반 데스크톱 사용자로 실행하세요. 자격 증명을 저장하고 잠금 해제하려면 libsecret 0.19 이상(`libsecret-1.so.0`), 현재 사용자의 세션 D-Bus, 그리고 사용 가능하고 잠금 해제된 [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) 제공자(데스크톱에 설정된 GNOME Keyring 또는 다른 호환 제공자 등)가 필요합니다. libsecret만 설치해서는 실행 중인 Secret Service가 제공되지 않습니다. 시스템 서비스에는 SSHYard의 마스터 키만 저장되며, 자격 증명은 로컬 `secrets.enc`에 암호화된 채로 남습니다.
 
-- **Debian / Ubuntu:** `.deb`는 GTK와 함께 `libsecret-1-0 (>= 0.19)`를 의존성으로 선언합니다. `sudo apt install ./sshyard_<version>_amd64.deb`처럼 의존성을 처리하는 패키지 관리자로 설치하고, 파일 이름은 실제로 내려받은 이름을 사용하세요
-- **Arch Linux:** 생성된 `PKGBUILD`는 `libsecret`과 `gtk3`를 선언합니다. MyGo의 Debian→Arch 매핑은 버전 제약을 없애므로 libsecret이 0.19 이상인지 직접 확인하세요
-- **압축 파일 / `install.sh`:** 사용자별로 `~/.local`에 설치하며 libsecret, GTK, Secret Service 제공자를 자동으로 설치하지 않습니다. 의존성을 먼저 준비하고 스크립트를 root로 실행하지 마세요
+- **Debian / Ubuntu:** `.deb`는 GTK 4.14 이상(`libgtk-4-1 (>= 4.14)`, 즉 Ubuntu 24.04·Debian 13 이상)과 `libsecret-1-0 (>= 0.19)`를 의존성으로 선언합니다. `sudo apt install ./sshyard_<version>_amd64.deb`처럼 의존성을 처리하는 패키지 관리자로 설치하고, 파일 이름은 실제로 내려받은 이름을 사용하세요
+- **Arch Linux:** 생성된 `PKGBUILD`는 `libsecret`과 `gtk4`를 선언합니다. MyGo의 Debian→Arch 매핑은 버전 제약을 없애므로 libsecret이 0.19 이상, GTK가 4.14 이상인지 직접 확인하세요
+- **압축 파일 / `install.sh`:** 사용자별로 `~/.local`에 설치하며 libsecret, GTK 4.14, Secret Service 제공자를 자동으로 설치하지 않습니다. 의존성을 먼저 준비하고 스크립트를 root로 실행하지 마세요
 
 시스템 패키지가 없거나 테넌트 정책으로 세션 D-Bus / Secret Service가 비활성화된 경우 관리자의 조치가 필요할 수 있습니다. 컬렉션 잠금 해제가 필요하면 데스크톱의 기존 키링 관리자를 사용하세요. SSHYard는 네이티브 UI를 사용하므로 WebKitGTK가 필요하지 않습니다.
 

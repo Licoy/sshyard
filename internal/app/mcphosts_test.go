@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Licoy/sshyard/internal/assets"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestMCPAllowedSetAndOrder(t *testing.T) {
@@ -242,13 +243,13 @@ func TestMCPHostTreeStoreSearchAndSettings(t *testing.T) {
 
 func TestMCPAllowlistSettingsFlow(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1000, 900)
+	tt.Resize(1000, 900)
 	web := addGroupedHost(t, a, "web-prod", "Prod/Web")
 	db := addGroupedHost(t, a, "db-prod", "Prod/DB")
 	loose := addGroupedHost(t, a, "loose-box", "")
 
 	a.openSettings(prefAgents)
-	tt.Frame()
+	frame(tt)
 	if a.Settings().MCPAllowlist {
 		t.Fatal("allowlist should be off by default")
 	}
@@ -259,8 +260,8 @@ func TestMCPAllowlistSettingsFlow(t *testing.T) {
 		note := mustFind(t, tt, "Off by default: agents can access all saved hosts. Turn on to expose only the hosts checked below.")
 		y := (lbl.Y + note.Y + note.H) / 2
 		for x := float32(960); x > lbl.X+lbl.W; x -= 24 {
-			tt.ClickAt(x, y)
-			tt.Frame()
+			tt.ClickAt(ui.Point{X: x, Y: y})
+			frame(tt)
 			if a.Settings().MCPAllowlist == want {
 				return
 			}
@@ -276,14 +277,14 @@ func TestMCPAllowlistSettingsFlow(t *testing.T) {
 
 	// Checking a host via its checkbox persists to settings.
 	mustClick(t, tt, "Allow web-prod")
-	tt.Frame()
+	frame(tt)
 	if !slices.Equal(a.Settings().MCPAllowedHosts, []string{web.ID}) {
 		t.Fatalf("after clicking web-prod: %q, want [%s]", a.Settings().MCPAllowedHosts, web.ID)
 	}
 
 	// Checking a parent group in mixed state checks all its descendant hosts.
 	mustClick(t, tt, "Allow Prod")
-	tt.Frame()
+	frame(tt)
 	got := mcpAllowedSet(a.store.List(), a.Settings().MCPAllowedHosts)
 	if len(got) != 2 || !got[web.ID] || !got[db.ID] || got[loose.ID] {
 		t.Fatalf("after clicking Prod group: %q", a.Settings().MCPAllowedHosts)
@@ -291,7 +292,7 @@ func TestMCPAllowlistSettingsFlow(t *testing.T) {
 
 	// Checking Select All checks the remaining ungrouped host too.
 	mustClick(t, tt, "Select All")
-	tt.Frame()
+	frame(tt)
 	got = mcpAllowedSet(a.store.List(), a.Settings().MCPAllowedHosts)
 	if len(got) != 3 || !got[web.ID] || !got[db.ID] || !got[loose.ID] {
 		t.Fatalf("after Select All: %q", a.Settings().MCPAllowedHosts)
@@ -299,7 +300,7 @@ func TestMCPAllowlistSettingsFlow(t *testing.T) {
 
 	// Deselect All clears the allowlist.
 	mustClick(t, tt, "Deselect All")
-	tt.Frame()
+	frame(tt)
 	if len(a.Settings().MCPAllowedHosts) != 0 {
 		t.Fatalf("after Deselect All: %q, want empty", a.Settings().MCPAllowedHosts)
 	}

@@ -17,31 +17,31 @@ func TestDefaultBackupPassword(t *testing.T) {
 	a, tt, dir := backupApp(t)
 	fillStore(t, a)
 	a.openSettings(prefBackup)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.DefaultBackupPassword()) || !tt.HasText(en.DefaultBackupPasswordNote()) {
 		t.Fatalf("texts %q", tt.Texts())
 	}
 	// Without one, an export asks for its password, with nothing to choose.
 	a.openExport()
-	tt.Frame()
+	frame(tt)
 	if a.backup.source != pwCustom || tt.HasText(en.BackupPasswordSource()) || !tt.HasText(en.ConfirmPassword()) {
 		t.Fatalf("export sheet; texts %q", tt.Texts())
 	}
 	a.closeBackup()
-	tt.Frame()
+	frame(tt)
 
 	mustClick(t, tt, en.SetPasswordEllipsis())
-	tt.Frame()
+	frame(tt)
 	f := a.defaultPw
 	if f == nil {
 		t.Fatalf("sheet did not open; texts %q", tt.Texts())
 	}
 	// The first field takes typing at once.
 	for range 3 {
-		tt.Frame()
+		frame(tt)
 	}
 	tt.Type("correct")
-	tt.Frame()
+	frame(tt)
 	if f.password != "correct" {
 		t.Fatalf("typed into the password field, it holds %q", f.password)
 	}
@@ -64,14 +64,14 @@ func TestDefaultBackupPassword(t *testing.T) {
 	if dataHas(t, a, "correct horse") {
 		t.Fatal("the password is readable in the data directory")
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.DefaultBackupPasswordSetNote()) || !tt.HasText(en.ChangePasswordEllipsis()) {
 		t.Fatalf("texts %q", tt.Texts())
 	}
 
 	// An export seals with it without asking, and opens with it.
 	a.openExport()
-	tt.Frame()
+	frame(tt)
 	if a.backup.source != pwDefault || !tt.HasText(en.BackupPasswordSource()) || tt.HasText(en.ConfirmPassword()) {
 		t.Fatalf("export sheet; texts %q", tt.Texts())
 	}
@@ -119,9 +119,9 @@ func TestDefaultBackupPassword(t *testing.T) {
 	}
 
 	// It stays while a location uses it.
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, en.Remove())
-	tt.Frame()
+	frame(tt)
 	if !a.settings.DefaultBackupPassword || !tt.HasText(en.ErrDefaultBackupPasswordInUse()) {
 		t.Fatalf("removed in use; texts %q", tt.Texts())
 	}
@@ -151,7 +151,7 @@ func TestDefaultBackupPassword(t *testing.T) {
 		t.Fatal("the default backup password stayed")
 	}
 	a.openTargetForm(nil)
-	tt.Frame()
+	frame(tt)
 	if a.target.source != pwCustom || tt.HasText(en.BackupPasswordSource()) {
 		t.Fatalf("new location; texts %q", tt.Texts())
 	}

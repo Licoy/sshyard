@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 // postUI never runs fn inline: callers may still hold application locks.
@@ -32,6 +33,7 @@ type desktop struct {
 	panelNative        desktopPanelNative
 	openingPanel       bool
 	panelResize        desktopPanelResize
+	panelTop           ui.Signal[bool] // panelResize.top, for the view
 }
 
 func newDesktop(a *app.App, w *mygo.Window) *desktop {

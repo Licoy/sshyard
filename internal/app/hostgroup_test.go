@@ -24,9 +24,9 @@ func hostGroupTestEditor(t *testing.T, edit bool) (*App, *ui.Tester) {
 	}
 	a.openEditor(original)
 	a.form.name, a.form.address, a.form.user = "web", "example.com", "root"
-	tt := ui.NewTester(func(c *ui.Context) { a.editorView(c, locales.In(c.Locale())) }, 900, 760)
+	tt := newTester(t, func() { c := ui.Current(); a.editorView(locales.In(c.Locale())) }, 900, 760)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	return a, tt
 }
 
@@ -34,7 +34,7 @@ func clickHostGroup(t *testing.T, tt *ui.Tester, m locales.Messages) {
 	t.Helper()
 	// Clicking a Field label only focuses its control; open the input itself.
 	label := mustFind(t, tt, m.FieldGroup())
-	tt.ClickAt(label.X+label.W+theme.Space(6), label.Y+label.H/2)
+	tt.ClickAt(ui.Point{X: label.X + label.W + theme.Space(6), Y: label.Y + label.H/2})
 }
 
 func TestHostGroupChooseExisting(t *testing.T) {
@@ -60,13 +60,14 @@ func TestHostGroupChooseExisting(t *testing.T) {
 			}
 			// Reopening preserves the choice; the keyboard can clear it.
 			a.openEditor(&got)
-			tt.Frame()
+			frame(tt)
 			if a.form.group != "Empty" {
 				t.Fatal("reopening lost the selected group")
 			}
 			tt.Advance(focusHoldFor)
 			mustClick(t, tt, m.FieldGroup())
-			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyDown) // opens on the group chosen
+			tt.Key(0, ui.KeyUp)
 			tt.Key(0, ui.KeyEnter)
 			if a.form.group != "" {
 				t.Fatalf("No group chose %q", a.form.group)
@@ -87,7 +88,7 @@ func TestHostGroupCreate(t *testing.T) {
 				a, tt := hostGroupTestEditor(t, edit)
 				m := locales.In("en")
 				mustClick(t, tt, m.NewGroup())
-				tt.Frame()
+				frame(tt)
 				if !tt.Focused(m.NewGroup()) {
 					t.Fatal("new group does not take focus from the name field")
 				}

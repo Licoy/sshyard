@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/egoist/mygo/ui"
 	"net"
 	"net/http"
 	"slices"
@@ -152,9 +153,9 @@ func TestUpdateProxyRoute(t *testing.T) {
 
 	// "New proxy…" on the General page saves the new one as the choice.
 	a.openSettings(prefGeneral)
-	tt.Frame()
-	a.updProxy = proxyNew
-	tt.Frame()
+	frame(tt)
+	chooseNewProxy(t, tt)
+	frame(tt)
 	if a.proxyForm == nil || a.updProxy != px.ID {
 		t.Fatalf("New proxy…: sheet %v, choice %q", a.proxyForm != nil, a.updProxy)
 	}
@@ -184,24 +185,24 @@ func TestProxySelectNewComesBack(t *testing.T) {
 	a.openProvider(nil)
 	f := a.prov
 	f.proxy = settings.ProxyDirect
-	tt.Frame()
-	f.proxy = proxyNew
-	tt.Frame()
+	frame(tt)
+	chooseNewProxy(t, tt)
+	frame(tt)
 	if a.proxyForm == nil || a.provOpen || f.proxy != settings.ProxyDirect {
 		t.Fatalf("New proxy…: sheet %v, provider open %v, proxy %q", a.proxyForm != nil, a.provOpen, f.proxy)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.prov != f {
 		t.Fatal("the provider sheet was dropped behind the proxy sheet")
 	}
 	a.proxyEditing = false
-	tt.Frame()
+	frame(tt)
 	if a.proxyForm != nil || !a.provOpen || a.prov != f || f.proxy != settings.ProxyDirect {
 		t.Fatalf("canceled: provider open %v, proxy %q", a.provOpen, f.proxy)
 	}
 	// Saved, the new one is chosen.
-	f.proxy = proxyNew
-	tt.Frame()
+	chooseNewProxy(t, tt)
+	frame(tt)
 	a.proxyForm.name, a.proxyForm.address = "office", "10.9.9.9"
 	if !a.SaveProxyForm(m) {
 		t.Fatal(a.proxyForm.err)
@@ -210,19 +211,19 @@ func TestProxySelectNewComesBack(t *testing.T) {
 		t.Fatalf("saved: provider open %v, proxy %q", a.provOpen, f.proxy)
 	}
 	a.provOpen = false
-	tt.Frame()
+	frame(tt)
 
 	// The backup location sheet.
 	a.openTargetForm(nil)
 	g := a.target
 	g.kind = slices.Index(targetKinds, settings.BackupWebDAV)
-	tt.Frame()
-	g.proxy = proxyNew
-	tt.Frame()
+	frame(tt)
+	chooseNewProxy(t, tt)
+	frame(tt)
 	if a.proxyForm == nil || a.targetEditing || g.proxy != "" {
 		t.Fatalf("New proxy…: sheet %v, location open %v, proxy %q", a.proxyForm != nil, a.targetEditing, g.proxy)
 	}
-	tt.Frame()
+	frame(tt)
 	a.proxyForm.name, a.proxyForm.address = "lab", "10.7.7.7"
 	if !a.SaveProxyForm(m) {
 		t.Fatal(a.proxyForm.err)
@@ -230,4 +231,19 @@ func TestProxySelectNewComesBack(t *testing.T) {
 	if px, ok := a.store.Proxy(g.proxy); !a.targetEditing || a.target != g || !ok || px.Name != "lab" {
 		t.Fatalf("saved: location open %v, proxy %q", a.targetEditing, g.proxy)
 	}
+}
+
+// chooseNewProxy picks "New proxy…" in the proxy select on screen.
+func chooseNewProxy(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	m := locales.In("en")
+	for _, n := range tt.AccessAll() {
+		if n.Name == m.FieldProxy() && n.Role == ui.RolePopUpButton {
+			tt.ClickAt(ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2})
+			frame(tt)
+			mustClick(t, tt, m.NewProxyChoice())
+			return
+		}
+	}
+	t.Fatalf("no proxy select in %q", tt.Texts())
 }

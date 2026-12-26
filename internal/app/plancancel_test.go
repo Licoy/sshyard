@@ -28,23 +28,23 @@ func TestPlanningCanceled(t *testing.T) {
 	}
 	a, tt, fc, _, local := hostilePane(t, ffs)
 	t.Cleanup(ffs.Resume)
-	waitFor(t, tt, "listing", func() bool { return tt.HasText("d") })
+	waitFor(t, tt, "listing", func() bool { return tt.HasExactText("d") })
 	download(t, a, tt, "d")
 	waitFor(t, tt, "planning notice", func() bool { return tt.HasText("Preparing the download…") })
 	time.Sleep(100 * time.Millisecond)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Preparing the download…") {
 		t.Fatal("the notice went before the plan was done")
 	}
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("Preparing the download…") || fc.fs.planning != nil {
 		t.Fatal("still planning after Cancel")
 	}
 	ffs.Resume()
 	for range 30 {
 		time.Sleep(10 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 	}
 	if n := len(fc.fs.transfers.List()); n != 0 {
 		t.Fatalf("%d transfers queued", n)

@@ -12,6 +12,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 )
@@ -100,7 +101,8 @@ func tmuxTag(here *conn) string {
 }
 
 // readTmux lists tc's tmux sessions when it is time.
-func (a *App) readTmux(c *ui.Context, tc *conn, tag string, now bool) {
+func (a *App) readTmux(tc *conn, tag string, now bool) {
+	c := ui.Current()
 	d := a.tmux
 	connects := tc.s.Status().Connects
 	if d.conn != tc.id || d.connects != connects || d.tag != tag {
@@ -112,7 +114,7 @@ func (a *App) readTmux(c *ui.Context, tc *conn, tag string, now bool) {
 		return
 	}
 	if wait := tmuxEvery - c.Now().Sub(d.at); !now && !d.at.IsZero() && wait > 0 {
-		c.After(wait)
+		a.wake(wait)
 		return
 	}
 	if !now && errors.Is(d.err, session.ErrNoTmux) {
@@ -331,262 +333,303 @@ func (a *App) submitTmuxForm(m locales.Messages, tc *conn) {
 }
 
 // tmuxPanel is the tmux panel's body.
-func (a *App) tmuxPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	if a.tmux == nil {
+func (a *App) tmuxPanel(m locales.Messages, tok theme.Tokens) {
+	when(func() bool { return a.tmux == nil }, func() {
 		a.tmux = &tmuxState{open: map[string]bool{}}
-	}
-	d := a.tmux
-	cn := a.focused()
-	tc := a.sshConn(cn)
-	if note := a.usageNote(m, cn, tc); note != "" {
-		panelNote(c, tok, note)
-		return
-	}
-	here := tmuxHere(tc)
-	a.readTmux(c, tc, tmuxTag(here), false)
-	ui.Row(c.Key("tmuxtools")).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
-		summary := ""
-		if d.read {
-			summary = m.TmuxSessionCount(len(d.info.Sessions))
-			if d.info.Version != "" {
-				summary = m.TmuxSummary(d.info.Version, summary)
-			}
-		}
-		ui.Text(c, summary).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1)
-		if d.running || d.busy == tmuxBusyAll {
-			ui.Spinner(c)
-		}
-		if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.running}).Clicked(c, "tmuxrefresh") {
-			d.err = nil
-			a.readTmux(c, tc, d.tag, true)
-		}
-		if (IconButton{Icon: icons.Add, Label: m.TmuxNewSession(), Disabled: !d.read || d.busy != ""}).Clicked(c, "tmuxnew") {
-			a.openTmuxForm(tc, nil)
-		}
 	})
-	switch {
-	case d.err != nil:
-		ui.Row(c.Key("tmuxerr")).FillWidth().Padding(8, 10).Gap(8).Radius(theme.RadiusControl).
-			Background(tok.Warning.Alpha(0.12)).Border(1, tok.Warning.Alpha(0.3)).Children(func() {
-			ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(tok.Warning)
-			ui.Text(c, a.pv(tmuxErrText(m, d.err))).FontSize(theme.Footnote).Shrink(1)
-		})
-		if !d.read {
-			return
-		}
-	case !d.read:
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			panelNote(c, tok, m.MonitorWaiting())
-		})
-		return
-	}
-	mine, inTmux := d.info.Mine()
-	if inTmux {
-		if s, ok := d.info.Session(mine.Session); ok {
-			ui.Row(c.Key("tmuxmine")).FillWidth().Padding(6, 6, 6, 10).Gap(8).AlignItems(ui.Center).Radius(theme.RadiusControl).
-				Background(tok.Accent.Alpha(0.12)).Border(1, tok.Accent.Alpha(0.3)).Children(func() {
-				ui.Icon(c, icons.TmuxOn.SVG).Size(14, 14).Shrink(0).TextColor(tok.Accent)
-				ui.Text(c, m.TmuxHereBanner(a.pv(s.Name))).FontSize(theme.Footnote).Grow(1).Shrink(1)
-				if (IconButton{Icon: icons.Detach, Label: m.TmuxDetach(), Disabled: d.busy != "", Size: Small}).Clicked(c, "tmuxdetach") {
-					tty := mine.TTY
-					a.tmuxRun(tc, tmuxBusyAll, func(ctx context.Context, client *ssh.Client) error {
-						return session.TmuxDetach(ctx, client, tty)
-					}, func() {
-						if here.start != nil {
-							here.start.setMark(nil)
-						}
+	anew(func() *tmuxState { return a.tmux }, func(d *tmuxState) {
+		anew(func() *conn { return a.focused() }, func(cn *conn) {
+			anew(func() *conn { return a.sshConn(cn) }, func(tc *conn) {
+				show(func() bool {
+					note := a.usageNote(m, cn, tc)
+					return note != ""
+				}, func() {
+					note := func() string { return a.usageNote(m, cn, tc) }
+					anew(note, func(v string) {
+						panelNote(tok, v)
 					})
-				}
-			})
-		}
-	}
-	if len(d.info.Sessions) == 0 {
-		panelNote(c, tok, m.TmuxNone())
-	} else {
-		ui.Scroll(c.Key("tmuxlist")).Grow(1).Shrink(1).MinHeight(0).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Gap(theme.Space(2)).Children(func() {
-				for _, s := range d.info.Sessions {
-					a.tmuxCard(c, m, tok, tc, s, inTmux && mine.Session == s.ID)
-				}
+				}, func() {
+					anew(func() *conn { return tmuxHere(tc) }, func(here *conn) {
+						always(func() { a.readTmux(tc, tmuxTag(here), false) })
+						ui.Row().Key("tmuxtools").Style(style.Gap(8), style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+							summary := func() string {
+								summary := ""
+								if d.read {
+									summary = m.TmuxSessionCount(len(d.info.Sessions))
+									if d.info.Version != "" {
+										summary = m.TmuxSummary(d.info.Version, summary)
+									}
+								}
+								return summary
+							}
+							ui.Text(val(summary)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Grow(1), style.Shrink(1))
+							show(func() bool { return d.running || d.busy == tmuxBusyAll }, func() {
+								ui.Spinner()
+							})
+							liveIconButton(func() IconButton { return IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.running} }, func() {
+								d.err = nil
+								a.readTmux(tc, d.tag, true)
+							})
+							liveIconButton(func() IconButton {
+								return IconButton{Icon: icons.Add, Label: m.TmuxNewSession(), Disabled: !d.read || d.busy != ""}
+							}, func() {
+								a.openTmuxForm(tc, nil)
+							})
+						})
+						anew(func() int {
+							switch {
+							case d.err != nil:
+								return 1
+							case !d.read:
+								return 2
+							}
+							return 0
+						}, func(v int) {
+							switch v {
+							case 1: // d.err != nil
+								ui.Row().Key("tmuxerr").Style(style.Width(style.Fill), style.Padding(8, 10), style.Gap(8), style.Radius(theme.RadiusControl), style.Background(tok.Warning.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(tok.Warning.Alpha(0.3))).Children(func() {
+									ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Warning))
+									ui.Text(val(func() string { return a.pv(tmuxErrText(m, d.err)) })).Style(style.FontSize(theme.Footnote), style.Shrink(1))
+								})
+							case 2: // !d.read
+								ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+									ui.Spinner()
+									panelNote(tok, m.MonitorWaiting())
+								})
+							}
+						})
+						show(func() bool { return d.read }, func() {
+							mine := func() session.TmuxClient { v, _ := d.info.Mine(); return v }
+							inTmux := func() bool { _, v := d.info.Mine(); return v }
+							show(inTmux, func() {
+								show(func() bool {
+									_, ok := d.info.Session(mine().Session)
+									return ok
+								}, func() {
+									s := func() session.TmuxSession { v, _ := d.info.Session(mine().Session); return v }
+									ui.Row().Key("tmuxmine").Style(style.Width(style.Fill), style.Padding(6, 6, 6, 10), style.Gap(8), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Background(tok.Accent.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(tok.Accent.Alpha(0.3))).Children(func() {
+										ui.Icon(icons.TmuxOn.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Accent))
+										ui.Text(val(func() string { return m.TmuxHereBanner(a.pv(s().Name)) })).Style(style.FontSize(theme.Footnote), style.Grow(1), style.Shrink(1))
+										liveIconButton(func() IconButton {
+											return IconButton{Icon: icons.Detach, Label: m.TmuxDetach(), Disabled: d.busy != "", Size: Small}
+										}, func() {
+											tty := mine().TTY
+											a.tmuxRun(tc, tmuxBusyAll, func(ctx context.Context, client *ssh.Client) error {
+												return session.TmuxDetach(ctx, client, tty)
+											}, func() {
+												if here.start != nil {
+													here.start.setMark(nil)
+												}
+											})
+										})
+									})
+								})
+							})
+							show(func() bool { return d.read && len(d.info.Sessions) == 0 }, func() {
+								panelNote(tok, m.TmuxNone())
+							}, func() {
+								ui.ScrollView().Key("tmuxlist").Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
+									ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
+										rows(func() []session.TmuxSession { return d.info.Sessions }, func(_ int, s session.TmuxSession) {
+											anew(func() bool { return inTmux() && mine().Session == s.ID }, func(v bool) {
+												a.tmuxCard(m, tok, tc, s, v)
+											})
+										})
+									})
+								})
+							})
+							a.tmuxFormView(m, tok, tc)
+							a.tmuxConfirm(m, tc)
+						})
+					})
+				})
 			})
 		})
-	}
-	a.tmuxFormView(c, m, tok, tc)
-	a.tmuxConfirm(c, m, tc)
+	})
 }
 
 // tmuxCard is a session: its name, windows, clients and folder, its
 // windows when opened, and what can be done to it.
-func (a *App) tmuxCard(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn, s session.TmuxSession, mine bool) {
-	d := a.tmux
-	busy := d.busy != ""
-	open := d.open[s.ID]
-	a.contentCard(c.Key("tmux:"+s.ID), tok).FillWidth().Padding(theme.Space(3)).Gap(theme.Space(2)).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-			softTile(c, icons.Tmux, tok.Tint(s.Name), 22)
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
-					ui.Text(c, a.pv(s.Name)).FontSize(theme.Body).FontWeight(600).SingleLine().Shrink(1)
-					if mine {
-						ui.Box(c).Padding(1, 7).Radius(theme.Capsule).Background(tok.Accent.Alpha(0.15)).Shrink(0).Children(func() {
-							ui.Text(c, m.TmuxThisTerminal()).FontSize(theme.Caption).FontWeight(500).TextColor(tok.Accent).SingleLine()
+func (a *App) tmuxCard(m locales.Messages, tok theme.Tokens, tc *conn, s session.TmuxSession, mine bool) {
+	c := ui.Current()
+	anew(func() *tmuxState { return a.tmux }, func(d *tmuxState) {
+		busy := func() bool { return d.busy != "" }
+		open := func() bool { return d.open[s.ID] }
+		a.contentCard(tok).Style(style.Width(style.Fill), style.Padding(theme.Space(3)), style.Gap(theme.Space(2))).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+				softTile(icons.Tmux, tok.Tint(s.Name), 22)
+				ui.Column().Style(style.Gap(2), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+					ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+						ui.Text(val(func() string { return a.pv(s.Name) })).Style(style.FontSize(theme.Body), style.FontWeight(600), style.SingleLine(true), style.Shrink(1))
+						if mine {
+							ui.Box().Style(style.Padding(1, 7), style.Radius(theme.Capsule), style.Background(tok.Accent.Alpha(0.15)), style.NoShrink(true)).Children(func() {
+								ui.Text(m.TmuxThisTerminal()).Style(style.FontSize(theme.Caption), style.FontWeight(500), style.TextColor(tok.Accent), style.SingleLine(true))
+							})
+						}
+					})
+					state, col := m.TmuxNotAttached(), tok.TextMuted
+					if s.Attached > 0 {
+						state, col = m.TmuxAttachedCount(s.Attached), tok.Success
+					}
+					ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+						dot(col)
+						ui.Text(m.TmuxWindowCount(s.Windows)+" · "+state).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1))
+					})
+				})
+				liveIconButton(func() IconButton {
+					ic, label := icons.Collapse, m.TmuxShowWindows()
+					if open() {
+						ic, label = icons.Expand, m.TmuxHideWindows()
+					}
+					return IconButton{Icon: ic, Label: label, Active: open(), Toggle: true, Disabled: len(s.Wins) == 0, Size: Small}
+				}, func() {
+					d.open[s.ID] = !open()
+				})
+			})
+			// Its folder, and how long ago it was last used.
+			if s.Path != "" || !s.Activity.IsZero() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+					t := ui.Text(val(func() string { return a.pv(s.Path) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+					t.Style(style.Dynamic(val(func() style.Attr { return style.Font(a.termFamily()) })))
+					if !s.Activity.IsZero() {
+						d := func() time.Duration { return c.Now().Sub(s.Activity) }
+						ui.Text(val(func() string { return m.TmuxActiveAgo(fmtDur(m, d())) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.NoShrink(true))
+						tickDur(d)
+					}
+				})
+			}
+			show(open, func() {
+				ui.Column().Key("wins").Style(style.Gap(2), style.Width(style.Fill), style.Padding(theme.Space(1), 0)).Children(func() {
+					for _, w := range s.Wins {
+						idx := strconv.Itoa(w.Index)
+						ui.Row().Key("w"+idx).Style(style.Gap(6), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+							col := tok.Line
+							if w.Active {
+								col = tok.Accent
+							}
+							dot(col)
+							ui.Text(val(func() string { return idx + ": " + a.pv(w.Name) })).Style(style.FontSize(theme.Footnote), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+							ui.Text(m.TmuxPaneCount(w.Panes)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.NoShrink(true))
+							liveIconButton(func() IconButton {
+								return IconButton{Icon: icons.Terminal, Label: m.TmuxAttachWindow(idx), Disabled: busy(), Size: Small}
+							}, func() {
+								a.tmuxAttach(tc, s.ID, w.Index)
+							})
 						})
 					}
 				})
-				state, col := m.TmuxNotAttached(), tok.TextMuted
-				if s.Attached > 0 {
-					state, col = m.TmuxAttachedCount(s.Attached), tok.Success
-				}
-				ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
-					dot(c, col)
-					ui.Text(c, m.TmuxWindowCount(s.Windows)+" · "+state).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
+			})
+			ui.Row().Key("acts").Style(style.Gap(2), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Terminal, Label: m.TmuxAttachHere(), Disabled: busy() || mine || tmuxHere(tc) == nil}
+				}, func() {
+					a.tmuxAttach(tc, s.ID, -1)
+				})
+				liveIconButton(func() IconButton { return IconButton{Icon: icons.OpenInTab, Label: m.TmuxOpenTab(), Disabled: busy()} }, func() {
+					a.tmuxOpenTab(tc, s.ID, -1)
+				})
+				liveIconButton(func() IconButton { return IconButton{Icon: icons.Rename, Label: m.TmuxRename(), Disabled: busy()} }, func() {
+					a.openTmuxForm(tc, &s)
+				})
+				ui.Spacer()
+				show(func() bool { return d.busy == s.ID }, func() {
+					ui.Spinner()
+				})
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Delete, Label: m.TmuxKill(), Danger: true, Disabled: busy()}
+				}, func() {
+					d.confirm, d.confirmID = true, s.ID
 				})
 			})
-			ic, label := icons.Collapse, m.TmuxShowWindows()
-			if open {
-				ic, label = icons.Expand, m.TmuxHideWindows()
-			}
-			if (IconButton{Icon: ic, Label: label, Active: open, Toggle: true, Disabled: len(s.Wins) == 0, Size: Small}).Clicked(c, "wins") {
-				d.open[s.ID] = !open
-			}
-		})
-		// Its folder, and how long ago it was last used.
-		if s.Path != "" || !s.Activity.IsZero() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-				t := ui.Text(c, a.pv(s.Path)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-				if fam := a.termFamily(); fam != "" {
-					t.Font(fam)
-				}
-				if !s.Activity.IsZero() {
-					d := c.Now().Sub(s.Activity)
-					ui.Text(c, m.TmuxActiveAgo(fmtDur(m, d))).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(0)
-					tickDur(c, d)
-				}
-			})
-		}
-		if open {
-			ui.Column(c.Key("wins")).Gap(2).FillWidth().Padding(theme.Space(1), 0).Children(func() {
-				for _, w := range s.Wins {
-					idx := strconv.Itoa(w.Index)
-					ui.Row(c.Key("w" + idx)).Gap(6).AlignItems(ui.Center).FillWidth().Children(func() {
-						col := tok.Line
-						if w.Active {
-							col = tok.Accent
-						}
-						dot(c, col)
-						ui.Text(c, idx+": "+a.pv(w.Name)).FontSize(theme.Footnote).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-						ui.Text(c, m.TmuxPaneCount(w.Panes)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(0)
-						if (IconButton{Icon: icons.Terminal, Label: m.TmuxAttachWindow(idx), Disabled: busy, Size: Small}).Clicked(c, "attach") {
-							a.tmuxAttach(tc, s.ID, w.Index)
-						}
-					})
-				}
-			})
-		}
-		ui.Row(c.Key("acts")).Gap(2).AlignItems(ui.Center).FillWidth().Children(func() {
-			if (IconButton{Icon: icons.Terminal, Label: m.TmuxAttachHere(), Disabled: busy || mine || tmuxHere(tc) == nil}).Clicked(c, "here") {
-				a.tmuxAttach(tc, s.ID, -1)
-			}
-			if (IconButton{Icon: icons.OpenInTab, Label: m.TmuxOpenTab(), Disabled: busy}).Clicked(c, "tab") {
-				a.tmuxOpenTab(tc, s.ID, -1)
-			}
-			if (IconButton{Icon: icons.Rename, Label: m.TmuxRename(), Disabled: busy}).Clicked(c, "rename") {
-				a.openTmuxForm(tc, &s)
-			}
-			ui.Spacer(c)
-			if d.busy == s.ID {
-				ui.Spinner(c)
-			}
-			if (IconButton{Icon: icons.Delete, Label: m.TmuxKill(), Danger: true, Disabled: busy}).Clicked(c, "kill") {
-				d.confirm, d.confirmID = true, s.ID
-			}
 		})
 	})
 }
 
 // tmuxFormView is the sheet creating or renaming a session.
-func (a *App) tmuxFormView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
-	d := a.tmux
-	if !d.formOpen {
-		return
-	}
-	f := &d.form
-	creating := f.id == ""
-	title, ic := m.TmuxRename(), icons.Rename
-	if creating {
-		title, ic = m.TmuxNewSession(), icons.Tmux
-	}
-	sheet(stickyModal(c, &d.formOpen, func() {
-		ui.Column(c).Gap(18).Width(400).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, ic, theme.Brand, 36)
-				sheetTitle(c, title)
-			})
-			ui.Form(c, func() {
-				ui.Field(c, m.TmuxName(), func() {
-					in := formTextInput(c.Key("tmuxname"), &f.name).AutoFocus()
-					d.hold.apply(c, d.formSeq, in)
-					if in.Changed() {
-						f.err = ""
-					}
-					if in.Submitted() {
-						a.submitTmuxForm(m, tc)
-					}
-				})
-				if f.err != "" {
-					ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-				}
-				if creating {
-					ui.Field(c, m.TmuxDir(), func() {
-						in := formTextInput(c.Key("tmuxdir"), &f.dir).Placeholder(m.TmuxDirPlaceholder())
-						if in.Submitted() {
-							a.submitTmuxForm(m, tc)
+func (a *App) tmuxFormView(m locales.Messages, tok theme.Tokens, tc *conn) {
+	anew(func() *tmuxState { return a.tmux }, func(d *tmuxState) {
+		show(func() bool { return d.formOpen }, func() {
+			f := &d.form
+			creating := f.id == ""
+			title, ic := m.TmuxRename(), icons.Rename
+			if creating {
+				title, ic = m.TmuxNewSession(), icons.Tmux
+			}
+			stickyModal(&d.formOpen, func(panel ui.Element) {
+				sheet(panel, tok)
+				ui.Column().Style(style.Gap(18), style.Width(400)).Children(func() {
+					ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						tile(ic, theme.Brand, 36)
+						sheetTitle(title)
+					})
+					ui.Form(func() {
+						ui.Field(m.TmuxName(), func() {
+							in := formTextInput(&f.name).OnSubmit(func() {
+								a.submitTmuxForm(m, tc)
+							}).AutoFocus()
+							d.hold.apply(d.formSeq, in)
+							in.OnChange(func() {
+								f.err = ""
+							})
+						})
+						show(func() bool { return f.err != "" }, func() {
+							ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+						})
+						if creating {
+							ui.Field(m.TmuxDir(), func() {
+								formTextInput(&f.dir).Placeholder(m.TmuxDirPlaceholder()).OnSubmit(func() {
+									a.submitTmuxForm(m, tc)
+								})
+							})
+							ui.Field(m.TmuxOpenIn(), func() {
+								formSegmented(&f.where, false, m.TmuxThisTerminal(), m.NewTab(), m.TmuxOpenBackground()).
+									Label(m.TmuxOpenIn())
+							})
 						}
 					})
-					ui.Field(c, m.TmuxOpenIn(), func() {
-						formSegmented(c.Key("tmuxwhere"), &f.where, false, m.TmuxThisTerminal(), m.NewTab(), m.TmuxOpenBackground()).
-							Label(m.TmuxOpenIn())
+					ui.Row().Style(style.Gap(8)).Children(func() {
+						ui.Spacer()
+						pill(m.Cancel(), false, false, false, func() {
+							d.formOpen = false
+						})
+						label := m.Save()
+						if creating {
+							label = m.Create()
+						}
+						pill(label, true, false, false, func() {
+							a.submitTmuxForm(m, tc)
+						})
 					})
-				}
-			})
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					d.formOpen = false
-				}
-				label := m.Save()
-				if creating {
-					label = m.Create()
-				}
-				if pill(c, label, true, false, false) {
-					a.submitTmuxForm(m, tc)
-				}
+				})
 			})
 		})
-	}), tok)
+	})
 }
 
 // tmuxConfirm asks before a session ends, saying so when terminals are
 // still attached to it.
-func (a *App) tmuxConfirm(c *ui.Context, m locales.Messages, tc *conn) {
-	d := a.tmux
-	if !d.confirm {
-		return
-	}
-	s, ok := d.info.Session(d.confirmID)
-	if !ok {
-		d.confirm = false
-		return
-	}
-	msg := m.TmuxKillConfirm(a.pv(s.Name))
-	if s.Attached > 0 {
-		msg = m.TmuxKillConfirmAttached(a.pv(s.Name))
-	}
-	if ui.AlertDialog(c, &d.confirm, m.TmuxKill(), msg, m.Cancel(), m.TmuxEnd()) == 1 {
-		id := s.ID
-		a.tmuxRun(tc, id, func(ctx context.Context, client *ssh.Client) error {
-			return session.TmuxKill(ctx, client, id)
-		}, nil)
-	}
+func (a *App) tmuxConfirm(m locales.Messages, tc *conn) {
+	anew(func() *tmuxState { return a.tmux }, func(d *tmuxState) {
+		show(func() bool { return d.confirm }, func() {
+			s := func() session.TmuxSession { v, _ := d.info.Session(d.confirmID); return v }
+			ok := func() bool { _, v := d.info.Session(d.confirmID); return v }
+			show(func() bool { return !ok() }, func() {
+				d.confirm = false
+			}, func() {
+				msg := func() string {
+					msg := m.TmuxKillConfirm(a.pv(s().Name))
+					if s().Attached > 0 {
+						msg = m.TmuxKillConfirmAttached(a.pv(s().Name))
+					}
+					return msg
+				}
+				confirm(&d.confirm, func() string { return m.TmuxKill() }, msg, m.Cancel(), m.TmuxEnd(), func() {
+					id := s().ID
+					a.tmuxRun(tc, id, func(ctx context.Context, client *ssh.Client) error {
+						return session.TmuxKill(ctx, client, id)
+					}, nil)
+				})
+			})
+		})
+	})
 }

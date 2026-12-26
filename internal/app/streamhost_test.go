@@ -24,12 +24,12 @@ func TestHostEditorProtocols(t *testing.T) {
 	serialPorts = func() ([]string, error) { return []string{"/dev/ttyUSB0", "/dev/ttyUSB1"}, nil }
 
 	a.openEditor(nil)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(m.FieldProtocol()) || !tt.HasText(m.MetricsBar()) || tt.HasText(m.TelnetPlaintext()) {
 		t.Fatalf("ssh editor %q", tt.Texts())
 	}
 	mustClick(t, tt, m.ProtocolTelnet())
-	tt.Frame()
+	frame(tt)
 	f := a.form
 	if f.protocol() != assets.ProtoTelnet || f.port != "23" || f.auth != m.AuthManual() {
 		t.Fatalf("telnet form proto %v port %q auth %q", f.protocol(), f.port, f.auth)
@@ -49,10 +49,10 @@ func TestHostEditorProtocols(t *testing.T) {
 	}
 
 	a.openEditor(nil)
-	tt.Frame()
+	frame(tt)
 	f = a.form
 	mustClick(t, tt, m.ProtocolSerial())
-	tt.Frame()
+	frame(tt)
 	if f.device != "/dev/ttyUSB0" || f.baud != 115200 {
 		t.Fatalf("serial form device %q baud %d", f.device, f.baud)
 	}
@@ -75,7 +75,7 @@ func TestHostEditorProtocols(t *testing.T) {
 
 	// Back to SSH: the default port and an SSH login come back.
 	a.openEditor(&sr)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.ProtocolSSH())
 	if a.form.port != "22" || a.form.auth != a.askLabel(m) {
 		t.Fatalf("ssh again: port %q auth %q", a.form.port, a.form.auth)

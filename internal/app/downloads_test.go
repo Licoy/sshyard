@@ -70,7 +70,7 @@ func TestFilesLocalStartsInDownloads(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a.settings.DownloadDir = tt.custom
-			cn := &conn{host: assets.Host{LocalDir: tt.hostDir}, fs: &filesState{}}
+			cn := &conn{host: assets.Host{LocalDir: tt.hostDir}, fs: newFilesState(nil)}
 			a.listLocalFirst(cn)
 			if l := &cn.fs.local; !l.loaded || l.dir != tt.want || l.err != "" {
 				t.Fatalf("local folder = %q (%v, %q), want %q", l.dir, l.loaded, l.err, tt.want)
@@ -92,7 +92,7 @@ func TestFilesLocalRemembersLastFolder(t *testing.T) {
 	first, second, project := t.TempDir(), t.TempDir(), t.TempDir()
 	open := func(hostDir string) *conn {
 		t.Helper()
-		cn := &conn{host: assets.Host{LocalDir: hostDir}, fs: &filesState{}}
+		cn := &conn{host: assets.Host{LocalDir: hostDir}, fs: newFilesState(nil)}
 		a.listLocalFirst(cn)
 		if l := &cn.fs.local; !l.loaded || l.err != "" {
 			t.Fatalf("not listed: %q", l.err)
@@ -145,13 +145,13 @@ func TestChoosingDownloadDirResetsLastFolder(t *testing.T) {
 	a, tt := newTestApp(t)
 	chosen := t.TempDir()
 	a.p.PickFolder = func(string, string) (string, error) { return chosen, nil }
-	a.goTo(&conn{fs: &filesState{}}, false, t.TempDir())
+	a.goTo(&conn{fs: newFilesState(nil)}, false, t.TempDir())
 	if a.settings.FilesLocalDir == "" {
 		t.Fatal("folder not remembered")
 	}
 	a.chooseDownloadDir(locales.In("en"), "")
 	waitFor(t, tt, "the download folder", func() bool { return a.settings.DownloadDir == chosen })
-	cn := &conn{fs: &filesState{}}
+	cn := &conn{fs: newFilesState(nil)}
 	a.listLocalFirst(cn)
 	if cn.fs.local.dir != chosen {
 		t.Fatalf("pane in %q, want %q", cn.fs.local.dir, chosen)
@@ -178,7 +178,7 @@ func TestDownloadPickersUseDefaultDir(t *testing.T) {
 			t.Fatal("picker did not open")
 		}
 	}
-	a.downloadTo(&conn{fs: &filesState{}}, []string{"/remote.txt"}, m)
+	a.downloadTo(&conn{fs: newFilesState(nil)}, []string{"/remote.txt"}, m)
 	expectStart()
 
 	ask := &xferAsk{mode: xferDownload, open: true, picking: make(chan struct{}), reply: make(chan xferReply, 1)}

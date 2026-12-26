@@ -56,7 +56,7 @@ func TestPingHosts(t *testing.T) {
 	jumped := add(assets.Host{Name: "jumped", Address: "127.0.0.1", Port: port, JumpChain: []string{up.ID}})
 
 	// Nothing is measured on its own, even as the hosts show.
-	tt.Frame()
+	frame(tt)
 	if _, ok := a.pingOf(up); ok || a.pinging() || len(a.ping.res) != 0 {
 		t.Fatal("measured without being asked")
 	}
@@ -87,7 +87,7 @@ func TestPingHosts(t *testing.T) {
 	if _, err := a.store.Update(down); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if _, ok := a.pingOf(down); ok || a.pinging() {
 		t.Fatal("moved host kept its old result, or was measured on its own")
 	}

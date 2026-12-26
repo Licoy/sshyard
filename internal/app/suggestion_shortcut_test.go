@@ -26,7 +26,7 @@ func TestRecordSuggestionShortcut(t *testing.T) {
 		{ui.KeyF5, 0, "f5"}, {ui.KeyE, ui.Ctrl, "ctrl+e"}, {ui.KeyF, ui.Alt, "alt+f"},
 	} {
 		a.recording = id
-		a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: tc.key, Mods: tc.mods})
+		a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: tc.key, Mods: tc.mods})
 		if a.recording != "" || a.recordErr != "" {
 			t.Fatalf("record %s: %q, %q", tc.want, a.recording, a.recordErr)
 		}
@@ -39,7 +39,7 @@ func TestRecordSuggestionShortcut(t *testing.T) {
 		}
 	}
 	a.recording = id
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEscape})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyEscape})
 	if a.recording != "" || a.Settings().Shortcuts[id] != "alt+f" {
 		t.Fatal("cancelling the recording lost the previous shortcut")
 	}
@@ -116,7 +116,7 @@ func TestSuggestionShortcutPassThrough(t *testing.T) {
 		"echo pending":     func(r *suggestRig) { r.echo = false; r.text("t") },
 		"off":              func(r *suggestRig) { r.tv.suggest.mode = settings.CompletionOff },
 		"alternate screen": func(r *suggestRig) { r.term.WriteString("\x1b[?1049h") },
-		"IME":              func(r *suggestRig) { r.tv.input(ui.InputEvent{Kind: ui.InputCompose, Text: "中"}, nil) },
+		"IME":              func(r *suggestRig) { r.tv.input(inputEvent{Kind: inputCompose, Text: "中"}, nil) },
 		"broadcast": func(r *suggestRig) {
 			r.tv.fanout = func(encode func(vt.Modes) []byte) {
 				if got := string(encode(vt.Modes{})); got != "\x05" {
@@ -150,7 +150,7 @@ func TestSuggestionShortcutConflicts(t *testing.T) {
 		{Key: ui.KeyInsert, Mods: ui.Shift}, {Key: ui.KeyInsert, Mods: ui.Ctrl},
 		{Key: ui.KeyC, Mods: ui.Ctrl},
 	} {
-		a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: k.Key, Mods: k.Mods})
+		a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: k.Key, Mods: k.Mods})
 		if a.recording != actTermSuggest || a.recordErr == "" || len(a.Settings().Shortcuts) != 0 {
 			t.Fatalf("accepted key %v with modifiers %v", k.Key, k.Mods)
 		}
@@ -182,9 +182,9 @@ func TestSuggestionConflictingReset(t *testing.T) {
 	m := locales.In("en")
 	pathKey := a.keyOf(actCompletePath)
 	a.recording = actCompletePath
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyF5, Mods: appMods})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: ui.KeyF5, Mods: appMods})
 	a.recording = actTermSuggest
-	a.recordKey(m, ui.InputEvent{Kind: ui.InputKeyDown, Key: pathKey.Key, Mods: pathKey.Mods})
+	a.recordKey(m, inputEvent{Kind: inputKeyDown, Key: pathKey.Key, Mods: pathKey.Mods})
 	if a.keyOf(actTermSuggest) != pathKey {
 		t.Fatalf("could not reuse the previous path shortcut: %s", a.recordErr)
 	}

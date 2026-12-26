@@ -47,7 +47,7 @@ func TestACPAppProtocolAndLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		id := openAIPane(t, a, h.ID)
-		tt.Frame()
+		frame(tt)
 		c := a.conns[id]
 		a.SendAI(id, "update AKIA0000000000000000")
 		waitFor(t, tt, "ACP write confirmation", func() bool { return c.ai.pending != nil })
@@ -331,7 +331,7 @@ func TestACPAppProtocolAndLifecycle(t *testing.T) {
 		if _, err := a.store.Update(h); err != nil {
 			t.Fatal(err)
 		}
-		tt.Frame()
+		frame(tt)
 		waitFor(t, tt, "scope change stops ACP", func() bool { return !c.ai.running && c.ai.acp == nil })
 		waitFor(t, tt, "scope change closes process", func() bool { _, err := os.Stat(r.session.Sandbox()); return os.IsNotExist(err) })
 	})
@@ -437,13 +437,13 @@ func stallProxy(t *testing.T, addr string) *stalling {
 func TestACPConfigurationUIAndUnknownBackend(t *testing.T) {
 	fakeACPScan(t)
 	a, tt := newTestApp(t)
-	tt.SetSize(900, 850)
+	tt.Resize(900, 850)
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Configure ACP Agents")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Add custom command")
-	tt.Frame()
+	frame(tt)
 	tt.Type("/custom-acp")
 	if a.acpForm.command != "/custom-acp" {
 		t.Fatal("ACP executable did not autofocus")
@@ -467,7 +467,7 @@ func TestACPConfigurationUIAndUnknownBackend(t *testing.T) {
 	a.page = pageWorkspace
 	id := openAIPane(t, a, h.ID)
 	a.SendAI(id, "hello")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(locales.In("en").AiBackendUnavailable()) || a.conns[id].ai.sess != nil {
 		t.Fatal("unknown backend silently used built-in")
 	}
@@ -520,18 +520,18 @@ func TestACPBackendMenuIsScopedToOnePane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	a.menu = dropMenu{key: "aiagent:" + strconv.Itoa(second), sub: -1}
-	tt.Frame()
+	frame(tt)
+	a.menu = dropMenu{key: "aiagent:" + strconv.Itoa(second)}
+	frame(tt)
 	mustClick(t, tt, "second-acp")
-	tt.Frame()
+	frame(tt)
 	if a.conns[first].ai.agent != "builtin" || a.conns[second].ai.agent != "acp:custom-2" {
 		t.Fatalf("backend menu changed a different pane: %q %q", a.conns[first].ai.agent, a.conns[second].ai.agent)
 	}
 	// Only the selected agent is probed. The missing command must not
 	// start again on each frame or when opening the model menu.
 	a.waitACP()
-	tt.Frame()
+	frame(tt)
 	c := a.conns[second]
 	cfg, _ := a.settings.ACP(c.ai.agent)
 	p := a.acpProbes[cfg.ID]

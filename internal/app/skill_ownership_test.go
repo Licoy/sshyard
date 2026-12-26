@@ -39,9 +39,9 @@ func TestSkillOwnershipAllOperations(t *testing.T) {
 			if b, err := os.ReadFile(target.file()); err != nil || string(b) != content {
 				t.Fatalf("user file changed: %q %v", b, err)
 			}
-			tt.SetSize(1100, 2600)
+			tt.Resize(1100, 2600)
 			a.openSettings(prefAgents)
-			tt.Frame()
+			frame(tt)
 			if !tt.HasText(filepath.FromSlash("~/.claude/skills/sshyard · A file with this name is managed by the user and was not changed")) {
 				t.Fatalf("conflict hidden: %q", tt.Texts())
 			}
@@ -121,14 +121,14 @@ func TestSkillTokenRotationReportsPartialRefresh(t *testing.T) {
 	if b, _ := os.ReadFile(targets[1].file()); string(b) != a.mcp.skill {
 		t.Fatal("healthy target not refreshed")
 	}
-	tt.SetSize(1100, 2600)
+	tt.Resize(1100, 2600)
 	a.openSettings(prefAgents)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Skill update failed: Claude Code: No permission to access the directory") {
 		t.Fatalf("refresh failure hidden: %q", tt.Texts())
 	}
 	mustClick(t, tt, "Generate New Token")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Token rotated, but some Skill updates failed: Claude Code: No permission to access the directory") || tt.HasText("New token generated. Agents using the old one were disconnected and injected skills were updated.") {
 		t.Fatalf("rotation toast misreported: %q", tt.Texts())
 	}
@@ -138,7 +138,7 @@ func TestSkillTokenRotationReportsPartialRefresh(t *testing.T) {
 	if err := a.installSkill(targets[0]); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.mcp.skillErr != nil || tt.HasText("Skill update failed: Claude Code: No permission to access the directory") {
 		t.Fatal("resolved refresh error remained visible")
 	}

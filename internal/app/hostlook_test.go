@@ -21,7 +21,7 @@ func TestPrivacyMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.selected = h.ID
-	tt.Frame()
+	frame(tt)
 	shows := func(s string) bool {
 		for _, x := range tt.Texts() {
 			if strings.Contains(x, s) {
@@ -34,7 +34,7 @@ func TestPrivacyMode(t *testing.T) {
 		t.Fatalf("no address in %q", tt.Texts())
 	}
 	mustClick(t, tt, "Privacy mode: mask IP addresses")
-	tt.Frame()
+	frame(tt)
 	if !a.settings.Privacy {
 		t.Fatal("privacy mode not on")
 	}
@@ -42,7 +42,7 @@ func TestPrivacyMode(t *testing.T) {
 		t.Errorf("address not masked: %q", tt.Texts())
 	}
 	mustClick(t, tt, "Privacy mode: mask IP addresses")
-	tt.Frame()
+	frame(tt)
 	if a.settings.Privacy || !shows("12.32.43.55") {
 		t.Errorf("privacy mode not off: %q", tt.Texts())
 	}
@@ -57,7 +57,7 @@ func TestSidebarToolsAndGroups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	add, _ := tt.Find("Add")
 	search, _ := tt.Find("Search hosts")
 	if d := (add.Y + add.H/2) - (search.Y + search.H/2); d < -6 || d > 6 {
@@ -70,7 +70,7 @@ func TestSidebarToolsAndGroups(t *testing.T) {
 	// A new group, from the add menu: it shows while empty.
 	mustClick(t, tt, "Add")
 	mustClick(t, tt, "New group")
-	tt.Frame()
+	frame(tt)
 	if a.group == nil || !tt.HasText("New group") {
 		t.Fatalf("no group sheet in %q", tt.Texts())
 	}
@@ -78,7 +78,7 @@ func TestSidebarToolsAndGroups(t *testing.T) {
 	if !a.SaveGroup(m) {
 		t.Fatalf("not saved: %q", a.group.err)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Prod") || !tt.HasText("No hosts. Drag hosts here.") {
 		t.Fatalf("no empty group in %q", tt.Texts())
 	}
@@ -89,7 +89,7 @@ func TestSidebarToolsAndGroups(t *testing.T) {
 		t.Errorf("taken name: err %q", a.group.err)
 	}
 	a.grouping, a.group = false, nil
-	tt.Frame()
+	frame(tt)
 
 	// The host moves in from its menu.
 	if err := tt.RightClick("web"); err != nil {
@@ -98,7 +98,7 @@ func TestSidebarToolsAndGroups(t *testing.T) {
 	if err := chooseMenu(a, tt, "Move to group", "Prod"); err != nil {
 		t.Fatalf("%v menu %q", err, menuOf(a))
 	}
-	tt.Frame()
+	frame(tt)
 	if got, _ := a.Store().Get(h.ID); got.Group != "Prod" || tt.HasText("No hosts. Drag hosts here.") {
 		t.Fatalf("host in %q; texts %q", got.Group, tt.Texts())
 	}
@@ -110,7 +110,7 @@ func TestSidebarToolsAndGroups(t *testing.T) {
 	if err := chooseMenu(a, tt, "Edit group"); err != nil {
 		t.Fatalf("%v menu %q", err, menuOf(a))
 	}
-	tt.Frame()
+	frame(tt)
 	if a.group == nil || a.group.old != "Prod" {
 		t.Fatal("no rename sheet")
 	}
@@ -118,7 +118,7 @@ func TestSidebarToolsAndGroups(t *testing.T) {
 	if !a.SaveGroup(m) {
 		t.Fatalf("not renamed: %q", a.group.err)
 	}
-	tt.Frame()
+	frame(tt)
 	if got, _ := a.Store().Get(h.ID); got.Group != "Live" || !tt.HasText("Live") || tt.HasText("Prod") {
 		t.Fatalf("host in %q; texts %q", got.Group, tt.Texts())
 	}
@@ -130,12 +130,12 @@ func TestSidebarToolsAndGroups(t *testing.T) {
 	if err := chooseMenu(a, tt, "Delete group"); err != nil {
 		t.Fatalf("%v menu %q", err, menuOf(a))
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Delete the group Live? Its hosts are kept, without a group.") {
 		t.Fatalf("no confirmation in %q", tt.Texts())
 	}
 	mustClick(t, tt, "Delete")
-	tt.Frame()
+	frame(tt)
 	if got, ok := a.Store().Get(h.ID); !ok || got.Group != "" || len(a.Store().Groups()) != 0 {
 		t.Errorf("after delete: host %+v, groups %q", got, a.Store().Groups())
 	}
@@ -151,10 +151,10 @@ func TestHostAppearance(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Database")
 	mustClick(t, tt, "Purple")
-	tt.Frame()
+	frame(tt)
 	if !a.SaveForm(m) {
 		t.Fatalf("not saved: %q", a.form.err)
 	}
@@ -172,13 +172,13 @@ func TestHostAppearance(t *testing.T) {
 
 	// An emoji instead, typed.
 	a.openEditor(&got)
-	tt.Frame()
+	frame(tt)
 	tt.Advance(focusHoldFor) // the name field lets the keyboard go
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Emoji or text")
 	tt.Type("🚀")
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	if a.form.icon != "🚀" {
 		t.Fatalf("form icon %q", a.form.icon)
 	}
@@ -190,7 +190,7 @@ func TestHostAppearance(t *testing.T) {
 	if ic, text := hostIcon(got); ic != nil || text != "🚀" || got.Color != "" {
 		t.Errorf("icon %v, text %q, color %q", ic, text, got.Color)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("🚀") {
 		t.Errorf("no emoji in the sidebar: %q", tt.Texts())
 	}
@@ -211,7 +211,7 @@ func TestHostAppearance(t *testing.T) {
 func TestLocalTerminal(t *testing.T) {
 	a, tt := newTestApp(t)
 	mustClick(t, tt, "Local terminal")
-	tt.Frame()
+	frame(tt)
 	cn := a.focused()
 	if cn == nil || !isLocal(cn.host.ID) || cn.kind != layout.Terminal {
 		t.Fatalf("no local terminal: %v", a.ws.Items())
@@ -221,7 +221,7 @@ func TestLocalTerminal(t *testing.T) {
 		t.Errorf("no title in %q", tt.Texts())
 	}
 	a.SplitFocused(layout.Right)
-	tt.Frame()
+	frame(tt)
 	tab := a.ws.ActiveTab()
 	if tab.Count(layout.Terminal) != 2 || !isLocal(a.focused().host.ID) {
 		t.Fatalf("split: %v", a.ws.Items())
@@ -229,7 +229,7 @@ func TestLocalTerminal(t *testing.T) {
 	mustClick(t, tt, "Open Files for This Host")
 	a.OpenFilesBeside()
 	a.OpenAIBeside()
-	tt.Frame()
+	frame(tt)
 	if tab.Count(layout.Files) != 0 || tab.Count(layout.AI) != 1 {
 		t.Errorf("files, or no assistant, on this computer: %v", a.ws.Items())
 	}
@@ -243,8 +243,8 @@ func TestLocalTerminal(t *testing.T) {
 	if _, err := a.OpenLocalTerminal(); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	below := a.focused()
 	if len(a.ws.Tabs) != tabs || tab.Count(layout.Terminal) != 3 || below == above {
 		t.Fatalf("not split in the tab: %d tabs, %v", len(a.ws.Tabs), a.ws.Items())

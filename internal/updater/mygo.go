@@ -11,7 +11,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/netproxy"
 	"github.com/egoist/mygo/plugins/updater"
-	"github.com/egoist/mygo/plugins/updater/native"
 )
 
 // Plugin is MyGo's updater plugin drawn in native UI, which reads the
@@ -25,7 +24,7 @@ import (
 // next launch.
 func Plugin(interval time.Duration, automatic bool) mygo.Plugin {
 	routeRequests()
-	return native.New(updater.Options{Interval: interval, DisableAutomaticChecks: !automatic})
+	return updater.New(updater.Options{Interval: interval, DisableAutomaticChecks: !automatic})
 }
 
 // route is the Route of SetRoute, nil before: the system's proxy.

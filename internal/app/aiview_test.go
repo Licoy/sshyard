@@ -32,7 +32,7 @@ func TestAIPaneLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	for _, gone := range []string{"Linked terminal", "No terminal", "Agent", "Alpha"} {
 		if tt.HasText(gone) {
 			t.Fatalf("%q still shows", gone)
@@ -61,72 +61,72 @@ func TestAIPaneLayout(t *testing.T) {
 	}
 
 	mustClick(t, tt, "Model")
-	tt.Frame()
+	frame(tt)
 	if a.conns[id].ai.provider != "p1" {
 		t.Fatalf("with several providers the pane starts on %q, not the first", a.conns[id].ai.provider)
 	}
 	tt.Type("mini")
-	tt.Frame()
+	frame(tt)
 	// alpha-1 stays on the chip, but not in the menu.
 	if countExact(tt, "alpha-1") != 1 || tt.HasText("beta-1") || tt.HasText("Alpha") || !tt.HasText("beta-mini") {
 		t.Fatalf("search does not filter: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	cn := a.conns[id]
 	if cn.ai.provider != "p2" || cn.ai.model != "beta-mini" || a.menu.key != "" || !tt.HasText("beta-mini") {
 		t.Fatalf("provider %q model %q menu %q", cn.ai.provider, cn.ai.model, a.menu.key)
 	}
 
 	mustClick(t, tt, "Model")
-	tt.Frame()
+	frame(tt)
 	openModelSubmenu(t, a, tt, "Beta")
 	mustClick(t, tt, "beta-2")
-	tt.Frame()
+	frame(tt)
 	if cn.ai.provider != "p2" || cn.ai.model != "" {
 		t.Fatalf("the default is kept as %q of %q", cn.ai.model, cn.ai.provider)
 	}
 
 	mustClick(t, tt, "Model")
-	tt.Frame()
+	frame(tt)
 	tt.Type("beta-x")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Use “beta-x”")
-	tt.Frame()
+	frame(tt)
 	if cn.ai.provider != "p2" || cn.ai.model != "beta-x" {
 		t.Fatalf("typed model %q of %q", cn.ai.model, cn.ai.provider)
 	}
 
 	mustClick(t, tt, "Thinking level")
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{"Off", "Low", "Medium", "High", "Extra high"} {
 		if !tt.HasText(s) {
 			t.Fatalf("thinking menu lacks %q: %q", s, tt.Texts())
 		}
 	}
 	mustClick(t, tt, "High")
-	tt.Frame()
+	frame(tt)
 	if cn.ai.effort != "high" || !tt.HasText("High") {
 		t.Fatalf("effort %q", cn.ai.effort)
 	}
 
 	mustClick(t, tt, "Permission")
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{"Asks you before every action", "Read-only actions run; the configured model reviews the rest", "Every action runs without asking"} {
 		if !tt.HasText(s) {
 			t.Fatalf("permission menu lacks %q: %q", s, tt.Texts())
 		}
 	}
 	mustClick(t, tt, "Review")
-	tt.Frame()
+	frame(tt)
 	if cn.ai.mode != "review" || a.modeOf(cn) != policy.ModeReview || a.full != nil {
 		t.Fatalf("mode %q", cn.ai.mode)
 	}
 
 	mustClick(t, tt, "Model")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Manage Providers…")
-	tt.Frame()
+	frame(tt)
 	if a.page != pageSettings || a.pref != prefAI {
 		t.Fatalf("page %v pref %v", a.page, a.pref)
 	}
@@ -147,7 +147,7 @@ func TestAIPaneLinksTabTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if got := a.conns[beside].ai.link; got != term.id {
 		t.Fatalf("link %d, terminal %d", got, term.id)
 	}
@@ -155,7 +155,7 @@ func TestAIPaneLinksTabTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.ws.ActiveTab() == tab {
 		t.Fatal("the pane opened in the terminal's tab")
 	}
@@ -179,7 +179,7 @@ func TestAIPaneMarkdownAndSend(t *testing.T) {
 	}
 	cn := a.conns[id]
 	cn.ai.items = []aiItem{{kind: "text", text: "Disk is **almost full**.\n\n```sh\ndf -h\n```\n"}}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("almost full") || tt.HasText("**almost full**") {
 		t.Fatalf("not Markdown: %q", tt.Texts())
 	}
@@ -187,7 +187,7 @@ func TestAIPaneMarkdownAndSend(t *testing.T) {
 		t.Fatalf("code block: %q", tt.Texts())
 	}
 	mustClick(t, tt, "Copy")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != "df -h" {
 		t.Fatalf("clipboard %q", tt.Clipboard())
 	}
@@ -196,17 +196,17 @@ func TestAIPaneMarkdownAndSend(t *testing.T) {
 	}
 
 	cn.ai.items = nil
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Ask about this host")
 	tt.Type("how full")
 	tt.Key(ui.Shift, ui.KeyEnter)
 	tt.Type("is the disk")
-	tt.Frame()
+	frame(tt)
 	if cn.ai.running || cn.ai.input != "how full\nis the disk" {
 		t.Fatalf("Shift+Enter: running %v input %q", cn.ai.running, cn.ai.input)
 	}
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if !cn.ai.running || !paneHas(a, id, "how full\nis the disk") || cn.ai.input != "" {
 		t.Fatalf("Enter did not send: running %v items %+v", cn.ai.running, cn.ai.items)
 	}
@@ -215,7 +215,7 @@ func TestAIPaneMarkdownAndSend(t *testing.T) {
 	}
 	mustClick(t, tt, "Stop")
 	waitFor(t, tt, "stopped", func() bool { return !cn.ai.running })
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Send") || strings.Contains(strings.Join(tt.Texts(), "\n"), "Working…") {
 		t.Fatalf("after stop: %q", tt.Texts())
 	}
@@ -229,7 +229,7 @@ func TestAIComposerEnterRedirectsAndKeepsTyping(t *testing.T) {
 	a.newModel = func(*conn) agent.Streamer { return model }
 	id := openAIPane(t, a, h.ID)
 	cn := a.conns[id]
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Ask about this host")
 	tt.Type("first instruction")
 	tt.Key(0, ui.KeyEnter)
@@ -243,7 +243,7 @@ func TestAIComposerEnterRedirectsAndKeepsTyping(t *testing.T) {
 		t.Fatalf("Enter submitted the wrong draft: %+v", last)
 	}
 	tt.Type("following draft")
-	tt.Frame()
+	frame(tt)
 	if cn.ai.input != "following draft" || cn.ai.turn != 2 {
 		t.Fatalf("typing after handoff: draft=%q turn=%d", cn.ai.input, cn.ai.turn)
 	}
@@ -253,7 +253,7 @@ func TestAIComposerEnterRedirectsAndKeepsTyping(t *testing.T) {
 // default, else the first, and that a star in the settings sets it.
 func TestAIDefaultProvider(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 2400)
+	tt.Resize(1200, 2400)
 	h := savedHost(t, a, "web", "10.0.0.8")
 	s := a.Settings()
 	s.AIProviders = []settings.AIProvider{
@@ -264,12 +264,12 @@ func TestAIDefaultProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openSettings(prefAI)
-	tt.Frame()
+	frame(tt)
 	if countExact(tt, "Default provider") == 0 || countExact(tt, "Set as Default Provider") == 0 {
 		t.Fatalf("stars: %q", tt.Texts())
 	}
 	mustClick(t, tt, "Set as Default Provider")
-	tt.Frame()
+	frame(tt)
 	if got := a.Settings().AIDefaultProvider; got != "p2" {
 		t.Fatalf("default %q", got)
 	}
@@ -278,14 +278,14 @@ func TestAIDefaultProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if p := a.paneProvider(a.conns[id]); p == nil || p.ID != "p2" || !tt.HasText("beta-2") {
 		t.Fatalf("pane provider %+v", p)
 	}
 	if err := a.deleteProvider("p2"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if a.Settings().AIDefaultProvider != "" {
 		t.Fatalf("deleted default kept: %q", a.Settings().AIDefaultProvider)
 	}
@@ -310,16 +310,16 @@ func TestAIPaneNarrow(t *testing.T) {
 	if _, err := a.OpenAI(h.ID, openAt{}, 0); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	for _, s := range []string{"Review", "lab-model", "Built-in", "Split Right"} {
 		if !tt.HasText(s) {
 			t.Errorf("wide pane misses %q: %q", s, tt.Texts())
 		}
 	}
-	tt.SetSize(540, 600) // a pane under aiHeadWidth
-	tt.Frame()
-	tt.Frame()
+	tt.Resize(540, 600) // a pane under aiHeadWidth
+	frame(tt)
+	frame(tt)
 	if w := a.paneBounds[a.focused().id].W; w >= aiHeadWidth {
 		t.Fatalf("pane %v wide", w)
 	}
@@ -334,9 +334,9 @@ func TestAIPaneNarrow(t *testing.T) {
 		}
 	}
 	mustClick(t, tt, "More Actions")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Split Right")
-	tt.Frame()
+	frame(tt)
 	if n := a.ws.ActiveTab().Count(layout.Terminal); n != 1 {
 		t.Fatalf("split from the menu opened %d terminals", n)
 	}
@@ -346,7 +346,7 @@ func TestAIPaneNarrow(t *testing.T) {
 // from its provider's submenu, which switches the pane to that provider.
 func TestModelMenuGroupsProviders(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 2400)
+	tt.Resize(1200, 2400)
 	s := a.Settings()
 	s.AIProviders = []settings.AIProvider{
 		{ID: "p1", Name: "Alpha", Model: "alpha-1", Models: []string{"alpha-1", "alpha-2"}, BaseURL: "https://alpha.test/v1"},
@@ -361,15 +361,15 @@ func TestModelMenuGroupsProviders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "alpha-1")
-	tt.Frame()
+	frame(tt)
 	if a.menu.key == "" {
 		t.Fatal("the model menu did not open")
 	}
 	openModelSubmenu(t, a, tt, "Beta")
 	mustClick(t, tt, "beta-2")
-	tt.Frame()
+	frame(tt)
 	if cn := a.conns[id]; cn.ai.provider != "p2" || cn.ai.model != "beta-2" {
 		t.Fatalf("chose %q %q", cn.ai.provider, cn.ai.model)
 	}

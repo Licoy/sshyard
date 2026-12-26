@@ -50,11 +50,14 @@ func TestDesktopClipboardFiles(t *testing.T) {
 	}
 }
 
-func desktopClipboardTest(t *testing.T) (*desktop, ui.Services, *ui.Tester) {
+func desktopClipboardTest(t *testing.T) (*desktop, *window, *ui.Tester) {
 	t.Helper()
-	var svc ui.Services
-	tt := ui.NewTester(func(c *ui.Context) { svc = c.Services() }, 200, 100)
-	tt.Frame()
+	var svc *window
+	tt := newTester(t, func() {
+		c := ui.Current()
+		svc = &window{c: c}
+	}, 200, 100)
+	frame(tt)
 	data, err := transfer.FileData(filepath.Join(t.TempDir(), "test.txt"))
 	if err != nil {
 		t.Fatal(err)
@@ -106,16 +109,16 @@ func TestDesktopPasteInput(t *testing.T) {
 	a := &App{}
 	defer runtime.KeepAlive(tt) // Services holds a weak reference to the window
 	for _, mods := range []ui.Modifiers{0, ui.Shift, ui.Ctrl | ui.Alt, ui.Shift | ui.Ctrl} {
-		a.desktopInput(d, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyV, Mods: mods, Code: ui.CodeKeyV}, svc)
+		a.desktopInput(d, inputEvent{Kind: inputKeyDown, Key: ui.KeyV, Mods: mods, Code: ui.CodeKeyV}, svc)
 	}
 	rec := keymap.Combo{Mods: appMods | ui.Alt, Key: ui.KeyV}
 	a.settings.Shortcuts = map[string]string{actQuickConnect: rec.String()}
-	if a.desktopInput(d, ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyV, Mods: rec.Mods, Code: ui.CodeKeyV}, svc) || len(a.toasts) != 0 {
+	if a.desktopInput(d, inputEvent{Kind: inputKeyDown, Key: ui.KeyV, Mods: rec.Mods, Code: ui.CodeKeyV}, svc) || len(a.toasts) != 0 {
 		t.Fatal("ordinary V or a recorded shortcut triggered file paste")
 	}
-	for _, ev := range []ui.InputEvent{
-		{Kind: ui.InputKeyDown, Key: ui.KeyV, Mods: ui.Ctrl},
-		{Kind: ui.InputKeyDown, Key: ui.KeyInsert, Mods: ui.Shift},
+	for _, ev := range []inputEvent{
+		{Kind: inputKeyDown, Key: ui.KeyV, Mods: ui.Ctrl},
+		{Kind: inputKeyDown, Key: ui.KeyInsert, Mods: ui.Shift},
 	} {
 		a.toasts = nil
 		if !a.desktopInput(d, ev, svc) || d.pasteKey != ev.Key || len(a.toasts) != 1 {
@@ -123,7 +126,7 @@ func TestDesktopPasteInput(t *testing.T) {
 		}
 		ev.Repeat = true
 		a.desktopInput(d, ev, svc)
-		if !a.desktopInput(d, ui.InputEvent{Kind: ui.InputKeyUp, Key: ev.Key}, svc) ||
+		if !a.desktopInput(d, inputEvent{Kind: inputKeyUp, Key: ev.Key}, svc) ||
 			d.pasteKey != ui.KeyUnknown || d.keyed || len(a.toasts) != 1 {
 			t.Fatal("repeated file paste or forwarded unmatched key-up")
 		}
@@ -188,35 +191,40 @@ func TestDesktopPasteSheetInput(t *testing.T) {
 			a, m := &App{}, locales.In("en")
 			d := &desktop{s: rdp.New(rdp.Config{}, rdp.Options{})}
 			received, confirmed := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				body := ui.Box(c).Focusable().AutoFocus()
-				d.focusChanged(body.Focused(), false, c.Services())
-				body.HandleInput(func(ev ui.InputEvent) bool {
-					if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyA {
+			tt := newTester(t, func() {
+				c := ui.Current()
+				body := ui.Box().Focusable().AutoFocus()
+				ui.Watch(body.Focused, func(has, _ bool) { d.focusChanged(has, false, &window{c: c}) })
+				body.OnKey(func(ev ui.KeyEvent) bool {
+					if ev.Key == ui.KeyA {
 						received++
 						return true
 					}
 					return false
 				})
-				if p := a.rdPaste; p != nil && a.desktopPasteSheet(c, m, p) {
-					confirmed++
-					p.sending = true
-				}
+				on(func() *desktopPaste { return a.rdPaste }, func(p *desktopPaste) {
+					if p != nil {
+						a.desktopPasteSheet(m, p, func() {
+							confirmed++
+							p.sending = true
+						})
+					}
+				})
 			}, 800, 600)
-			tt.Frame()
+			frame(tt)
 			p := &desktopPaste{d: d}
 			a.rdPaste = p
-			tt.Frame()
+			frame(tt)
 			for i := range rdp.MaxClipboardFiles {
 				p.paths = append(p.paths, fmt.Sprintf("sample-%d.txt", i))
 			}
-			tt.Frame()
+			frame(tt)
 			tt.Key(0, ui.KeyA)
 			if a.rdPaste != p || received != 0 || !p.shown {
 				t.Fatalf("pending %t, shown %t, desktop keys %d", a.rdPaste == p, p.shown, received)
 			}
 			want := desktopSheetEvent(t, tt, event)
-			tt.Frame()
+			frame(tt)
 			if confirmed != want || (a.rdPaste != nil) != (want == 1) || len(a.toasts) != 0 {
 				t.Fatalf("confirmed %d times, want %d, pending %t", confirmed, want, a.rdPaste != nil)
 			}
@@ -224,7 +232,7 @@ func TestDesktopPasteSheetInput(t *testing.T) {
 			tt.SetWindowActive(true)
 			tt.SetFocused(true)
 			tt.SetWindowHidden(false)
-			tt.Frame()
+			frame(tt)
 			tt.Key(0, ui.KeyA)
 			if received != 1 {
 				t.Fatal("keyboard input did not return to desktop")
@@ -257,7 +265,7 @@ func desktopSheetEvent(t *testing.T, tt *ui.Tester, event string) int {
 		if err := tt.Click("sample-0.txt"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Scroll(400, 300, 0, 160)
+		tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 160)
 		fallthrough
 	case "click":
 		if err := tt.Click(m.Paste()); err != nil {

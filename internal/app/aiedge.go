@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +24,7 @@ const (
 // drawFullEdge draws the edge of a box r with corners of radius rad. Where
 // the desktop asks for less motion (still) it is plain red. Only the edge
 // is painted again as the light runs, without building the view.
-func drawFullEdge(p *ui.Painter, r ui.Rect, rad float32, col ui.Color, still bool) {
+func drawFullEdge(p *ui.Painter, r ui.Rect, rad float32, col style.Color, still bool) {
 	// The stroke's middle, for it to stay inside the box.
 	const in = edgeWidth / 2
 	r = ui.Rect{X: r.X + in, Y: r.Y + in, W: r.W - 2*in, H: r.H - 2*in}
@@ -58,7 +59,7 @@ func edgePath(r ui.Rect, rad float32) *ui.Path {
 // a bright head with a tail fading behind it. The gradient's stops sit at
 // even distances along the edge, not at even angles, so that a light runs
 // as fast along a long side as along a short one.
-func edgeGradient(r ui.Rect, rad float32, col ui.Color, turn float32) ui.ConicGradient {
+func edgeGradient(r ui.Rect, rad float32, col style.Color, turn float32) ui.ConicGradient {
 	round := 2*(r.W+r.H) - 8*rad + 2*math.Pi*rad
 	angle := func(i int) float64 {
 		at := float32(math.Mod(float64(turn)+float64(i)/edgeSteps, 1)) * round

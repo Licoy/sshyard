@@ -260,7 +260,7 @@ func TestBackgroundLoadFailureToastOnce(t *testing.T) {
 		if len(a.toasts) != 0 {
 			t.Fatal("load failure queued another toast on an ordinary frame")
 		}
-		tt.Frame()
+		frame(tt)
 	}
 	if a.background.seq != seq {
 		t.Fatal("failed background retried")
@@ -286,12 +286,15 @@ func TestBackgroundPickerCancelKeepsLoadError(t *testing.T) {
 
 func TestBackgroundApplySettingsInvalidatesWindows(t *testing.T) {
 	a, _ := newTestApp(t)
-	var svc ui.Services
-	idle := ui.NewTester(func(c *ui.Context) { svc = c.Services() }, 100, 100)
-	idle.Frame()
+	var svc *window
+	idle := newTester(t, func() {
+		c := ui.Current()
+		svc = &window{c: c}
+	}, 100, 100)
+	frame(idle)
 	a.mu.Lock()
 	if a.winSvc == nil {
-		a.winSvc = make(map[int]ui.Services)
+		a.winSvc = make(map[int]*window)
 	}
 	a.winSvc[-9001] = svc
 	a.mu.Unlock()
@@ -310,19 +313,19 @@ func TestBackgroundApplySettingsInvalidatesWindows(t *testing.T) {
 		}
 		draft := a.settings.Background
 		a.background.preview = &draft
-		idle.Frame()
+		frame(idle)
 		if err := a.ApplySettings(s); err != nil {
 			t.Fatal(err)
 		}
-		if a.background.preview != nil || !idle.FramePending() {
+		if a.background.preview != nil || !idle.FrameRequested() {
 			t.Fatalf("saved %s did not clear preview and invalidate idle window", field)
 		}
 	}
-	idle.Frame()
+	frame(idle)
 	if err := a.ApplySettings(a.settings); err != nil {
 		t.Fatal(err)
 	}
-	if idle.FramePending() {
+	if idle.FrameRequested() {
 		t.Fatal("unchanged background triggered redraw")
 	}
 }

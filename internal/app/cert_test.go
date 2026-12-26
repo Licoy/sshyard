@@ -37,7 +37,7 @@ func signUserCert(t *testing.T, pub ssh.PublicKey) (line string, ca ssh.PublicKe
 func TestCertificateLogin(t *testing.T) {
 	srv, _ := keyServer(t) // no authorized_keys: the bare key is refused
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 2200)
+	tt.Resize(1200, 2200)
 	priv, pub := newKey(t)
 	line, ca := signUserCert(t, pub)
 	srv.TrustedCA = ca
@@ -51,7 +51,7 @@ func TestCertificateLogin(t *testing.T) {
 	f.name, f.kind = "cert", 1
 	data, err := readKeyFile(keyPath)
 	a.loadKeyFile(en, f, keyPath, data, certBeside(keyPath), err)
-	tt.Frame()
+	frame(tt)
 	if f.cert == "" || !tt.HasText("ssh-ed25519 certificate · ops-id") || !tt.HasText("Certificate") {
 		t.Fatalf("certificate beside the key not loaded: %q", tt.Texts())
 	}
@@ -64,7 +64,7 @@ func TestCertificateLogin(t *testing.T) {
 	_, other := newKey(t)
 	otherLine, _ := signUserCert(t, other)
 	f.setKey([]byte(otherLine), "other-cert.pub")
-	tt.Frame()
+	frame(tt)
 	if f.keyData == nil || f.cert != strings.TrimSpace(otherLine) || !tt.HasText("The certificate is not for this private key.") {
 		t.Fatalf("other certificate: %q", tt.Texts())
 	}
@@ -75,12 +75,12 @@ func TestCertificateLogin(t *testing.T) {
 	if f.certErr == nil || f.cert != "" {
 		t.Error("a broken certificate was taken")
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("This is not an OpenSSH certificate.") {
 		t.Errorf("broken certificate: %q", tt.Texts())
 	}
 	f.setCert([]byte(line))
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Remove certificate")
 	if f.cert != "" {
 		t.Fatal("certificate not removed")
@@ -119,7 +119,7 @@ func TestHostKeyCertificate(t *testing.T) {
 	f.name, f.address, f.user, f.auth = "kc", "10.0.0.9", "demo", en.CredKindKey()
 	f.secret.setKey(openSSHKey(t, priv, ""), "")
 	f.secret.setKey([]byte(line), "")
-	tt.Frame()
+	frame(tt)
 	if !a.SaveForm(en) {
 		t.Fatalf("not saved: %q", f.err)
 	}

@@ -44,8 +44,8 @@ func TestTerminalAltClickMovesCursor(t *testing.T) {
 		t.Helper()
 		out = out[:0]
 		x, y := at(col, row)
-		v.input(ui.InputEvent{Kind: ui.InputPointerDown, X: x, Y: y, Mods: mods, Clicks: clicks}, nil)
-		v.input(ui.InputEvent{Kind: ui.InputPointerUp, X: x, Y: y, Mods: mods}, nil)
+		v.input(inputEvent{Kind: inputPointerDown, X: x, Y: y, Mods: mods, Clicks: clicks}, nil)
+		v.input(inputEvent{Kind: inputPointerUp, X: x, Y: y, Mods: mods}, nil)
 		return string(out)
 	}
 
@@ -70,9 +70,9 @@ func TestTerminalAltClickMovesCursor(t *testing.T) {
 	out = out[:0]
 	x, y := at(2, 0)
 	x2, _ := at(6, 0)
-	v.input(ui.InputEvent{Kind: ui.InputPointerDown, X: x, Y: y, Mods: ui.Alt, Clicks: 1}, nil)
-	v.input(ui.InputEvent{Kind: ui.InputPointerMove, X: x2, Y: y, Mods: ui.Alt}, nil)
-	v.input(ui.InputEvent{Kind: ui.InputPointerUp, X: x2, Y: y, Mods: ui.Alt}, nil)
+	v.input(inputEvent{Kind: inputPointerDown, X: x, Y: y, Mods: ui.Alt, Clicks: 1}, nil)
+	v.input(inputEvent{Kind: inputPointerMove, X: x2, Y: y, Mods: ui.Alt}, nil)
+	v.input(inputEvent{Kind: inputPointerUp, X: x2, Y: y, Mods: ui.Alt}, nil)
 	if len(out) != 0 || v.SelectedText() != "hello" {
 		t.Errorf("Alt drag: sent %q, selected %q", out, v.SelectedText())
 	}

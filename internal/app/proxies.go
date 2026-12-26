@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/Licoy/sshyard/internal/updater"
 	"github.com/Licoy/sshyard/locales"
 	sysproxy "github.com/egoist/mygo/netproxy"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -157,6 +159,8 @@ type proxyPick struct {
 	owner any
 	leave func()
 	back  func(id string)
+	// changed runs as the user chose another proxy, if any.
+	changed func()
 }
 
 // proxySelect is the one proxy select of everything that goes out
@@ -164,43 +168,60 @@ type proxyPick struct {
 // every saved proxy by name, one deleted as such, and "New proxy…",
 // which swaps the sheet for the proxy sheet and comes back with the new
 // proxy chosen.
-func (a *App) proxySelect(c *ui.Context, m locales.Messages, id *string, o proxyPick) ui.Element {
-	names := map[string]string{proxyNew: m.NewProxyChoice()}
-	var opts []string
-	if o.system {
-		opts = append(opts, "", settings.ProxyDirect)
-		names[""], names[settings.ProxyDirect] = m.ProxySystem(), m.ProxyNone()
-	} else {
-		opts = append(opts, "")
-		names[""] = m.ProxyNone()
+func (a *App) proxySelect(m locales.Messages, id *string, o proxyPick) ui.Element {
+	options := func() []string {
+		opts := []string{""}
+		if o.system {
+			opts = append(opts, settings.ProxyDirect)
+		}
+		for _, p := range a.store.Proxies() {
+			opts = append(opts, p.ID)
+		}
+		if !slices.Contains(opts, *id) && *id != proxyNew {
+			opts = append(opts, *id)
+		}
+		return append(opts, proxyNew)
 	}
-	for _, p := range a.store.Proxies() {
-		opts = append(opts, p.ID)
-		names[p.ID] = p.Name
+	name := func(id string) string {
+		switch {
+		case id == proxyNew:
+			return m.NewProxyChoice()
+		case id == "" && o.system:
+			return m.ProxySystem()
+		case id == "" || id == settings.ProxyDirect && o.system:
+			return m.ProxyNone()
+		}
+		for _, p := range a.store.Proxies() {
+			if p.ID == id {
+				return p.Name
+			}
+		}
+		return m.ProxyMissing()
 	}
-	if _, ok := names[*id]; !ok {
-		opts = append(opts, *id)
-		names[*id] = m.ProxyMissing()
-	}
-	opts = append(opts, proxyNew)
-	sel := formSelectContent(c, id, opts, func(v string) {
-		ui.Text(c, names[v]).FontSize(theme.Body).TextColor(currentTokens(c).Text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-	}).Label(m.FieldProxy())
-	// A choice lands between two builds: prev is the one before it.
-	prev := ui.Local(sel, proxyPrevKey{}, func() string { return *id })
-	if *id != proxyNew {
-		*prev = *id
-		return sel
-	}
-	*id = *prev
-	if o.leave != nil {
-		o.leave()
-	}
-	a.openProxyForm(nil, &proxyBack{owner: o.owner, done: o.back})
-	return sel
+	// prev is the choice before "New proxy…", which is none itself.
+	var prev string
+	linked(&prev, func() string {
+		if *id == proxyNew {
+			return prev
+		}
+		return *id
+	})
+	return formSelectContent(id, options, func(v string) {
+		ui.Text(val(func() string { return name(v) })).Style(s.FontSize(theme.Body), s.TextColor(currentTokens().Text), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+	}).Label(m.FieldProxy()).OnChange(func() {
+		if *id != proxyNew {
+			if o.changed != nil {
+				o.changed()
+			}
+			return
+		}
+		*id = prev
+		if o.leave != nil {
+			o.leave()
+		}
+		a.openProxyForm(nil, &proxyBack{owner: o.owner, done: o.back})
+	})
 }
-
-type proxyPrevKey struct{}
 
 // errProxyMissing is the dial of a route whose proxy was deleted: it
 // goes nowhere rather than around it.
@@ -282,129 +303,160 @@ func proxyKindText(p assets.Proxy) string {
 	return "SOCKS5"
 }
 
-func (a *App) proxyView(c *ui.Context, m locales.Messages) {
-	f := a.proxyForm
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &a.proxyEditing, func() {
-		ui.Column(c).Gap(18).Width(480).Children(func() {
-			title := m.EditProxy()
-			if f.isNew {
-				title = m.NewProxy()
-			}
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tint := theme.Brand
-				if !f.isNew {
-					tint = tok.Tint(f.orig.ID)
+func (a *App) proxyView(m locales.Messages) {
+	anew(func() *proxyForm { return a.proxyForm }, func(f *proxyForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		modal(&a.proxyEditing, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(s.Gap(18), s.Width(480)).Children(func() {
+				title := func() string {
+					title := m.EditProxy()
+					if f.isNew {
+						title = m.NewProxy()
+					}
+					return title
 				}
-				tile(c, icons.Proxy, tint, 36)
-				ui.Column(c).Gap(1).Shrink(1).Children(func() {
-					sheetTitle(c, title)
-					if f.name != "" {
-						ui.Text(c, f.name).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
-					}
-				})
-			})
-			ui.Form(c, func() {
-				ui.Field(c, m.FieldName(), func() {
-					in := formTextInput(c.Key("pf:name"), &f.name).Placeholder("office").AutoFocus()
-					a.proxyHold.apply(c, f, in)
-				})
-				ui.Field(c, m.FieldType(), func() {
-					prev := f.kind
-					if formSegmented(c.Key("pf:kind"), &f.kind, false, "SOCKS5", "HTTP").Label(m.FieldType()).Changed() {
-						// The usual port follows the kind, unless one was typed.
-						def := map[int]string{0: "1080", 1: "8080"}
-						if strings.TrimSpace(f.port) == "" || f.port == def[prev] {
-							f.port = def[f.kind]
+				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+					tint := func() s.Color {
+						tint := theme.Brand
+						if !f.isNew {
+							tint = tok.Tint(f.orig.ID)
 						}
+						return tint
 					}
-				})
-				ui.Field(c, m.FieldHost(), func() { formTextInput(c.Key("pf:addr"), &f.address).Placeholder("proxy.example.com") })
-				ui.Field(c, m.FieldPort(), func() { formTextInput(c.Key("pf:port"), &f.port).Width(90) })
-				ui.Field(c, m.FieldUser(), func() { formTextInput(c.Key("pf:user"), &f.user).Placeholder(m.ProxyUserPlaceholder()) })
-				if strings.TrimSpace(f.user) != "" {
-					ui.Field(c, m.FieldPassword(), func() {
-						ph := ""
-						if !f.isNew && f.orig.User != "" {
-							ph = m.PasswordUnchanged()
-						}
-						formTextInput(c.Key("pf:pw"), &f.password).Password().Placeholder(ph)
+					anew(tint, func(v s.Color) {
+						tile(icons.Proxy, v, 36)
 					})
-				}
-				ui.Field(c, m.FieldNote(), func() { formTextInput(c.Key("pf:note"), &f.note) })
-			})
-			ui.Text(c, m.ProxyFirstHop()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			if !f.isNew {
-				used := m.CredUnused()
-				if hs := a.store.ProxyUsers(f.orig.ID); len(hs) > 0 {
-					used = m.CredUsedBy(hostNames(hs))
-				}
-				ui.Text(c, used).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				if !f.isNew && pill(c, m.Delete(), false, true, false) {
-					a.runSecretAction(func() error {
-						if a.proxyForm != f {
-							return nil
+					ui.Column().Style(s.Gap(1), s.Shrink(1)).Children(func() {
+						anew(title, func(v string) {
+							sheetTitle(v)
+						})
+						show(func() bool { return f.name != "" }, func() {
+							ui.Text(val(func() string { return f.name })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted), s.SingleLine(true))
+						})
+					})
+				})
+				ui.Form(func() {
+					ui.Field(m.FieldName(), func() {
+						in := formTextInput(&f.name).Placeholder("office").AutoFocus()
+						a.proxyHold.apply(f, in)
+					})
+					ui.Field(m.FieldType(), func() {
+						prev := f.kind
+						formSegmented(&f.kind, false, "SOCKS5", "HTTP").Label(m.FieldType()).OnChange(func() {
+							// The usual port follows the kind, unless one was typed.
+							def := map[int]string{0: "1080", 1: "8080"}
+							if strings.TrimSpace(f.port) == "" || f.port == def[prev] {
+								f.port = def[f.kind]
+							}
+							prev = f.kind
+						})
+					})
+					ui.Field(m.FieldHost(), func() {
+						formTextInput(&f.address).Placeholder("proxy.example.com")
+					})
+					ui.Field(m.FieldPort(), func() {
+						formTextInput(&f.port).Style(s.Width(90))
+					})
+					ui.Field(m.FieldUser(), func() {
+						formTextInput(&f.user).Placeholder(m.ProxyUserPlaceholder())
+					})
+					show(func() bool { return strings.TrimSpace(f.user) != "" }, func() {
+						ui.Field(m.FieldPassword(), func() {
+							ph := func() string {
+								ph := ""
+								if !f.isNew && f.orig.User != "" {
+									ph = m.PasswordUnchanged()
+								}
+								return ph
+							}
+							formTextInput(&f.password).Password(true).Placeholder(val(ph))
+						})
+					})
+					ui.Field(m.FieldNote(), func() {
+						formTextInput(&f.note)
+					})
+				})
+				ui.Text(m.ProxyFirstHop()).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+				show(func() bool { return !f.isNew }, func() {
+					used := func() string {
+						used := m.CredUnused()
+						if hs := a.store.ProxyUsers(f.orig.ID); len(hs) > 0 {
+							used = m.CredUsedBy(hostNames(hs))
 						}
-						if err := a.DeleteProxy(f.orig.ID); err != nil {
-							return err
-						}
+						return used
+					}
+					ui.Text(val(used)).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted))
+				})
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(s.FontSize(theme.Footnote), s.TextColor(tok.Danger))
+				})
+				ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(tok.Line))
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					show(func() bool { return !f.isNew }, func() {
+						pill(m.Delete(), false, true, false, func() {
+							a.runSecretAction(func() error {
+								if a.proxyForm != f {
+									return nil
+								}
+								if err := a.DeleteProxy(f.orig.ID); err != nil {
+									return err
+								}
+								a.proxyEditing = false
+								return nil
+							}, func(err error) { f.err = a.inUseText(m, err) })
+						})
+					})
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
 						a.proxyEditing = false
-						return nil
-					}, func(err error) { f.err = a.inUseText(m, err) })
-				}
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.proxyEditing = false
-				}
-				if pill(c, m.Save(), true, false, false) {
-					a.SaveProxyForm(m)
-				}
+					})
+					pill(m.Save(), true, false, false, func() {
+						a.SaveProxyForm(m)
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.proxyEditing && a.proxyForm == f {
-		a.closeProxyForm("")
-	}
+		when(func() bool { return !a.proxyEditing && a.proxyForm == f }, func() {
+			a.closeProxyForm("")
+		})
+	})
 }
 
 // proxiesSection is the settings' list of proxies.
-func (a *App) proxiesSection(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	a.settingsSection(c, tok, nil, "", func(g *settingsGroup) {
-		ps := a.store.Proxies()
-		if len(ps) == 0 {
+func (a *App) proxiesSection(m locales.Messages, tok theme.Tokens) {
+	a.settingsSection(tok, nil, "", func(g *settingsGroup) {
+		ps := func() []assets.Proxy { return a.store.Proxies() }
+		show(func() bool { return len(ps()) == 0 }, func() {
 			g.row(m.NoProxies(), "", func() {})
-		}
-		for _, p := range ps {
-			p := p
-			note := a.pv(proxyKindText(p) + " · " + p.Addr())
-			if p.User != "" {
-				note += " · " + p.User
+		})
+		rows(ps, func(_ int, p assets.Proxy) {
+			note := func() string {
+				note := a.pv(proxyKindText(p) + " · " + p.Addr())
+				if p.User != "" {
+					note += " · " + p.User
+				}
+				if hs := a.store.ProxyUsers(p.ID); len(hs) > 0 {
+					note += " — " + m.CredUsedBy(hostNames(hs))
+				}
+				return note
 			}
-			if hs := a.store.ProxyUsers(p.ID); len(hs) > 0 {
-				note += " — " + m.CredUsedBy(hostNames(hs))
-			}
-			g.row(p.Name, note, func() {
-				if iconButton(c, "proxy:edit:"+p.ID, icons.Edit, m.Edit()) {
+			g.liveRow(p.Name, note, func() {
+				iconButton(icons.Edit, m.Edit(), func() {
 					a.openProxyForm(&p, nil)
-				}
-				if iconButton(c, "proxy:del:"+p.ID, icons.Delete, m.Delete()) {
+				})
+				iconButton(icons.Delete, m.Delete(), func() {
 					a.runSecretAction(func() error { return a.DeleteProxy(p.ID) }, func(err error) { a.toastError(a.inUseText(m, err)) })
-				}
+				})
 			})
-		}
+		})
 		g.row("", "", func() {
-			if pill(c, m.NewProxy(), false, false, false) {
+			pill(m.NewProxy(), false, false, false, func() {
 				a.openProxyForm(nil, nil)
-			}
+			})
 		})
 	})
 }

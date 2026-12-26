@@ -14,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/sshtest"
+	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -21,7 +22,7 @@ import (
 func terminalBeside(t *testing.T, a *App, tt interface{ Frame() }, fc *conn) *conn {
 	t.Helper()
 	a.Connect(fc.host.ID, openAt{pane: fc.id, edge: layout.Right})
-	tt.Frame()
+	frame(tt)
 	tc := a.focused()
 	if tc == nil || tc.kind != layout.Terminal || a.ws.ActiveTab().Count(layout.Terminal) != 1 {
 		t.Fatalf("no terminal beside the files pane: %v", a.ws.Items())
@@ -56,33 +57,33 @@ func TestFilesFollowTerminal(t *testing.T) {
 		tt.Advance(probeEvery)
 		return tc.probe == probeFailed
 	})
-	tt.Move(600, 700) // over nothing that has a tooltip
+	tt.MoveTo(ui.Point{X: 600, Y: 700}) // over nothing that has a tooltip
 	tt.Advance(noReportAfter + time.Second)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(noReport) || tt.HasText(cwdSnippet) {
 		t.Fatalf("no notice, or the snippet in the pane: %q", tt.Texts())
 	}
 	a.ws.Activate(fc.id)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "How to follow this shell")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(cwdSnippet) {
 		t.Fatalf("no snippet in %q", tt.Texts())
 	}
 	mustClick(t, tt, "Copy")
-	tt.Frame()
+	frame(tt)
 	if tt.Clipboard() != cwdSnippet {
 		t.Errorf("clipboard %q", tt.Clipboard())
 	}
 	mustClick(t, tt, "Close")
-	tt.Frame()
+	frame(tt)
 	if fc.fs.snippetOpen {
 		t.Error("snippet sheet not closed")
 	}
 
 	// cd /var/log: the Files pane goes there.
 	tc.s.Term.WriteString("\x1b]7;file://box" + logs + "\x07")
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "followed", func() bool { return fc.fs.remote.dir == logs && tt.HasText("syslog") })
 	if tt.HasText(noReport) {
 		t.Error("notice after a report")
@@ -91,9 +92,9 @@ func TestFilesFollowTerminal(t *testing.T) {
 	// Stopped in the header: it stays.
 	mustClick(t, tt, "Follow terminal")
 	tc.s.Term.WriteString("\x1b]1337;CurrentDir=" + etc + "\x07")
-	tt.Frame()
+	frame(tt)
 	time.Sleep(100 * time.Millisecond)
-	tt.Frame()
+	frame(tt)
 	if fc.fs.remote.dir != logs {
 		t.Fatalf("followed while stopped: %q", fc.fs.remote.dir)
 	}
@@ -107,14 +108,14 @@ func TestFilesFollowTerminal(t *testing.T) {
 	if _, err := a.store.Update(h); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("Follow terminal") {
 		t.Error("follow button with the host switch off")
 	}
 	tc.s.Term.WriteString("\x1b]7;file://box" + logs + "\x07")
-	tt.Frame()
+	frame(tt)
 	time.Sleep(100 * time.Millisecond)
-	tt.Frame()
+	frame(tt)
 	if fc.fs.remote.dir != etc {
 		t.Errorf("followed with the host switch off: %q", fc.fs.remote.dir)
 	}
@@ -200,7 +201,7 @@ func TestFilesFollowProbe(t *testing.T) {
 		return fc.fs.remote.dir == subDir && tt.HasText("deep.txt")
 	})
 	tt.Advance(noReportAfter + time.Second)
-	tt.Frame()
+	frame(tt)
 	if tt.HasText("This shell doesn’t report its folder, so Files can’t follow it.") || tc.probe == probeFailed {
 		t.Errorf("notice while the server tells: %q", tt.Texts())
 	}
@@ -232,13 +233,13 @@ func TestFilesFollowOnlyTheTerminalsHost(t *testing.T) {
 	waitFor(t, tt, "terminal up", func() bool { return !tc.up.IsZero() })
 	report := func(host, dir string) {
 		tc.s.Term.WriteString("\x1b]7;file://" + host + dir + "\x07")
-		tt.Frame()
+		frame(tt)
 	}
 	stays := func(what, dir string) {
 		t.Helper()
 		for range 5 {
 			time.Sleep(20 * time.Millisecond)
-			tt.Frame()
+			frame(tt)
 		}
 		if fc.fs.remote.dir != dir {
 			t.Fatalf("%s: followed to %q", what, fc.fs.remote.dir)
@@ -402,7 +403,7 @@ func TestFilesFollowProbeAfterEnter(t *testing.T) {
 	tt.Advance(probeAfterEnter)
 	for range 5 {
 		time.Sleep(20 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 	}
 	if reads.Load() != before {
 		t.Error("read again with no Enter")

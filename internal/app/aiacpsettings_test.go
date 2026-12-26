@@ -58,7 +58,7 @@ func TestACPSheetAddsSeveralDetectedAgents(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	a.openACP()
-	tt.Frame()
+	frame(tt)
 	waitFor(t, tt, "detected agents", func() bool { return tt.HasText("Grok") })
 	for _, s := range []string{m.AiACPDetected(), "Claude Code", m.AiACPNeedsAdapter(testClaude.Package), "0.166.0", m.AiACPViaNpx(), "grok agent stdio", m.AiACPCustom(), m.AiACPAddCustom()} {
 		mustFind(t, tt, s)
@@ -68,19 +68,19 @@ func TestACPSheetAddsSeveralDetectedAgents(t *testing.T) {
 		t.Fatalf("initially added %v", a.acpForm.added)
 	}
 	mustClick(t, tt, "Claude Code")
-	tt.Frame()
+	frame(tt)
 	if a.acpForm.added["claude"] {
 		t.Fatal("an agent missing its adapter was added")
 	}
 	mustClick(t, tt, "Grok")
-	tt.Frame()
+	frame(tt)
 	if tt.HasText(m.AiACPCommand()) {
 		t.Fatal("custom command fields shown without asking")
 	}
 	mustClick(t, tt, m.AiACPDetectAgain())
 	waitFor(t, tt, "second scan", func() bool { return refreshes.Load() == 1 && !a.acpForm.scanning })
 	mustClick(t, tt, m.Save())
-	tt.Frame()
+	frame(tt)
 	want := []settings.ACPConfig{
 		{ID: "codex", Agent: "codex", Command: testCodex.Command, Args: testCodex.Args},
 		{ID: "grok", Agent: "grok", Command: testGrok.Command, Args: testGrok.Args},
@@ -101,7 +101,7 @@ func TestACPSheetAddsSeveralDetectedAgents(t *testing.T) {
 	a.openACP()
 	waitFor(t, tt, "rescan", func() bool { return !a.acpForm.scanning && tt.HasText("Codex") })
 	mustClick(t, tt, "Codex")
-	tt.Frame()
+	frame(tt)
 	if !a.saveACP(m) {
 		t.Fatal(a.acpForm.err)
 	}
@@ -125,7 +125,7 @@ func TestACPSheetCustomCommands(t *testing.T) {
 	waitFor(t, tt, "empty scan", func() bool { return tt.HasText(m.AiACPNoneDetected()) })
 	mustFind(t, tt, "old-acp")
 	mustClick(t, tt, m.AiACPAddCustom())
-	tt.Frame()
+	frame(tt)
 	mustFind(t, tt, m.AiACPCommand())
 	f := a.acpForm
 	if f.addCustom(m) || f.err != m.AiACPCommandRequired() {
@@ -135,10 +135,10 @@ func TestACPSheetCustomCommands(t *testing.T) {
 	if !f.addCustom(m) || f.adding {
 		t.Fatalf("custom command rejected: %q", f.err)
 	}
-	tt.Frame()
+	frame(tt)
 	mustFind(t, tt, "my-agent --stdio --verbose")
 	mustClick(t, tt, m.AiACPRemove("old-acp"))
-	tt.Frame()
+	frame(tt)
 	// The one being typed is kept as Save is pressed.
 	f.adding, f.command = true, "/usr/bin/other"
 	if !a.saveACP(m) {
@@ -158,7 +158,7 @@ func TestACPSheetCustomCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openACP()
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.AiACPRemove("other"))
 	if !a.saveACP(m) {
 		t.Fatal(a.acpForm.err)
@@ -183,7 +183,7 @@ func TestACPDetectedAgentNamesPane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	if a.conns[id].ai.agent != "acp:grok" {
 		t.Fatalf("saved ACP default opened %q", a.conns[id].ai.agent)
@@ -192,8 +192,8 @@ func TestACPDetectedAgentNamesPane(t *testing.T) {
 	if !tt.HasText("Grok") || tt.HasText(m.AiACP()) {
 		t.Fatalf("pane does not name the detected agent: %q", tt.Texts())
 	}
-	a.menu = dropMenu{key: "aiagent:" + strconv.Itoa(id), sub: -1}
-	tt.Frame()
+	a.menu = dropMenu{key: "aiagent:" + strconv.Itoa(id)}
+	frame(tt)
 	mustFind(t, tt, "x-acp")
 	mustFind(t, tt, m.AiBuiltin())
 	if scans.Load() != 0 {
@@ -220,21 +220,21 @@ func TestACPModelAndThinkingChips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.waitACP()
-	tt.Frame()
+	frame(tt)
 	got, _ := a.acpOptions(a.conns[id], s.AIACPAgents[0])
 	if probes.Load() != 1 || !reflect.DeepEqual(got, opts) {
 		t.Fatalf("before opening the model menu: probes %d, options %+v", probes.Load(), got)
 	}
-	a.menu = dropMenu{key: "acpmodel:" + strconv.Itoa(id), sub: -1}
-	tt.Frame()
+	a.menu = dropMenu{key: "acpmodel:" + strconv.Itoa(id)}
+	frame(tt)
 	waitFor(t, tt, "probe", func() bool { return tt.HasText("Sonnet") })
 	for _, s := range []string{"Opus", "Fast", m.AiThinkingLevel(), "High"} {
 		mustFind(t, tt, s)
 	}
 	mustClick(t, tt, "Sonnet")
-	tt.Frame()
+	frame(tt)
 	if got := a.Settings().AIACPAgents[0].Options; !reflect.DeepEqual(got, map[string]string{"model": "sonnet"}) {
 		t.Fatalf("kept %v", got)
 	}
@@ -246,10 +246,10 @@ func TestACPModelAndThinkingChips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.menu = dropMenu{key: "acpeffort:" + strconv.Itoa(other), sub: -1}
-	tt.Frame()
+	a.menu = dropMenu{key: "acpeffort:" + strconv.Itoa(other)}
+	frame(tt)
 	mustClick(t, tt, "Low")
-	tt.Frame()
+	frame(tt)
 	if probes.Load() != 1 || a.Settings().AIACPAgents[0].Options["effort"] != "low" {
 		t.Fatalf("probes %d options %v", probes.Load(), a.Settings().AIACPAgents[0].Options)
 	}

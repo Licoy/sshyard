@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -89,42 +91,67 @@ const railGrip = 7
 // railDivider is the line at the rail's left edge, with a handle over it
 // that takes no room of its own, and returns the rail's width. A drag only
 // previews the width in this window; it is saved once let go.
-func (a *App) railDivider(c *ui.Context, m locales.Messages, tok theme.Tokens) float32 {
-	a.backgroundSeparator(c, tok.GlassEdge, a.chromeFill(tok.Glass)).Width(1).FillHeight().Shrink(0)
-	grip := ui.Box(c.Key("rail-divider")).Absolute().Top(0).Bottom(0).Width(railGrip).
-		Cursor(ui.CursorResizeEW).Focusable().Role(ui.RoleSplitter).Label(m.RailResize()).Tooltip(m.RailResize()).
-		AlignItems(ui.Center)
-	delta := ui.Local(grip, "drag", func() float32 { return 0 })
-	dx, _, held := grip.Dragged()
-	// Kept past the limits, so that dragging back moves the line only once
-	// the pointer is over it again.
-	*delta -= dx
-	if grip.DoubleClicked() {
-		*delta = settings.RailWidthDefault - a.settings.RailWidth
-	} else if grip.Shortcut(0, ui.KeyLeft) {
-		*delta += theme.Space(1)
-	} else if grip.Shortcut(0, ui.KeyRight) {
-		*delta -= theme.Space(1)
+func (a *App) railDivider(m locales.Messages, tok theme.Tokens) (width func() float32) {
+	anew(func() style.Color { return a.chromeFill(tok.Glass) }, func(fill style.Color) {
+		a.backgroundSeparator(tok.GlassEdge, fill).Style(style.Width(1), style.Height(style.Fill), style.NoShrink(true))
+	})
+	// delta is how much wider a drag makes it. It is kept past the limits,
+	// so that dragging back moves the line only once the pointer is over it
+	// again.
+	delta, held := ui.NewSignal(float32(0)), ui.NewSignal(false)
+	width = func() float32 {
+		return min(max(a.settings.RailWidth+delta.Get(), settings.RailWidthMin), settings.RailWidthMax)
 	}
-	if grip.PressCanceled() {
-		*delta = 0
-	}
-	width := min(max(a.settings.RailWidth+*delta, settings.RailWidthMin), settings.RailWidthMax)
-	if !held && *delta != 0 {
-		*delta = 0
-		if width != a.settings.RailWidth {
-			st := a.settings
-			st.RailWidth = width
-			if err := a.ApplySettings(st); err != nil {
-				a.toast(func(m locales.Messages) ui.Toast { return ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"} })
-				width = a.settings.RailWidth
-			}
+	save := part(func() {
+		w := width()
+		delta.Set(0)
+		if w == a.settings.RailWidth {
+			return
 		}
+		st := a.settings
+		st.RailWidth = w
+		if err := a.ApplySettings(st); err != nil {
+			a.toast(func(m locales.Messages) ui.Toast { return ui.Toast{Title: m.ErrGeneric(err.Error()), Type: "error"} })
+		}
+		changes.Changed()
+	})
+	grip := ui.Box().Key("rail-divider").Focusable().Role(ui.RoleSplitter).Label(m.RailResize()).Tooltip(m.RailResize()).
+		Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(railGrip), style.Cursor(style.CursorResizeEW), style.Align(style.Center),
+			style.Dynamic(val(func() style.Attr { return style.Right(width() - (railGrip-1)/2) })))
+	var from float32
+	grip.OnPointer(func(ev ui.PointerEvent) {
+		switch {
+		case ev.Kind == ui.PointerPress && ev.Button == 0:
+			from = ev.Window.X
+			held.Set(true)
+			if ev.Clicks == 2 {
+				held.Set(false)
+				delta.Set(settings.RailWidthDefault - a.settings.RailWidth)
+				save()
+			}
+		case !held.Peek():
+		case ev.Kind == ui.PointerMove:
+			delta.Set(from - ev.Window.X)
+		case ev.Kind == ui.PointerRelease:
+			held.Set(false)
+			save()
+		case ev.Kind == ui.PointerCancel:
+			held.Set(false)
+			delta.Set(0)
+		}
+	})
+	for key, by := range map[ui.Key]float32{ui.KeyLeft: theme.Space(1), ui.KeyRight: -theme.Space(1)} {
+		grip.OnShortcut(0, key, func() {
+			delta.Set(by)
+			save()
+		})
 	}
-	grip.Right(width - (railGrip-1)/2)
-	if held || grip.Hovered() {
-		grip.Children(func() { ui.Box(c).Width(1).FillHeight().Background(tok.Accent) })
-	}
+	over := hoverOf(grip)
+	grip.Children(func() {
+		show(func() bool { return held.Get() || over() }, func() {
+			ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(tok.Accent))
+		})
+	})
 	return width
 }
 
@@ -134,40 +161,55 @@ func railIcon(width float32) float32 { return Small + (width-settings.RailWidthM
 // railView is the rail: the items the user did not hide, in their groups,
 // which scroll when the window is too short for them, and the bottom ones
 // under them. Its menu, and each item's, choose the items.
-func (a *App) railView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	width := a.railDivider(c, m, tok)
-	cn := a.focused()
-	top, bottom := railRows(a.settings.RailHidden)
-	rail := ui.Column(c.Key("rail")).Width(width).Shrink(0).FillHeight().Padding(theme.Space(2), 0).Gap(theme.Space(1)).
-		AlignItems(ui.Center).Background(a.chromeFill(tok.Glass))
-	rail.Children(func() {
-		ui.Scroll(c.Key("rail-tools")).Grow(1).Shrink(1).MinHeight(0).FillWidth().AlignItems(ui.Center).Gap(theme.Space(1)).Children(func() {
-			for i, id := range top {
-				if id == railSep {
-					ui.Box(c.Key("sep" + strconv.Itoa(i))).Width(railIcon(width)).Height(1).Shrink(0).MarginY(theme.Space(1)).Background(tok.Line)
-					continue
-				}
-				a.railButton(c, m, cn, id, width)
-			}
+func (a *App) railView(m locales.Messages, tok theme.Tokens) {
+	anew(a.railDivider(m, tok), func(width float32) {
+		top := func() []string { v, _ := railRows(a.settings.RailHidden); return v }
+		bottom := func() []string { _, v := railRows(a.settings.RailHidden); return v }
+		rail := ui.Column().Key("rail").Style(style.Width(width), style.NoShrink(true), style.Height(style.Fill), style.Padding(theme.Space(2), 0), style.Gap(theme.Space(1)), style.Align(style.Center), style.Dynamic(val(func() style.Attr { return style.Background(a.chromeFill(tok.Glass)) })))
+		rail.Children(func() {
+			ui.ScrollView().Key("rail-tools").Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.Space(1))).Children(func() {
+				rows(top, func(i int, id string) {
+					if id == railSep {
+						ui.Box().Key("sep"+strconv.Itoa(i)).Style(style.Width(railIcon(width)), style.Height(1), style.NoShrink(true), style.Margin(theme.Space(1), 0, theme.Space(1), 0), style.Background(tok.Line))
+						return
+					}
+					a.railButton(m, id, width)
+				})
+			})
+			rows(bottom, func(_ int, id string) {
+				a.railButton(m, id, width)
+			})
 		})
-		for _, id := range bottom {
-			a.railButton(c, m, cn, id, width)
-		}
+		a.contextMenu(rail, func() []menuEntry { return a.railEntries(m, "") })
 	})
-	a.contextMenu(rail, func() []menuEntry { return a.railEntries(m, "") })
 }
 
 // railButton is the rail's button of item id, which runs it on a click;
 // its menu hides it.
-func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string, width float32) {
-	var b IconButton
-	var do func()
+func (a *App) railButton(m locales.Messages, id string, width float32) {
+	size := railIcon(width)
+	el := liveIconButton(func() IconButton {
+		b, _ := a.railAction(m, id)
+		b.Size = size
+		return b
+	}, part(func() {
+		if _, do := a.railAction(m, id); do != nil {
+			do()
+		}
+	}))
+	el.Style(style.Padding((width-theme.Space(1.5)-size)/2), style.NoShrink(true))
+	a.contextMenu(el, func() []menuEntry { return a.railEntries(m, id) })
+}
+
+// railAction is the button of the rail's item id as things are, and what
+// it does.
+func (a *App) railAction(m locales.Messages, id string) (b IconButton, do func()) {
+	t, cn := a.ws.ActiveTab(), a.focused()
 	// A tool pane's toggle, lit while it is in this tab.
 	tool := func(k layout.Kind, ic, on *icons.Icon, label string) {
 		b = IconButton{Icon: ic, On: on, Label: label, Active: a.toolHere(k), Toggle: true}
 		do = func() { a.ToggleTool(k) }
 	}
-	t := a.ws.ActiveTab()
 	switch id {
 	case "monitor":
 		tool(layout.Monitor, icons.Monitor, icons.MonitorOn, m.SystemMonitor())
@@ -219,24 +261,15 @@ func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string,
 		}
 	case "logs":
 		tool(layout.Logs, icons.FileText, icons.FileTextOn, m.SessionLogs())
-		logging, failed := a.logCount()
-		if logging > 0 {
+		if logging, failed := a.logCount(); logging > 0 {
 			b.Prominent, b.Badge, b.BadgeDanger = true, strconv.Itoa(logging), failed
 		}
 	case "quick":
 		b, do = IconButton{Icon: icons.Quick, Label: m.QuickConnect()}, a.OpenQuickConnect
 	case "import":
 		b, do = IconButton{Icon: icons.Import, Label: m.ImportSSHConfig()}, func() { a.OpenImport(m, "") }
-	default:
-		return
 	}
-	b.Size = railIcon(width)
-	pad := (width - theme.Space(1.5) - b.Size) / 2
-	el := b.Show(c, "rail:"+id).Padding(pad).Shrink(0)
-	a.contextMenu(el, func() []menuEntry { return a.railEntries(m, id) })
-	if el.Clicked() && !b.Disabled {
-		do()
-	}
+	return b, do
 }
 
 // railEntries are the rail's menu: hiding item id, when it is the menu of
@@ -262,29 +295,29 @@ func (a *App) setRailShown(id string, on bool) {
 // hostToolPanel is the body of tool pane k on the focused session's host:
 // the monitor and the host's details as cards scrolling, the usage,
 // Docker and tmux as tables (the tmux list) that scroll themselves.
-func (a *App) hostToolPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, k layout.Kind) {
+func (a *App) hostToolPanel(m locales.Messages, tok theme.Tokens, k layout.Kind) {
 	switch k {
 	case layout.Usage, layout.Docker, layout.Tmux, layout.Services:
-		ui.Column(c.Key("panel")).Fill().MinHeight(0).Padding(theme.Space(3)).Gap(theme.Space(2.5)).Children(func() {
+		ui.Column().Key("panel").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.Padding(theme.Space(3)), style.Gap(theme.Space(2.5))).Children(func() {
 			switch k {
 			case layout.Usage:
-				a.usagePanel(c, m, tok)
+				a.usagePanel(m, tok)
 			case layout.Services:
-				a.servicesPanel(c, m, tok)
+				a.servicesPanel(m, tok)
 			case layout.Tmux:
-				a.tmuxPanel(c, m, tok)
+				a.tmuxPanel(m, tok)
 			default:
-				a.dockerPanel(c, m, tok)
+				a.dockerPanel(m, tok)
 			}
 		})
 		return
 	}
-	ui.Scroll(c.Key("panel")).Fill().MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().Padding(theme.Space(3)).Gap(theme.Space(2.5)).Children(func() {
+	ui.ScrollView().Key("panel").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Padding(theme.Space(3)), style.Gap(theme.Space(2.5))).Children(func() {
 			if k == layout.Monitor {
-				a.monitorPanel(c, m, tok)
+				a.monitorPanel(m, tok)
 			} else {
-				a.hostPanel(c, m, tok)
+				a.hostPanel(m, tok)
 			}
 		})
 	})
@@ -292,13 +325,13 @@ func (a *App) hostToolPanel(c *ui.Context, m locales.Messages, tok theme.Tokens,
 
 // panelCard is a card of a panel: a tile, a title and a muted note on
 // the right, over what fn builds.
-func (a *App) panelCard(c *ui.Context, tok theme.Tokens, key string, ic *icons.Icon, tint ui.Color, title, note string, fn func()) {
-	a.contentCard(c.Key(key), tok).FillWidth().Padding(theme.Space(3)).Gap(theme.Space(2.5)).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-			softTile(c, ic, tint, 22)
-			ui.Text(c, title).FontSize(theme.Body).FontWeight(600).Grow(1).Shrink(1).SingleLine()
+func (a *App) panelCard(tok theme.Tokens, key string, ic *icons.Icon, tint style.Color, title, note string, fn func()) {
+	a.contentCard(tok).Style(style.Width(style.Fill), style.Padding(theme.Space(3)), style.Gap(theme.Space(2.5))).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			softTile(ic, tint, 22)
+			ui.Text(title).Style(style.FontSize(theme.Body), style.FontWeight(600), style.Grow(1), style.Shrink(1), style.SingleLine(true))
 			if note != "" {
-				ui.Text(c, note).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+				ui.Text(note).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 			}
 		})
 		fn()
@@ -306,13 +339,13 @@ func (a *App) panelCard(c *ui.Context, tok theme.Tokens, key string, ic *icons.I
 }
 
 // panelNote is a quiet line in place of a panel's content.
-func panelNote(c *ui.Context, tok theme.Tokens, s string) {
-	ui.Text(c, s).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+func panelNote(tok theme.Tokens, s string) {
+	ui.Text(s).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
 }
 
 // barColor is the fill of a meter at pct: the accent, warning above 80%
 // and danger above 95%.
-func barColor(tok theme.Tokens, pct float64) ui.Color {
+func barColor(tok theme.Tokens, pct float64) style.Color {
 	switch {
 	case pct > 95:
 		return tok.Danger
@@ -323,35 +356,38 @@ func barColor(tok theme.Tokens, pct float64) ui.Color {
 }
 
 // meterBar is a capsule track filled to pct percent.
-func meterBar(c *ui.Context, tok theme.Tokens, pct float64) {
+func meterBar(tok theme.Tokens, pct float64) {
 	p := float32(min(max(pct, 0), 100))
-	ui.Row(c).FillWidth().Height(6).Shrink(0).Radius(3).Background(tok.Fill).Clip().Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(6), style.NoShrink(true), style.Radius(3), style.Background(tok.Fill), style.Overflow(style.Clip)).Children(func() {
 		if p > 0 {
-			ui.Box(c).WidthPercent(p).MinWidth(6).FillHeight().Radius(3).Background(barColor(tok, pct))
+			ui.Box().Style(style.Width(style.Percent(p)), style.MinWidth(6), style.Height(style.Fill), style.Radius(3), style.Background(barColor(tok, pct)))
 		}
 	})
 }
 
 // fact is a muted label over its value, a cell of a panel's grid.
-func fact(c *ui.Context, tok theme.Tokens, label, value, fam string) {
-	ui.Column(c).Gap(2).Grow(1).Basis(0).Shrink(1).MinWidth(0).Children(func() {
-		ui.Text(c, label).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-		v := ui.Text(c, value).FontSize(theme.Footnote).SingleLine()
-		if fam != "" {
-			v.Font(fam)
-		}
+func fact(tok theme.Tokens, label, value, fam string) {
+	ui.Column().Style(style.Gap(2), style.Grow(1), style.Basis(0), style.Shrink(1), style.MinWidth(0)).Children(func() {
+		ui.Text(label).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+		v := ui.Text(value).Style(style.FontSize(theme.Footnote), style.SingleLine(true))
+		v.Style(style.Dynamic(val(func() style.Attr {
+			if fam != "" {
+				return style.Of(style.Font(fam))
+			}
+			return style.Of()
+		})))
 	})
 }
 
 // facts lays out label, value pairs two to a row; an odd last pair
 // takes the whole row, for a long value.
-func facts(c *ui.Context, tok theme.Tokens, fam string, kv ...string) {
-	ui.Column(c).Gap(theme.Space(2.5)).FillWidth().Children(func() {
+func facts(tok theme.Tokens, fam string, kv ...string) {
+	ui.Column().Style(style.Gap(theme.Space(2.5)), style.Width(style.Fill)).Children(func() {
 		for i := 0; i+1 < len(kv); i += 4 {
-			ui.Row(c).Gap(theme.Space(3)).FillWidth().Children(func() {
-				fact(c, tok, kv[i], kv[i+1], fam)
+			ui.Row().Style(style.Gap(theme.Space(3)), style.Width(style.Fill)).Children(func() {
+				fact(tok, kv[i], kv[i+1], fam)
 				if i+3 < len(kv) {
-					fact(c, tok, kv[i+2], kv[i+3], fam)
+					fact(tok, kv[i+2], kv[i+3], fam)
 				}
 			})
 		}
@@ -376,14 +412,24 @@ func fmtDur(m locales.Messages, d time.Duration) string {
 	return m.DurDays(n(d/(24*time.Hour)), n(d%(24*time.Hour)/time.Hour))
 }
 
-// tickDur asks for the next frame when a duration since then shown by
-// fmtDur next changes.
-func tickDur(c *ui.Context, d time.Duration) {
+// tickDur has a duration since then that fmtDur shows read again when it
+// next changes, while get tells one over 0.
+func tickDur(get func() time.Duration) {
+	tick(func() time.Duration {
+		if d := get(); d > 0 {
+			return durWait(d)
+		}
+		return 0
+	})
+}
+
+// durWait is how long until d, growing, reads otherwise in fmtDur.
+func durWait(d time.Duration) time.Duration {
 	step := time.Minute
 	if d < time.Minute {
 		step = time.Second
 	}
-	c.After(step - d%step + 50*time.Millisecond)
+	return step - d%step + 50*time.Millisecond
 }
 
 // liveHost is h as saved now, or as the pane opened it when it is gone.
@@ -416,129 +462,188 @@ func (a *App) monitorConn(cn *conn) *conn {
 // monitorPanel is the focused session's host as its metrics read: the
 // system, then a card each for CPU, memory, network, disks, GPUs and
 // who is logged in.
-func (a *App) monitorPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	cn := a.focused()
-	if cn == nil {
-		panelNote(c, tok, m.InspectorEmpty())
-		return
-	}
-	h := a.liveHost(cn.host)
-	fam := a.termFamily()
-	dash := m.MetricsDash()
-	tc := a.monitorConn(cn)
-	var rd session.Reading
-	var detail session.FailDetail
-	reason := ""
-	connected := false
-	if tc != nil {
-		connected = tc.s.Status().State == session.Connected
-		if col := a.metricsCollector(tc); col != nil {
-			rd, reason = col.View()
-			detail = col.Detail()
+func (a *App) monitorPanel(m locales.Messages, tok theme.Tokens) {
+	type made struct{ cn, tc *conn }
+	anew(func() made {
+		cn := a.focused()
+		return made{cn, a.monitorConn(cn)}
+	}, func(v made) {
+		if v.cn == nil {
+			panelNote(tok, m.InspectorEmpty())
+			return
 		}
-	}
-	if isLocal(h.ID) {
-		panelNote(c, tok, m.MonitorLocal())
-		return
-	}
-	if !h.SSH() {
-		panelNote(c, tok, m.MonitorStream())
-		return
-	}
-	a.panelCard(c, tok, "sys", icons.Host, hostTint(tok, h), m.SysSection(), "", func() {
-		osName, lat, up := dash, dash, dash
-		if rd.OSName != "" {
-			osName = rd.OSName
-		} else if rd.OS != "" {
-			osName = rd.OS
-		}
-		if tc != nil && connected {
-			d, ok := tc.s.Latency()
-			lat = latencyValue(m, d, ok)
-			if !tc.up.IsZero() {
-				d := c.Now().Sub(tc.up)
-				up = fmtDur(m, d)
-				tickDur(c, d)
+		h := func() assets.Host { return a.liveHost(v.cn.host) }
+		anew(func() string {
+			switch h := h(); {
+			case isLocal(h.ID):
+				return m.MonitorLocal()
+			case !h.SSH():
+				return m.MonitorStream()
 			}
-		}
-		kv := []string{m.FieldHost(), a.pv(h.Label()), m.SysOS(), osName, m.SysLatency(), lat, m.SysConnectedFor(), up}
-		// A BSD release already names its kernel.
-		if rd.Kernel != "" && !strings.Contains(osName, rd.Kernel) {
-			kv = append(kv, m.SysKernel(), rd.Kernel)
-		}
-		facts(c, tok, fam, append(kv, m.SysAddress(), a.pv(h.Target()))...)
+			return ""
+		}, func(note string) {
+			if note != "" {
+				panelNote(tok, note)
+				return
+			}
+			a.monitorCards(m, tok, h, v.tc)
+		})
 	})
-	switch {
-	case tc == nil:
-		panelNote(c, tok, m.MonitorNoTerminal())
-		return
-	case !a.metricsWanted(h):
-		ui.Column(c).Gap(8).Children(func() {
-			panelNote(c, tok, m.MonitorOff())
-			if pill(c, m.OpenSettings(), false, false, false) {
-				a.openSettings(prefMonitoring)
-			}
-		})
-		return
-	case !connected:
-		panelNote(c, tok, m.MonitorNotConnected())
-		return
-	case reason != "":
-		why := metricsReason(m, reason)
-		if why == "" {
-			why = m.MetricsUnavailable()
-		}
-		ui.Column(c).Gap(8).Children(func() {
-			panelNote(c, tok, why)
-			if more := metricsDetail(m, detail); more != "" {
-				panelNote(c, tok, more)
-			}
-			if pill(c, m.MetricsRetry(), false, false, false) {
-				if col := a.metricsCollector(tc); col != nil {
-					a.retryMetrics(col)
-				}
-			}
-		})
-		return
-	case !rd.CPUOK && !rd.MemOK && !rd.NetOK && len(rd.Vols) == 0:
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			panelNote(c, tok, m.MonitorWaiting())
-		})
-		return
-	}
-	a.cpuCard(c, m, tok, fam, rd)
-	a.memCard(c, m, tok, fam, rd)
-	a.netCard(c, m, tok, fam, rd)
-	a.diskCard(c, m, tok, fam, rd)
-	if len(rd.GPUs) > 0 {
-		a.gpuCard(c, m, tok, fam, rd)
-	}
-	if rd.LoginsOK {
-		a.loginCard(c, m, tok, fam, rd)
-	}
 }
 
-func (a *App) cpuCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
+// monitorCards are what monitorPanel shows of the host h, read through the
+// terminal tc, nil for none.
+func (a *App) monitorCards(m locales.Messages, tok theme.Tokens, h func() assets.Host, tc *conn) {
+	c := ui.Current()
+	dash := m.MetricsDash()
+	connected := func() bool { return tc != nil && tc.s.Status().State == session.Connected }
+	view := func() (session.Reading, string) {
+		if tc != nil {
+			if col := a.metricsCollector(tc); col != nil {
+				return col.View()
+			}
+		}
+		return session.Reading{}, ""
+	}
+	reading := computed(func() session.Reading { rd, _ := view(); return rd })
+	reason := func() string { _, why := view(); return why }
+	up := func() time.Duration {
+		if !connected() || tc.up.IsZero() {
+			return 0
+		}
+		return c.Now().Sub(tc.up)
+	}
+	anew(func() style.Color { return hostTint(tok, h()) }, func(tint style.Color) {
+		a.panelCard(tok, "sys", icons.Host, tint, m.SysSection(), "", func() {
+			tickDur(up)
+			type made struct {
+				fam string
+				kv  []string
+			}
+			anewValue(func() made {
+				rd := reading()
+				osName, lat, since := cmp.Or(rd.OSName, rd.OS, dash), dash, dash
+				if connected() {
+					d, ok := tc.s.Latency()
+					lat = latencyValue(m, d, ok)
+					if !tc.up.IsZero() {
+						since = fmtDur(m, up())
+					}
+				}
+				kv := []string{m.FieldHost(), a.pv(h().Label()), m.SysOS(), osName, m.SysLatency(), lat, m.SysConnectedFor(), since}
+				// A BSD release already names its kernel.
+				if rd.Kernel != "" && !strings.Contains(osName, rd.Kernel) {
+					kv = append(kv, m.SysKernel(), rd.Kernel)
+				}
+				return made{a.termFamily(), append(kv, m.SysAddress(), a.pv(h().Target()))}
+			}, func(v made) {
+				facts(tok, v.fam, v.kv...)
+			})
+		})
+	})
+	anew(func() int {
+		rd := reading()
+		switch {
+		case tc == nil:
+			return 1
+		case !a.metricsWanted(h()):
+			return 2
+		case !connected():
+			return 3
+		case reason() != "":
+			return 4
+		case !rd.CPUOK && !rd.MemOK && !rd.NetOK && len(rd.Vols) == 0:
+			return 5
+		}
+		return 0
+	}, func(v int) {
+		switch v {
+		case 1: // no terminal on it
+			panelNote(tok, m.MonitorNoTerminal())
+		case 2: // turned off
+			ui.Column().Style(style.Gap(8)).Children(func() {
+				panelNote(tok, m.MonitorOff())
+				pill(m.OpenSettings(), false, false, false, func() {
+					a.openSettings(prefMonitoring)
+				})
+			})
+		case 3: // not connected
+			panelNote(tok, m.MonitorNotConnected())
+		case 4: // could not be read
+			ui.Column().Style(style.Gap(8)).Children(func() {
+				anew(func() string { return cmp.Or(metricsReason(m, reason()), m.MetricsUnavailable()) }, func(why string) {
+					panelNote(tok, why)
+				})
+				anew(func() string {
+					if col := a.metricsCollector(tc); col != nil {
+						return metricsDetail(m, col.Detail())
+					}
+					return ""
+				}, func(more string) {
+					if more != "" {
+						panelNote(tok, more)
+					}
+				})
+				pill(m.MetricsRetry(), false, false, false, func() {
+					if col := a.metricsCollector(tc); col != nil {
+						a.retryMetrics(col)
+					}
+				})
+			})
+		case 5: // no reading yet
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				panelNote(tok, m.MonitorWaiting())
+			})
+		case 0:
+			anewValue(func() (v struct {
+				fam string
+				rd  session.Reading
+			}) {
+				v.fam, v.rd = a.termFamily(), reading()
+				return v
+			}, func(v struct {
+				fam string
+				rd  session.Reading
+			}) {
+				a.cpuCard(m, tok, v.fam, v.rd)
+				a.memCard(m, tok, v.fam, v.rd)
+				a.netCard(m, tok, v.fam, v.rd)
+				a.diskCard(m, tok, v.fam, v.rd)
+				if len(v.rd.GPUs) > 0 {
+					a.gpuCard(m, tok, v.fam, v.rd)
+				}
+				if v.rd.LoginsOK {
+					a.loginCard(m, tok, v.fam, v.rd)
+				}
+			})
+		}
+	})
+}
+
+func (a *App) cpuCard(m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
 	note := ""
 	if n := len(rd.Cores); n > 0 && rd.CPUCount > n {
 		note = m.CpuCoresShown(strconv.Itoa(n), strconv.Itoa(rd.CPUCount))
 	} else if n > 0 {
 		note = m.CpuCores(n)
 	}
-	a.panelCard(c, tok, "cpu", icons.CPU, tok.TintAt(0), "CPU", note, func() {
+	a.panelCard(tok, "cpu", icons.CPU, tok.TintAt(0), "CPU", note, func() {
 		pct := m.MetricsDash()
 		if rd.CPUOK {
 			pct = fmtPct(rd.CPU)
 		}
-		ui.Row(c).Gap(12).AlignItems(ui.Center).FillWidth().Children(func() {
-			big := ui.Text(c, pct).Font(fam).FontSize(theme.Title1).FontWeight(600).SingleLine().Shrink(0)
-			if rd.CPUOK {
-				big.TextColor(barColor(tok, rd.CPU))
-			}
-			ui.Column(c).Gap(6).Grow(1).Shrink(1).Children(func() {
-				ui.Text(c, m.CpuUsage()).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-				meterBar(c, tok, rd.CPU)
+		ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			big := ui.Text(pct).Style(style.Font(fam), style.FontSize(theme.Title1), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+			big.Style(style.Dynamic(val(func() style.Attr {
+				if rd.CPUOK {
+					return style.Of(style.TextColor(barColor(tok, rd.CPU)))
+				}
+				return style.Of()
+			})))
+			ui.Column().Style(style.Gap(6), style.Grow(1), style.Shrink(1)).Children(func() {
+				ui.Text(m.CpuUsage()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+				meterBar(tok, rd.CPU)
 			})
 		})
 		if len(rd.Cores) > 0 {
@@ -548,11 +653,11 @@ func (a *App) cpuCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam s
 			lines := min(8, (len(rd.Cores)+31)/32)
 			per := (len(rd.Cores) + lines - 1) / lines
 			h := max(12, 32-8*float32(lines-1))
-			ui.Column(c.Key("cores")).FillWidth().Gap(4).Children(func() {
+			ui.Column().Key("cores").Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 				for l := 0; l < lines; l++ {
-					ui.Row(c).Height(h).FillWidth().Gap(2).Children(func() {
+					ui.Row().Style(style.Height(h), style.Width(style.Fill), style.Gap(2)).Children(func() {
 						for i := l * per; i < min((l+1)*per, len(rd.Cores)); i++ {
-							coreBar(c, m, tok, i, rd.Cores[i])
+							coreBar(m, tok, i, rd.Cores[i])
 						}
 					})
 				}
@@ -562,130 +667,130 @@ func (a *App) cpuCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam s
 		if rd.LoadOK {
 			load = fmtLoad(rd.Load1) + "  " + fmtLoad(rd.Load5) + "  " + fmtLoad(rd.Load15)
 		}
-		ui.Row(c).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.LoadAverage()).FontSize(theme.Caption).TextColor(tok.TextMuted).Grow(1).Shrink(1).SingleLine()
-			ui.Text(c, load).Font(fam).FontSize(theme.Footnote).SingleLine()
+		ui.Row().Style(style.Gap(8), style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			ui.Text(m.LoadAverage()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.Grow(1), style.Shrink(1), style.SingleLine(true))
+			ui.Text(load).Style(style.Font(fam), style.FontSize(theme.Footnote), style.SingleLine(true))
 		})
 	})
 }
 
 // coreBar is core i's bar in the CPU card, filled from the bottom.
-func coreBar(c *ui.Context, m locales.Messages, tok theme.Tokens, i int, core session.Core) {
+func coreBar(m locales.Messages, tok theme.Tokens, i int, core session.Core) {
 	p := m.MetricsDash()
 	if core.OK {
 		p = fmtPct(core.Pct)
 	}
 	tip := m.MetricsCore(strconv.Itoa(i), p)
-	ui.Column(c).Grow(1).Basis(0).MinWidth(2).FillHeight().Radius(2).Background(tok.Fill).Clip().Justify(ui.End).
+	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(2), style.Height(style.Fill), style.Radius(2), style.Background(tok.Fill), style.Overflow(style.Clip), style.Justify(style.End)).
 		Label(tip).Tooltip(tip).Children(func() {
 		if core.OK && core.Pct > 0 {
-			ui.Box(c).FillWidth().HeightPercent(float32(min(core.Pct, 100))).Background(barColor(tok, core.Pct))
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Percent(float32(min(core.Pct, 100)))), style.Background(barColor(tok, core.Pct)))
 		}
 	})
 }
 
 // usageRow is a meter with its label, its percent and what is used of
 // how much under it.
-func usageRow(c *ui.Context, tok theme.Tokens, fam, label string, pct float64, ok bool, detail string) {
-	ui.Column(c).Gap(5).FillWidth().Children(func() {
-		ui.Row(c).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).Font(fam).FontSize(theme.Footnote).FontWeight(500).Grow(1).Shrink(1).SingleLine()
+func usageRow(tok theme.Tokens, fam, label string, pct float64, ok bool, detail string) {
+	ui.Column().Style(style.Gap(5), style.Width(style.Fill)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			ui.Text(label).Style(style.Font(fam), style.FontSize(theme.Footnote), style.FontWeight(500), style.Grow(1), style.Shrink(1), style.SingleLine(true))
 			p := "—"
 			col := tok.TextMuted
 			if ok {
 				p, col = fmtPct(pct), barColor(tok, pct)
 			}
-			ui.Text(c, p).Font(fam).FontSize(theme.Footnote).FontWeight(600).TextColor(col).SingleLine()
+			ui.Text(p).Style(style.Font(fam), style.FontSize(theme.Footnote), style.FontWeight(600), style.TextColor(col), style.SingleLine(true))
 		})
-		meterBar(c, tok, pct)
+		meterBar(tok, pct)
 		if detail != "" {
-			ui.Text(c, detail).Font(fam).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+			ui.Text(detail).Style(style.Font(fam), style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 		}
 	})
 }
 
-func (a *App) memCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
-	a.panelCard(c, tok, "mem", icons.Memory, tok.TintAt(3), m.MemorySection(), "", func() {
+func (a *App) memCard(m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
+	a.panelCard(tok, "mem", icons.Memory, tok.TintAt(3), m.MemorySection(), "", func() {
 		if !rd.MemOK {
-			panelNote(c, tok, m.NoData())
+			panelNote(tok, m.NoData())
 			return
 		}
-		usageRow(c, tok, fam, m.MemRAM(), rd.MemPct, true, fmtKB(rd.MemUsedKB)+" / "+fmtKB(rd.MemTotalKB))
+		usageRow(tok, fam, m.MemRAM(), rd.MemPct, true, fmtKB(rd.MemUsedKB)+" / "+fmtKB(rd.MemTotalKB))
 		if rd.SwapTotalKB > 0 {
-			usageRow(c, tok, fam, m.MemSwap(), rd.SwapPct, true, fmtKB(rd.SwapUsedKB)+" / "+fmtKB(rd.SwapTotalKB))
+			usageRow(tok, fam, m.MemSwap(), rd.SwapPct, true, fmtKB(rd.SwapUsedKB)+" / "+fmtKB(rd.SwapTotalKB))
 		}
 	})
 }
 
 // rates is a sent and a received rate, each after its arrow.
-func rates(c *ui.Context, tok theme.Tokens, fam string, up, down string) {
-	ui.Row(c).Gap(10).Shrink(0).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Sent.SVG).Size(12, 12).TextColor(tok.Success)
-			ui.Text(c, up).Font(fam).FontSize(theme.Footnote).TextColor(tok.Success).SingleLine()
+func rates(tok theme.Tokens, fam string, up, down string) {
+	ui.Row().Style(style.Gap(10), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Gap(2), style.Align(style.Center)).Children(func() {
+			ui.Icon(icons.Sent.SVG).Style(style.Width(12), style.Height(12), style.TextColor(tok.Success))
+			ui.Text(up).Style(style.Font(fam), style.FontSize(theme.Footnote), style.TextColor(tok.Success), style.SingleLine(true))
 		})
-		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Received.SVG).Size(12, 12).TextColor(tok.Accent)
-			ui.Text(c, down).Font(fam).FontSize(theme.Footnote).TextColor(tok.Accent).SingleLine()
+		ui.Row().Style(style.Gap(2), style.Align(style.Center)).Children(func() {
+			ui.Icon(icons.Received.SVG).Style(style.Width(12), style.Height(12), style.TextColor(tok.Accent))
+			ui.Text(down).Style(style.Font(fam), style.FontSize(theme.Footnote), style.TextColor(tok.Accent), style.SingleLine(true))
 		})
 	})
 }
 
-func (a *App) netCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
-	a.panelCard(c, tok, "net", icons.Network, tok.TintAt(2), m.NetworkSection(), "", func() {
+func (a *App) netCard(m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
+	a.panelCard(tok, "net", icons.Network, tok.TintAt(2), m.NetworkSection(), "", func() {
 		if len(rd.NICs) == 0 {
-			panelNote(c, tok, m.NoData())
+			panelNote(tok, m.NoData())
 			return
 		}
-		ui.Column(c).Gap(2).FillWidth().Children(func() {
+		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
 			for _, n := range rd.NICs {
 				up, down := m.MetricsDash(), m.MetricsDash()
 				if n.OK {
 					up, down = fmtRate(n.Up), fmtRate(n.Down)
 				}
 				line := nicLine(m, n)
-				ui.Row(c).Gap(8).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).Background(tok.Fill).AlignItems(ui.Center).Label(line).Children(func() {
-					ui.Text(c, n.Name).Font(fam).FontSize(theme.Footnote).Grow(1).Shrink(1).SingleLine()
-					rates(c, tok, fam, up, down)
+				ui.Row().Style(style.Gap(8), style.Width(style.Fill), style.Padding(5, 8), style.Radius(theme.RadiusSmall), style.Background(tok.Fill), style.Align(style.Center)).Label(line).Children(func() {
+					ui.Text(n.Name).Style(style.Font(fam), style.FontSize(theme.Footnote), style.Grow(1), style.Shrink(1), style.SingleLine(true))
+					rates(tok, fam, up, down)
 				})
 			}
 		})
 	})
 }
 
-func (a *App) diskCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
-	a.panelCard(c, tok, "disk", icons.Disk, tok.TintAt(1), m.DisksSection(), "", func() {
+func (a *App) diskCard(m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
+	a.panelCard(tok, "disk", icons.Disk, tok.TintAt(1), m.DisksSection(), "", func() {
 		if len(rd.Vols) == 0 {
-			panelNote(c, tok, m.NoData())
+			panelNote(tok, m.NoData())
 			return
 		}
 		for _, v := range rd.Vols {
-			usageRow(c, tok, fam, v.Mount, v.Pct, true, fmtKB(v.UsedKB)+" / "+fmtKB(v.TotalKB))
+			usageRow(tok, fam, v.Mount, v.Pct, true, fmtKB(v.UsedKB)+" / "+fmtKB(v.TotalKB))
 		}
 	})
 }
 
-func (a *App) gpuCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
-	a.panelCard(c, tok, "gpu", icons.GPU, tok.TintAt(4), m.GpuSection(), "", func() {
+func (a *App) gpuCard(m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
+	a.panelCard(tok, "gpu", icons.GPU, tok.TintAt(4), m.GpuSection(), "", func() {
 		for i, g := range rd.GPUs {
 			_, mem, temp := gpuBits(m, g)
-			usageRow(c, tok, fam, "GPU "+strconv.Itoa(i), float64(g.Util), g.UtilOK, mem+" · "+temp)
+			usageRow(tok, fam, "GPU "+strconv.Itoa(i), float64(g.Util), g.UtilOK, mem+" · "+temp)
 		}
 		if rd.GPUProcsOK {
-			gpuProcs(c, m, tok, fam, rd)
+			gpuProcs(m, tok, fam, rd)
 		}
 	})
 }
 
 // gpuProcs is the processes holding GPU memory: each with its GPU, its
 // pid and how much it holds.
-func gpuProcs(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
+func gpuProcs(m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
 	if rd.GPUProcCount == 0 {
-		panelNote(c, tok, m.GpuProcsNone())
+		panelNote(tok, m.GpuProcsNone())
 		return
 	}
-	ui.Text(c, m.GpuProcesses(rd.GPUProcCount)).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-	ui.Column(c).Gap(2).FillWidth().Children(func() {
+	ui.Text(m.GpuProcesses(rd.GPUProcCount)).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+	ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
 		for _, p := range rd.GPUProcs {
 			name, mem := m.MetricsDash(), m.MetricsDash()
 			if p.Name != "" {
@@ -698,12 +803,12 @@ func gpuProcs(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, r
 			if p.GPU >= 0 {
 				meta = "GPU " + strconv.Itoa(p.GPU) + " · " + meta
 			}
-			ui.Row(c).Gap(8).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).Background(tok.Fill).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Text(c, name).Font(fam).FontSize(theme.Footnote).SingleLine()
-					ui.Text(c, meta).Font(fam).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+			ui.Row().Style(style.Gap(8), style.Width(style.Fill), style.Padding(5, 8), style.Radius(theme.RadiusSmall), style.Background(tok.Fill), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+					ui.Text(name).Style(style.Font(fam), style.FontSize(theme.Footnote), style.SingleLine(true))
+					ui.Text(meta).Style(style.Font(fam), style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 				})
-				ui.Text(c, mem).Font(fam).FontSize(theme.Footnote).FontWeight(600).SingleLine().Shrink(0)
+				ui.Text(mem).Style(style.Font(fam), style.FontSize(theme.Footnote), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 			})
 		}
 	})
@@ -711,29 +816,32 @@ func gpuProcs(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, r
 
 // loginCard is who is logged in on the host: each session's user and
 // line, where it came from and since when, as the server says.
-func (a *App) loginCard(c *ui.Context, m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
-	a.panelCard(c, tok, "logins", icons.Logins, tok.TintAt(5), m.LoginSection(), m.LoginCount(rd.LoginCount), func() {
+func (a *App) loginCard(m locales.Messages, tok theme.Tokens, fam string, rd session.Reading) {
+	a.panelCard(tok, "logins", icons.Logins, tok.TintAt(5), m.LoginSection(), m.LoginCount(rd.LoginCount), func() {
 		if len(rd.Logins) == 0 {
-			panelNote(c, tok, m.LoginsNone())
+			panelNote(tok, m.LoginsNone())
 			return
 		}
-		ui.Column(c).Gap(2).FillWidth().Children(func() {
+		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
 			for _, l := range rd.Logins {
-				var detail []string
-				if l.From != "" {
-					detail = append(detail, a.pv(l.From))
+				detail := func() []string {
+					var detail []string
+					if l.From != "" {
+						detail = append(detail, a.pv(l.From))
+					}
+					if l.When != "" {
+						detail = append(detail, l.When)
+					}
+					return detail
 				}
-				if l.When != "" {
-					detail = append(detail, l.When)
-				}
-				ui.Row(c).Gap(8).FillWidth().Padding(5, 8).Radius(theme.RadiusSmall).Background(tok.Fill).AlignItems(ui.Center).Children(func() {
-					ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-						ui.Text(c, a.pv(l.User)).FontSize(theme.Footnote).FontWeight(500).SingleLine()
-						if len(detail) > 0 {
-							ui.Text(c, strings.Join(detail, " · ")).Font(fam).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-						}
+				ui.Row().Style(style.Gap(8), style.Width(style.Fill), style.Padding(5, 8), style.Radius(theme.RadiusSmall), style.Background(tok.Fill), style.Align(style.Center)).Children(func() {
+					ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+						ui.Text(val(func() string { return a.pv(l.User) })).Style(style.FontSize(theme.Footnote), style.FontWeight(500), style.SingleLine(true))
+						show(func() bool { return len(detail()) > 0 }, func() {
+							ui.Text(val(func() string { return strings.Join(detail(), " · ") })).Style(style.Font(fam), style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+						})
 					})
-					ui.Text(c, l.Line).Font(fam).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(0)
+					ui.Text(l.Line).Style(style.Font(fam), style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				})
 			}
 		})
@@ -769,55 +877,67 @@ func (a *App) authText(m locales.Messages, h assets.Host) string {
 
 // hostPanel is the host of the focused session (or the one chosen in the
 // sidebar): who it is, how it is reached, and what to do with it.
-func (a *App) hostPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
-	var h assets.Host
-	ok := false
-	if cn := a.focused(); cn != nil {
-		h, ok = a.liveHost(cn.host), true
-	} else if id := a.selectedHost(); id != "" {
-		h, ok = a.store.Get(id)
+func (a *App) hostPanel(m locales.Messages, tok theme.Tokens) {
+	type made struct {
+		h  assets.Host
+		ok bool
 	}
-	if !ok {
-		panelNote(c, tok, m.InspectorEmpty())
-		return
-	}
+	anewValue(func() (v made) {
+		if cn := a.focused(); cn != nil {
+			return made{a.liveHost(cn.host), true}
+		}
+		if id := a.selectedHost(); id != "" {
+			v.h, v.ok = a.store.Get(id)
+		}
+		return v
+	}, func(v made) {
+		if !v.ok {
+			panelNote(tok, m.InspectorEmpty())
+			return
+		}
+		a.hostDetails(m, tok, v.h)
+	})
+}
+
+// hostDetails is hostPanel's host h.
+func (a *App) hostDetails(m locales.Messages, tok theme.Tokens, h assets.Host) {
 	temp, local := isTemp(h.ID), isLocal(h.ID)
-	a.contentCard(c.Key("hosthero"), tok).FillWidth().Padding(theme.Space(3)).Gap(theme.Space(3)).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).FillWidth().Children(func() {
-			hostAvatar(c, tok, h, 36)
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, a.pv(h.Label())).FontSize(theme.Title3).FontWeight(600).SingleLine().Shrink(1)
+	a.contentCard(tok).Style(style.Width(style.Fill), style.Padding(theme.Space(3)), style.Gap(theme.Space(3))).Children(func() {
+		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			hostAvatar(tok, h, 36)
+			ui.Column().Style(style.Gap(2), style.Grow(1), style.Shrink(1)).Children(func() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+					ui.Text(val(func() string { return a.pv(h.Label()) })).Style(style.FontSize(theme.Title3), style.FontWeight(600), style.SingleLine(true), style.Shrink(1))
 					if temp {
-						tempBadge(c, m, tok)
+						tempBadge(m, tok)
 					}
 				})
-				ui.Text(c, a.pv(h.Target())).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+				ui.Text(val(func() string { return a.pv(h.Target()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
 			})
 		})
-		ui.Row(c).Gap(2).AlignItems(ui.Center).FillWidth().Children(func() {
-			if pill(c, m.Connect(), true, false, false) {
+		ui.Row().Style(style.Gap(2), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			pill(m.Connect(), true, false, false, func() {
 				a.Connect(h.ID, openAt{})
-			}
-			ui.Spacer(c)
-			if (IconButton{Icon: icons.Folder, Label: m.OpenFiles(), Disabled: local || !h.SSH()}).Clicked(c, "hfiles") {
+			})
+			ui.Spacer()
+			IconButton{Icon: icons.Folder, Label: m.OpenFiles(), Disabled: local || !h.SSH()}.Show(func() {
 				a.OpenFiles(h.ID, openAt{}, nil)
-			}
+			})
 			fav := m.AddFavorite()
 			if h.Favorite {
 				fav = m.RemoveFavorite()
 			}
-			if (IconButton{Icon: icons.Star, On: icons.StarOn, Label: fav, Active: h.Favorite, Toggle: true, Disabled: temp || local}).Clicked(c, "hfav") {
+			IconButton{Icon: icons.Star, On: icons.StarOn, Label: fav, Active: h.Favorite, Toggle: true, Disabled: temp || local}.Show(func() {
 				a.store.SetFavorite(h.ID, !h.Favorite)
-			}
-			if (IconButton{Icon: icons.Edit, Label: m.EditHost(), Disabled: temp || local}).Clicked(c, "hedit") {
+			})
+			IconButton{Icon: icons.Edit, Label: m.EditHost(), Disabled: temp || local}.Show(func() {
 				hh := h
 				a.openEditor(&hh)
-			}
+			})
 		})
 	})
 	if local {
-		panelNote(c, tok, m.LocalTerminalNote())
+		panelNote(tok, m.LocalTerminalNote())
 		return
 	}
 	dash := m.MetricsDash()
@@ -827,73 +947,127 @@ func (a *App) hostPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		}
 		return s
 	}
-	proxy := m.ProxyNone()
-	if px, ok := a.proxyOf(h); ok {
-		proxy = px.Name
-	}
-	var jumps []string
-	path, _ := a.store.JumpPath(h.ID)
-	for _, j := range path {
-		jumps = append(jumps, a.hostLabel(j.ID))
-	}
-	panes := a.sysDesktops[h.ID]
-	for _, o := range a.conns {
-		if o.fw == nil && o.host.ID == h.ID {
-			panes++
+	proxy := func() string {
+		proxy := m.ProxyNone()
+		if px, ok := a.proxyOf(h); ok {
+			proxy = px.Name
 		}
+		return proxy
 	}
-	a.panelCard(c, tok, "hostinfo", icons.Proxy, tok.TintAt(7), m.ConnectionSection(), "", func() {
+	jumps := func() string {
+		var names []string
+		path, _ := a.store.JumpPath(h.ID)
+		for _, j := range path {
+			names = append(names, a.hostLabel(j.ID))
+		}
+		return strings.Join(names, " → ")
+	}
+	panes := func() int {
+		panes := a.sysDesktops[h.ID]
+		for _, o := range a.conns {
+			if o.fw == nil && o.host.ID == h.ID {
+				panes++
+			}
+		}
+		return panes
+	}
+	a.panelCard(tok, "hostinfo", icons.Proxy, tok.TintAt(7), m.ConnectionSection(), "", func() {
 		if h.IsRDP() {
-			a.desktopFacts(c, m, tok, h, proxy, strings.Join(jumps, " → "), panes, or)
+			{
+				type made struct {
+					a string
+					b int
+					c string
+				}
+				anew(func() made { return made{proxy(), panes(), jumps()} }, func(v made) {
+					a.desktopFacts(m, tok, h, v.a, v.c, v.b, or)
+				})
+			}
 			return
 		}
 		if !h.SSH() {
-			a.streamFacts(c, m, tok, h, proxy, panes, or)
-			a.antiIdleFact(c, m, tok, h)
+			{
+				type made struct {
+					a string
+					b int
+				}
+				anew(func() made { return made{proxy(), panes()} }, func(v made) {
+					a.streamFacts(m, tok, h, v.a, v.b, or)
+				})
+			}
+			a.antiIdleFact(m, tok, h)
 			return
 		}
-		facts(c, tok, "",
-			m.SysAddress(), a.pv(h.Address), m.FieldPort(), strconv.Itoa(h.Port),
-			m.FieldUser(), or(h.User), m.FieldGroup(), or(h.Group),
-			m.FieldProxy(), proxy, m.OpenPanes(), strconv.Itoa(panes))
-		ui.Column(c).Gap(2).FillWidth().Children(func() {
-			ui.Text(c, m.FieldAuth()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			ui.Text(c, a.authText(m, h)).FontSize(theme.Footnote)
+		{
+			type made struct {
+				a string
+				b string
+				c string
+			}
+			anew(func() made { return made{a.pv(h.Address), proxy(), strconv.Itoa(panes())} }, func(v made) {
+				facts(tok, "",
+					m.SysAddress(), v.a, m.FieldPort(), strconv.Itoa(h.Port),
+					m.FieldUser(), or(h.User), m.FieldGroup(), or(h.Group),
+					m.FieldProxy(), v.b, m.OpenPanes(), v.c)
+			})
+		}
+		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
+			ui.Text(m.FieldAuth()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			ui.Text(val(func() string { return a.authText(m, h) })).Style(style.FontSize(theme.Footnote))
 		})
-		ui.Column(c).Gap(2).FillWidth().Children(func() {
-			ui.Text(c, m.JumpHosts()).FontSize(theme.Caption).TextColor(tok.TextMuted)
-			ui.Text(c, or(strings.Join(jumps, " → "))).FontSize(theme.Footnote)
+		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
+			ui.Text(m.JumpHosts()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+			ui.Text(val(func() string { return or(jumps()) })).Style(style.FontSize(theme.Footnote))
 		})
-		a.antiIdleFact(c, m, tok, h)
+		a.antiIdleFact(m, tok, h)
 	})
-	a.renewalPanel(c, m, tok, h)
+	a.renewalPanel(m, tok, h)
 }
 
 // renewalPanel is the card of the host's provider, subscription and note,
 // shown while it keeps any of them.
-func (a *App) renewalPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, h assets.Host) {
+func (a *App) renewalPanel(m locales.Messages, tok theme.Tokens, h assets.Host) {
+	c := ui.Current()
 	if h.Provider == "" && !h.Renewal.On() && h.Note == "" {
 		return
 	}
-	a.panelCard(c, tok, "hostrenewal", icons.Renewal, tok.TintAt(2), m.RenewalSection(), "", func() {
-		item := func(label, value string, col ui.Color) {
-			ui.Column(c).Gap(2).FillWidth().Children(func() {
-				ui.Text(c, label).FontSize(theme.Caption).TextColor(tok.TextMuted)
-				t := ui.Text(c, value).FontSize(theme.Footnote)
-				if col != (ui.Color{}) {
-					t.TextColor(col)
-				}
+	a.panelCard(tok, "hostrenewal", icons.Renewal, tok.TintAt(2), m.RenewalSection(), "", func() {
+		item := func(label, value string, col style.Color) {
+			ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
+				ui.Text(label).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+				t := ui.Text(value).Style(style.FontSize(theme.Footnote))
+				t.Style(style.Dynamic(val(func() style.Attr {
+					if col != (style.Color{}) {
+						return style.Of(style.TextColor(col))
+					}
+					return style.Of()
+				})))
 			})
 		}
 		if h.Provider != "" {
-			item(m.FieldProvider(), h.Provider, ui.Color{})
+			item(m.FieldProvider(), h.Provider, style.Color{})
 		}
-		if line, col, ok := renewalLine(m, tok, h.Renewal, c.Now()); ok {
-			item(m.RenewalNext(), line, col)
-			item(m.RenewalRemind(), remindLabel(m, h.Renewal.Remind), ui.Color{})
-		}
+		show(func() bool {
+			_, _, ok := renewalLine(m, tok, h.Renewal, c.Now())
+			return ok
+		}, func() {
+			line := func() string { v, _, _ := renewalLine(m, tok, h.Renewal, c.Now()); return v }
+			col := func() style.Color { _, v, _ := renewalLine(m, tok, h.Renewal, c.Now()); return v }
+			{
+				type made struct {
+					a string
+					b style.Color
+				}
+				anew(func() made { return made{line(), col()} }, func(v made) {
+					item(m.RenewalNext(), v.a, v.b)
+				})
+			}
+			item(m.RenewalRemind(), remindLabel(m, h.Renewal.Remind), style.Color{})
+		})
 		if h.Note != "" {
-			item(m.FieldNote(), a.pv(h.Note), ui.Color{})
+			anew(func() string { return a.pv(h.Note) }, func(v string) {
+				item(m.FieldNote(), v, style.Color{})
+			})
 		}
 	})
 }

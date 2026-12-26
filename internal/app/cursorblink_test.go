@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/internal/vt"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,24 +20,25 @@ type cursorBlinkFixture struct {
 	paints int
 }
 
-func newCursorBlinkFixture() *cursorBlinkFixture {
+func newCursorBlinkFixture(t testing.TB) *cursorBlinkFixture {
 	f := &cursorBlinkFixture{term: vt.New(20, 4), pal: theme.For(theme.Auto, false).Terminal}
 	f.v = newTermView(paintTarget{f.term}, 13)
-	f.tt = ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+	f.tt = newTester(t, func() {
+		box := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 			f.paints++
 			f.v.paint(p, r, &f.pal, true)
 		})
+		always(box.Repaint)
 	}, 300, 120)
 	return f
 }
 
 func TestTerminalCursorBlinkPreferenceDisabled(t *testing.T) {
 	for _, seq := range []string{"\x1b[0 q", "\x1b[1 q", "\x1b[5 q", "\x1b[3 q"} {
-		f := newCursorBlinkFixture()
+		f := newCursorBlinkFixture(t)
 		f.v.cursorBlink = false
 		f.term.WriteString(seq)
-		f.tt.Frame()
+		frame(f.tt)
 		f.tt.Advance(750 * time.Millisecond)
 		paints := f.paints
 		f.tt.Advance(750 * time.Millisecond)
@@ -44,7 +46,7 @@ func TestTerminalCursorBlinkPreferenceDisabled(t *testing.T) {
 			t.Fatalf("%q: disabled cursor blinking kept scheduling repaints", seq)
 		}
 		f.v.cursorBlink = true
-		f.tt.Frame()
+		frame(f.tt)
 		if f.v.blink.at.IsZero() {
 			t.Fatalf("%q: enabled cursor blinking did not start", seq)
 		}
@@ -63,14 +65,14 @@ func TestTerminalCursorBlinkPreferenceWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.focusReq = cn.id
-	tt.Frame()
-	tt.Frame()
+	frame(tt)
+	frame(tt)
 	if cn.tv.cursorStyle != vt.CursorBar || cn.tv.blink.at.IsZero() {
 		t.Fatalf("cursor style %v blinking %v", cn.tv.cursorStyle, !cn.tv.blink.at.IsZero())
 	}
 	applyBlinkPreference(t, a, tt, false)
 	cn.s.Term.WriteString("\x1b[5 q")
-	tt.Frame()
+	frame(tt)
 	tt.Advance(750 * time.Millisecond)
 	if cn.tv.cursorBlink || !cn.tv.blink.at.IsZero() {
 		t.Fatal("disabled preference left the cursor blinking")
@@ -86,10 +88,10 @@ func TestTerminalCursorBlinkPreferenceWorkspace(t *testing.T) {
 
 func TestTerminalCursorBlinkPreferenceProgramSteady(t *testing.T) {
 	for _, seq := range []string{"\x1b[2 q", "\x1b[4 q", "\x1b[6 q"} {
-		f := newCursorBlinkFixture()
+		f := newCursorBlinkFixture(t)
 		f.term.WriteString(seq)
 		f.v.cursorBlink = true
-		f.tt.Frame()
+		frame(f.tt)
 		f.tt.Advance(750 * time.Millisecond)
 		if f.term.Snapshot(0).CursorBlink || !f.v.blink.at.IsZero() {
 			t.Fatal("enabling blinking overrode the program's steady cursor")
@@ -104,5 +106,5 @@ func applyBlinkPreference(t *testing.T, a *App, tt *ui.Tester, blink bool) {
 	if err := a.ApplySettings(s); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 }

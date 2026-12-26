@@ -10,11 +10,12 @@ import (
 	"github.com/Licoy/sshyard/internal/rdp"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
-func desktopPasteKey(ev ui.InputEvent) bool {
+func desktopPasteKey(ev inputEvent) bool {
 	return ev.Key == ui.KeyV && ev.Mods == ui.Ctrl || ev.Key == ui.KeyInsert && ev.Mods == ui.Shift
 }
 
@@ -24,7 +25,7 @@ func hasDesktopURLs(formats []transfer.Format) bool {
 
 // offerClipboard only syncs plain text on focus. File managers can also
 // supply a text representation containing the full local paths.
-func (d *desktop) offerClipboard(svc ui.Services) {
+func (d *desktop) offerClipboard(svc *window) {
 	if rdpOptions(d.h).NoClipboard || d.s.FileClipboardActive() {
 		return
 	}
@@ -86,7 +87,7 @@ func desktopFiles(data transfer.Data) ([]string, error) {
 
 // pasteDesktop consumes the paste chord only for files. For ordinary
 // text the original keys (including Shift+Insert) still reach the server.
-func (a *App) pasteDesktop(d *desktop, svc ui.Services) bool {
+func (a *App) pasteDesktop(d *desktop, svc *window) bool {
 	if a.appLocked() || a.rdPaste != nil && a.rdPaste.d == d {
 		return true
 	}
@@ -222,71 +223,75 @@ func (a *App) desktopPasteError(err error) {
 	})
 }
 
-func (a *App) desktopPasteView(c *ui.Context, m locales.Messages) {
-	p := a.rdPaste
-	if p == nil {
-		return
-	}
-	if !a.desktopPasteTarget(p, p.s.Status()) {
-		a.cancelDesktopPaste()
-		return
-	}
-	if a.winState == p.w && a.desktopPasteSheet(c, m, p) {
-		a.submitDesktopPaste(p)
-	}
-}
-
-// desktopPasteSheet reports one confirmation. The buttons own the
-// keyboard while the user reviews the list, including during scrolling.
-func (a *App) desktopPasteSheet(c *ui.Context, m locales.Messages, p *desktopPaste) bool {
-	if !c.WindowActive() || c.WindowHidden() || !p.shown && !p.d.focused {
-		a.cancelDesktopPaste()
-		return false
-	}
-	open, confirm, focused := true, false, false
-	sheet(ui.Modal(c.Key("rdp:paste"), &open, func() {
-		ui.Column(c).Width(480).Gap(theme.Space(3)).Shrink(1).MinHeight(0).Children(func() {
-			a.desktopPasteReview(c, m, p)
-			// Keep the keyboard on Cancel when the list replaces the spinner.
-			ui.Row(c.Key("rdp:actions")).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-				cancel, clicked := pillEl(c, m.Cancel(), false, false, false)
-				focused = cancel.Focused()
-				open = open && !clicked
-				ui.Spacer(c)
-				if len(p.paths) == 0 || p.sending {
-					ui.Spinner(c)
-				} else {
-					paste, clicked := pillEl(c, m.Paste(), true, false, false)
-					focused = focused || paste.Focused()
-					confirm = clicked
-					if confirm {
-						cancel.Focus()
-					}
-				}
+func (a *App) desktopPasteView(m locales.Messages) {
+	anew(func() *desktopPaste { return a.rdPaste }, func(p *desktopPaste) {
+		if p == nil {
+			return
+		}
+		when(func() bool { return !a.desktopPasteTarget(p, p.s.Status()) }, a.cancelDesktopPaste)
+		show(func() bool { return a.winState == p.w && a.rdPaste == p }, func() {
+			a.desktopPasteSheet(m, p, func() {
+				a.submitDesktopPaste(p)
 			})
 		})
-	}), currentTokens(c)).KeepFocus()
-	if !open || p.shown && !focused {
-		a.cancelDesktopPaste()
-		return false
-	}
-	p.shown = true
-	return confirm
+	})
 }
 
-func (a *App) desktopPasteReview(c *ui.Context, m locales.Messages, p *desktopPaste) {
-	title := m.Loading()
-	if len(p.paths) != 0 {
-		title = m.RdpPasteTitle(strconv.Itoa(len(p.paths)))
-	}
-	sheetTitle(c, title)
-	ui.Text(c, a.pv(shownName(p.d.h.Label()))).FontSize(theme.Body).FontWeight(600)
-	ui.Text(c, a.pv(shownName(p.d.h.Target()))).FontSize(theme.Footnote).TextColor(currentTokens(c).TextMuted)
-	if len(p.paths) != 0 {
-		sheetScroll(ui.Scroll(c.Key("rdp:files")).MaxHeight(260).Shrink(1).MinHeight(0)).Children(func() {
-			for _, path := range p.paths {
-				ui.Text(c, a.pv(shownName(path))).FontSize(theme.Body).FillWidth()
-			}
+// desktopPasteSheet asks for one confirmation, which confirm takes. The
+// buttons own the keyboard while the user reviews the list, including
+// during scrolling: as it leaves them, the paste is canceled.
+func (a *App) desktopPasteSheet(m locales.Messages, p *desktopPaste, confirm func()) {
+	c := ui.Current()
+	was := p.d.focused
+	when(func() bool { return !c.WindowActive().Get() || c.WindowHidden().Get() || !was }, a.cancelDesktopPaste)
+	open := true
+	modal(&open, func(panel ui.Element) {
+		sheet(panel, currentTokens())
+		panel.KeepFocus()
+		ui.Column().Style(style.Width(480), style.Gap(theme.Space(3)), style.Shrink(1), style.MinHeight(0)).Children(func() {
+			a.desktopPasteReview(m, p)
+			// Keep the keyboard on Cancel when the list replaces the spinner.
+			ui.Row().Style(style.Gap(theme.Space(2)), style.Align(style.Center)).OnFocusLeave(func() {
+				if a.rdPaste == p {
+					a.cancelDesktopPaste()
+					changes.Changed()
+				}
+			}).Children(func() {
+				cancel := pill(m.Cancel(), false, false, false, func() { open = false }).AutoFocus()
+				ui.Spacer()
+				show(func() bool { return len(p.paths) == 0 || p.sending }, func() {
+					ui.Spinner()
+				}, func() {
+					pill(m.Paste(), true, false, false, func() {
+						cancel.Focus()
+						confirm()
+					})
+				})
+			})
 		})
+	})
+	when(func() bool { return !open }, a.cancelDesktopPaste)
+	p.shown = true
+}
+
+func (a *App) desktopPasteReview(m locales.Messages, p *desktopPaste) {
+	title := func() string {
+		title := m.Loading()
+		if len(p.paths) != 0 {
+			title = m.RdpPasteTitle(strconv.Itoa(len(p.paths)))
+		}
+		return title
 	}
+	anew(title, func(v string) {
+		sheetTitle(v)
+	})
+	ui.Text(val(func() string { return a.pv(shownName(p.d.h.Label())) })).Style(style.FontSize(theme.Body), style.FontWeight(600))
+	ui.Text(val(func() string { return a.pv(shownName(p.d.h.Target())) })).Style(style.FontSize(theme.Footnote), style.TextColor(currentTokens().TextMuted))
+	show(func() bool { return len(p.paths) != 0 }, func() {
+		sheetScroll(ui.ScrollView().Key("rdp:files").Style(style.MaxHeight(260), style.Shrink(1), style.MinHeight(0))).Children(func() {
+			rows(func() []string { return p.paths }, func(_ int, path string) {
+				ui.Text(val(func() string { return a.pv(shownName(path)) })).Style(style.FontSize(theme.Body), style.Width(style.Fill))
+			})
+		})
+	})
 }

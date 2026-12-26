@@ -12,86 +12,101 @@ import (
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func metaNote(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(theme.Caption).FillWidth().TextColor(currentTokens(c).TextMuted)
+func metaNote(text string) {
+	ui.Text(text).Style(style.FontSize(theme.Caption), style.Width(style.Fill), style.TextColor(currentTokens().TextMuted))
 }
 
-func (a *App) modelMetadataView(c *ui.Context, m locales.Messages, f *providerForm) {
+func (a *App) modelMetadataView(m locales.Messages, f *providerForm) {
 	s := &f.meta
-	ui.Collapsible(c.Key("ap:meta"), m.AiMetaTitle(), &s.open, func() {
+	ui.Collapsible(m.AiMetaTitle(), bind(&s.open), func() {
 		a.loadModelCatalog(f, false)
-		ui.Column(c).Gap(theme.Space(2)).FillWidth().Padding(theme.Space(2), 0, 0, 0).Children(func() {
-			metaNote(c, m.AiMetaHint())
-			ui.Row(c).Gap(theme.Space(2)).AlignItems(ui.Center).FillWidth().Children(func() {
-				status := m.AiMetaLoading()
-				if s.cancel == nil {
-					status = m.AiMetaUnavailable()
-					if !s.snapshot.Checked.IsZero() {
-						status = m.AiMetaChecked(s.snapshot.Checked.Local().Format(time.DateOnly))
+		ui.Column().Style(style.Gap(theme.Space(2)), style.Width(style.Fill), style.Padding(theme.Space(2), 0, 0, 0)).Children(func() {
+			metaNote(m.AiMetaHint())
+			ui.Row().Style(style.Gap(theme.Space(2)), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+				status := func() string {
+					status := m.AiMetaLoading()
+					if s.cancel == nil {
+						status = m.AiMetaUnavailable()
+						if !s.snapshot.Checked.IsZero() {
+							status = m.AiMetaChecked(s.snapshot.Checked.Local().Format(time.DateOnly))
+						}
 					}
+					return status
 				}
-				ui.Text(c, status).FontSize(theme.Caption).TextColor(currentTokens(c).TextMuted).Grow(1)
-				if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: s.cancel != nil}).Clicked(c, "ap:meta:refresh") {
+				ui.Text(val(status)).Style(style.FontSize(theme.Caption), style.TextColor(currentTokens().TextMuted), style.Grow(1))
+				liveIconButton(func() IconButton {
+					return IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: s.cancel != nil}
+				}, func() {
 					a.loadModelCatalog(f, true)
-				}
-			})
-			if s.snapshot.Catalog != nil {
-				if s.err != nil {
-					message := m.AiMetaStale()
-					if errors.Is(s.err, modelcatalog.ErrCache) {
-						message = m.AiMetaCacheError()
-					}
-					ui.Text(c, message).FontSize(theme.Caption).FillWidth().TextColor(currentTokens(c).Warning)
-				}
-				f.selectSource()
-				f.sourcePicker(c, m)
-			}
-			if strings.TrimSpace(f.model) != "" {
-				d := f.activeDraft()
-				ui.Column(c.Key(fmt.Sprintf("ap:meta:%p", d))).Gap(theme.Space(2)).FillWidth().Children(func() {
-					d.fields(c, m)
 				})
-			}
+			})
+			show(func() bool { return s.snapshot.Catalog != nil }, func() {
+				show(func() bool { return s.err != nil }, func() {
+					message := func() string {
+						message := m.AiMetaStale()
+						if errors.Is(s.err, modelcatalog.ErrCache) {
+							message = m.AiMetaCacheError()
+						}
+						return message
+					}
+					ui.Text(val(message)).Style(style.FontSize(theme.Caption), style.Width(style.Fill), style.TextColor(currentTokens().Warning))
+				})
+				always(f.selectSource)
+				f.sourcePicker(m)
+			})
+			show(func() bool { return strings.TrimSpace(f.model) != "" }, func() {
+				anew(func() *modelDraft { return f.activeDraft() }, func(d *modelDraft) {
+					ui.Column().Key(fmt.Sprintf("ap:meta:%p", d)).Style(style.Gap(theme.Space(2)), style.Width(style.Fill)).Children(func() {
+						d.fields(m)
+					})
+				})
+			})
 		})
-	})
+	}).Key("ap:meta")
 }
 
-func (f *providerForm) sourcePicker(c *ui.Context, m locales.Messages) {
+func (f *providerForm) sourcePicker(m locales.Messages) {
 	s := &f.meta
-	p := s.snapshot.Catalog[s.provider]
-	sideField(c, m.AiProvider(), func() {
-		label := catalogLabel(p.ID, p.Name)
-		if formCombobox(c.Key("ap:meta:provider"), &label, s.providers.labels).Label(m.AiProvider()).FillWidth().Changed() {
-			s.selectProvider(s.providers.ids[label])
-			p = s.snapshot.Catalog[s.provider]
-		}
-	})
-	if p.ID != "" {
-		sideField(c, m.AiMetaReference(), func() {
-			model := p.Models[s.model]
-			label := catalogLabel(model.ID, model.Name)
-			if formCombobox(c.Key("ap:meta:model:"+p.ID), &label, s.models.labels).Label(m.AiMetaReference()).FillWidth().Changed() {
-				s.model = s.models.ids[label]
-			}
+	p := func() modelcatalog.Provider { return s.snapshot.Catalog[s.provider] }
+	sideField(m.AiProvider(), func() {
+		on(func() int { return len(s.providers.labels) }, func(int) {
+			var label string
+			linked(&label, func() string { return catalogLabel(p().ID, p().Name) })
+			formCombobox(&label, s.providers.labels, style.Width(style.Fill)).Label(m.AiProvider()).OnChange(func() {
+				s.selectProvider(s.providers.ids[label])
+			})
 		})
-	}
-	source, ok := p.Models[s.model]
-	if !ok {
-		metaNote(c, m.AiMetaNoMatch())
-		return
-	}
-	ui.Row(c).Gap(theme.Space(2)).AlignItems(ui.Center).FillWidth().Children(func() {
-		ui.Text(c, m.AiMetaUpdated(known(source.Updated))).FontSize(theme.Caption).TextColor(currentTokens(c).TextMuted).Grow(1)
-		label := m.AiMetaApply()
-		if strings.TrimSpace(f.model) == "" {
-			label = m.AiMetaApplyID()
+	})
+	source := func() settings.AIModel { return p().Models[s.model] }
+	on(func() string { return p().ID }, func(id string) {
+		if id == "" {
+			return
 		}
-		if pill(c, label, false, false, false) {
-			f.applySource(source)
-		}
+		sideField(m.AiMetaReference(), func() {
+			var label string
+			linked(&label, func() string { return catalogLabel(source().ID, source().Name) })
+			formCombobox(&label, s.models.labels, style.Width(style.Fill)).Label(m.AiMetaReference()).OnChange(func() {
+				s.model = s.models.ids[label]
+			})
+		})
+	})
+	show(func() bool { _, ok := p().Models[s.model]; return !ok }, func() {
+		metaNote(m.AiMetaNoMatch())
+	}, func() {
+		ui.Row().Style(style.Gap(theme.Space(2)), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			ui.Text(val(func() string { return m.AiMetaUpdated(known(source().Updated)) })).Style(style.FontSize(theme.Caption), style.TextColor(currentTokens().TextMuted), style.Grow(1))
+			on(func() bool { return strings.TrimSpace(f.model) == "" }, func(empty bool) {
+				label := m.AiMetaApply()
+				if empty {
+					label = m.AiMetaApplyID()
+				}
+				pill(label, false, false, false, func() { f.applySource(source()) })
+			})
+		})
 	})
 }
 
@@ -119,86 +134,129 @@ func support(m locales.Messages, flag *bool) string {
 	return m.AiMetaNo()
 }
 
-func (d *modelDraft) reference(c *ui.Context, m locales.Messages) {
-	s := d.source
-	ui.Row(c).Gap(theme.Space(1)).AlignItems(ui.Center).FillWidth().Children(func() {
-		ui.Collapsible(c.Key("source"), m.AiMetaSource(s.Provider, s.ID, known(s.Updated)), &d.details, func() {
-			modelFacts(c, m, s)
-		}).Grow(1).MinWidth(0)
-		if iconButton(c, "ap:meta:remove", icons.Close, m.AiMetaRemove()) {
-			d.source = nil
-			if strings.TrimSpace(d.output) == "" {
-				d.useOutput = false
-			}
-		}
+func (d *modelDraft) reference(m locales.Messages) {
+	anew(func() *settings.AIModel { return d.source }, func(s *settings.AIModel) {
+		ui.Row().Style(style.Gap(theme.Space(1)), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			anew(func() string { return m.AiMetaSource(s.Provider, s.ID, known(s.Updated)) }, func(v string) {
+				ui.Collapsible(m.AiMetaSource(s.Provider, s.ID, known(s.Updated)), bind(&d.details), func() {
+					modelFacts(m, s)
+				}).Key("source").Style(style.Grow(1), style.MinWidth(0))
+			})
+			iconButton(icons.Close, m.AiMetaRemove(), func() {
+				d.source = nil
+				if strings.TrimSpace(d.output) == "" {
+					d.useOutput = false
+				}
+			})
+		})
 	})
 }
 
-func modelFacts(c *ui.Context, m locales.Messages, s *settings.AIModel) {
-	if s.Description != "" {
-		metaNote(c, s.Description)
+func modelFacts(m locales.Messages, s *settings.AIModel) {
+	show(func() bool { return s.Description != "" }, func() {
+		anew(func() string { return s.Description }, func(v string) {
+			metaNote(v)
+		})
+	})
+	anew(func() string {
+		return m.AiMetaFacts(known(s.Family), known(s.Released), known(s.Knowledge), support(m, s.OpenWeights))
+	}, func(v string) {
+		metaNote(v)
+	})
+	price := func() struct {
+		Input      *float64 "json:\"input,omitempty\""
+		Output     *float64 "json:\"output,omitempty\""
+		CacheRead  *float64 "json:\"cache_read,omitempty\""
+		CacheWrite *float64 "json:\"cache_write,omitempty\""
+	} {
+		return s.Cost
 	}
-	metaNote(c, m.AiMetaFacts(known(s.Family), known(s.Released), known(s.Knowledge), support(m, s.OpenWeights)))
-	price := s.Cost
-	if price.Input != nil || price.Output != nil || price.CacheRead != nil || price.CacheWrite != nil {
-		metaNote(c, m.AiMetaCost(costText(price.Input), costText(price.Output), costText(price.CacheRead), costText(price.CacheWrite)))
-	}
+	show(func() bool {
+		return price().Input != nil || price().Output != nil || price().CacheRead != nil || price().CacheWrite != nil
+	}, func() {
+		anew(func() string {
+			return m.AiMetaCost(costText(price().Input), costText(price().Output), costText(price().CacheRead), costText(price().CacheWrite))
+		}, func(v string) {
+			metaNote(v)
+		})
+	})
 }
 
-func (d *modelDraft) fields(c *ui.Context, m locales.Messages) {
-	if d.source != nil {
-		d.reference(c, m)
-	}
-	metaNote(c, m.AiMetaManual())
-	var inherited settings.AIModelFields
-	if d.source != nil {
-		inherited = d.source.AIModelFields
+func (d *modelDraft) fields(m locales.Messages) {
+	show(func() bool { return d.source != nil }, func() {
+		d.reference(m)
+	})
+	metaNote(m.AiMetaManual())
+	inherited := func() settings.AIModelFields {
+		var inherited settings.AIModelFields
+		if d.source != nil {
+			inherited = d.source.AIModelFields
+		}
+		return inherited
 	}
 	text := func(label string, dst *string, placeholder string) {
-		ui.Field(c, label, func() {
-			formTextInput(c.Key(label), dst).Label(label).Placeholder(known(placeholder)).FillWidth()
-		}).Grow(1).MinWidth(0)
+		ui.Field(label, func() {
+			formTextInput(dst).Placeholder(known(placeholder)).Label(label).Style(style.Width(style.Fill))
+		}).Style(style.Grow(1), style.MinWidth(0))
 	}
-	text(m.AiMetaName(), &d.manual.Name, inherited.Name)
-	ui.Row(c).Gap(theme.Space(2)).FillWidth().Children(func() {
-		text(m.AiMetaContext(), &d.context, tokenText(inherited.Limit.Context))
-		text(m.AiMetaInput(), &d.input, tokenText(inherited.Limit.Input))
-		text(m.AiProviderTokens(), &d.output, tokenText(inherited.Limit.Output))
+	anew(func() string { return inherited().Name }, func(v string) {
+		text(m.AiMetaName(), &d.manual.Name, v)
 	})
-	formCheckbox(c.Key("send"), &d.useOutput, m.AiMetaSend(strconv.Itoa(settings.AIMaxTokensMax)))
-	if d.useOutput {
-		metaNote(c, m.AiMetaOverride())
-	}
-	ui.Row(c).Gap(theme.Space(2)).FillWidth().Children(func() {
-		text(m.AiMetaInModes(), &d.inModes, strings.Join(inherited.Modalities.Input, ", "))
-		text(m.AiMetaOutModes(), &d.outModes, strings.Join(inherited.Modalities.Output, ", "))
+	ui.Row().Style(style.Gap(theme.Space(2)), style.Width(style.Fill)).Children(func() {
+		anew(func() string { return tokenText(inherited().Limit.Context) }, func(v string) {
+			text(m.AiMetaContext(), &d.context, v)
+		})
+		anew(func() string { return tokenText(inherited().Limit.Input) }, func(v string) {
+			text(m.AiMetaInput(), &d.input, v)
+		})
+		anew(func() string { return tokenText(inherited().Limit.Output) }, func(v string) {
+			text(m.AiProviderTokens(), &d.output, v)
+		})
 	})
-	d.capabilities(c, m, inherited)
+	formCheckbox(&d.useOutput, m.AiMetaSend(strconv.Itoa(settings.AIMaxTokensMax)))
+	show(func() bool { return d.useOutput }, func() {
+		metaNote(m.AiMetaOverride())
+	})
+	ui.Row().Style(style.Gap(theme.Space(2)), style.Width(style.Fill)).Children(func() {
+		anew(func() string { return strings.Join(inherited().Modalities.Input, ", ") }, func(v string) {
+			text(m.AiMetaInModes(), &d.inModes, v)
+		})
+		anew(func() string { return strings.Join(inherited().Modalities.Output, ", ") }, func(v string) {
+			text(m.AiMetaOutModes(), &d.outModes, v)
+		})
+	})
+	anewValue(inherited, func(v settings.AIModelFields) {
+		d.capabilities(m, v)
+	})
 }
 
-func (d *modelDraft) capabilities(c *ui.Context, m locales.Messages, inherited settings.AIModelFields) {
+func (d *modelDraft) capabilities(m locales.Messages, inherited settings.AIModelFields) {
 	choice := func(label string, dst **bool, base *bool) {
-		options := []string{m.AiMetaDefault(support(m, base)), m.AiMetaYes(), m.AiMetaNo()}
-		selected := options[0]
-		if *dst != nil {
-			selected = support(m, *dst)
-		}
-		ui.Field(c, label, func() {
-			if formSelect(c.Key(label), &selected, options).Label(label).FillWidth().Changed() {
+		options := func() []string { return []string{m.AiMetaDefault(support(m, base)), m.AiMetaYes(), m.AiMetaNo()} }
+		var selected string
+		linked(&selected, func() string {
+			selected := options()[0]
+			if *dst != nil {
+				selected = support(m, *dst)
+			}
+			return selected
+		})
+		ui.Field(label, func() {
+			formSelect(&selected, options()).Label(label).Style(style.Width(style.Fill)).OnChange(func() {
 				*dst = nil
-				if selected != options[0] {
-					value := selected == options[1]
+				if selected != options()[0] {
+					value := selected == options()[1]
 					*dst = &value
 				}
-			}
-		}).Grow(1).MinWidth(0)
+			})
+		}).Style(style.Grow(1), style.MinWidth(0))
 	}
-	ui.Row(c).Gap(theme.Space(2)).FillWidth().Children(func() {
+	ui.Row().Style(style.Gap(theme.Space(2)), style.Width(style.Fill)).Children(func() {
 		choice(m.AiMetaTools(), &d.manual.ToolCall, inherited.ToolCall)
 		choice(m.AiMetaReasoning(), &d.manual.Reasoning, inherited.Reasoning)
 		choice(m.AiMetaStructured(), &d.manual.Structured, inherited.Structured)
 	})
-	ui.Row(c).Gap(theme.Space(2)).FillWidth().Children(func() {
+	ui.Row().Style(style.Gap(theme.Space(2)), style.Width(style.Fill)).Children(func() {
 		choice(m.AiProviderTemp(), &d.manual.Temperature, inherited.Temperature)
 		choice(m.AiMetaAttachment(), &d.manual.Attachment, inherited.Attachment)
 	})

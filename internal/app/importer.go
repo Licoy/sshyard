@@ -15,6 +15,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sshconfig"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -540,153 +541,172 @@ func (a *App) pickImportFile(m locales.Messages) {
 	}()
 }
 
-func (a *App) importView(c *ui.Context, m locales.Messages) {
-	f := a.imp
-	if f == nil {
-		return
-	}
-	tok := currentTokens(c)
-	sheet(ui.Modal(c, &a.importing, func() {
-		ui.Column(c).Gap(14).Width(760).Children(func() {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				tile(c, icons.Import, theme.Brand, 36)
-				ui.Column(c).Gap(1).Shrink(1).Grow(1).Children(func() {
-					sheetTitle(c, m.ImportSSHConfig())
-					ui.Text(c, f.path).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
-				})
-				if a.p.PickFile != nil {
-					if (IconButton{Icon: icons.OpenFile, Label: m.ImportChooseFile()}).Clicked(c, "imp:pick") {
-						a.pickImportFile(m)
-					}
-				}
-			})
-			if f.cfg != nil {
-				n, skipped, _ := a.importCounts(m, f)
-				ui.Text(c, m.ImportSummary(strconv.Itoa(n), strconv.Itoa(skipped))).FontSize(theme.Body).FontWeight(500)
-				sheetScroll(ui.Scroll(c.Key("imp:rows")).MaxHeight(420)).Children(func() {
-					ui.Column(c).Gap(8).FillWidth().Children(func() {
-						for i, r := range f.rows {
-							a.importRowView(c, m, tok, f, i, r)
-						}
-						for _, e := range f.skipped {
-							ui.Row(c.Key("imp:skip:"+e.Alias)).Gap(8).Padding(8, 10).Radius(theme.RadiusControl).Background(tok.Fill).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, e.Alias).FontSize(theme.Body).TextColor(tok.TextMuted).SingleLine()
-								ui.Text(c, m.ImportSkippedPattern()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-							})
-						}
-						a.importKeysView(c, m, tok, f)
+func (a *App) importView(m locales.Messages) {
+	c := ui.Current()
+	anew(func() *importForm { return a.imp }, func(f *importForm) {
+		if f == nil {
+			return
+		}
+		tok := currentTokens()
+		modal(&a.importing, func(panel ui.Element) {
+			sheet(panel, tok)
+			ui.Column().Style(style.Gap(14), style.Width(760)).Children(func() {
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					tile(icons.Import, theme.Brand, 36)
+					ui.Column().Style(style.Gap(1), style.Shrink(1), style.Grow(1)).Children(func() {
+						sheetTitle(m.ImportSSHConfig())
+						ui.Text(val(func() string { return f.path })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true))
+					})
+					show(func() bool { return a.p.PickFile != nil }, func() {
+						IconButton{Icon: icons.OpenFile, Label: m.ImportChooseFile()}.Show(func() {
+							a.pickImportFile(m)
+						})
 					})
 				})
-				for _, n := range f.notes {
-					ui.Text(c, n).FontSize(theme.Caption).TextColor(tok.TextMuted)
-				}
-				ui.Text(c, m.ImportReadOnlyNote()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
-			}
-			if f.err != "" {
-				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
-			}
-			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
-					a.importing = false
-				}
-				n := 0
-				if f.cfg != nil {
-					n, _, _ = a.importCounts(m, f)
-				}
-				if pill(c, m.ImportButton(strconv.Itoa(n)), true, false, n == 0) {
-					if res, ok := a.Import(m); ok {
+				show(func() bool { return f.cfg != nil }, func() {
+					n := func() int { v, _, _ := a.importCounts(m, f); return v }
+					skipped := func() int { _, v, _ := a.importCounts(m, f); return v }
+					ui.Text(val(func() string { return m.ImportSummary(strconv.Itoa(n()), strconv.Itoa(skipped())) })).Style(style.FontSize(theme.Body), style.FontWeight(500))
+					sheetScroll(ui.ScrollView().Key("imp:rows").Style(style.MaxHeight(420))).Children(func() {
+						ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+							rows(func() []*impRow { return f.rows }, func(i int, r *impRow) {
+								a.importRowView(m, tok, f, i, r)
+							})
+							rows(func() []sshconfig.Entry { return f.skipped }, func(_ int, e sshconfig.Entry) {
+								ui.Row().Key("imp:skip:"+e.Alias).Style(style.Gap(8), style.Padding(8, 10), style.Radius(theme.RadiusControl), style.Background(tok.Fill), style.Align(style.Center)).Children(func() {
+									ui.Text(e.Alias).Style(style.FontSize(theme.Body), style.TextColor(tok.TextMuted), style.SingleLine(true))
+									ui.Text(m.ImportSkippedPattern()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+								})
+							})
+							a.importKeysView(m, tok, f)
+						})
+					})
+					rows(func() []string { return f.notes }, func(_ int, n string) {
+						ui.Text(n).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
+					})
+					ui.Text(m.ImportReadOnlyNote()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+				})
+				show(func() bool { return f.err != "" }, func() {
+					ui.Text(val(func() string { return f.err })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Danger))
+				})
+				ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(tok.Line))
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					ui.Spacer()
+					pill(m.Cancel(), false, false, false, func() {
 						a.importing = false
-						c.AddToast(ui.Toast{Title: m.ImportDone(strconv.Itoa(res.added+res.overwritten), strconv.Itoa(res.skipped)), Type: "success"})
-						if len(res.errs) > 0 {
-							c.AddToast(ui.Toast{Title: strings.Join(res.errs, "\n"), Type: "error"})
+					})
+					count := func() int {
+						if f.cfg == nil {
+							return 0
 						}
+						n, _, _ := a.importCounts(m, f)
+						return n
 					}
-				}
+					pill(func() string { return m.ImportButton(strconv.Itoa(count())) }, true, false, func() bool { return count() == 0 }, func() {
+						if res, ok := a.Import(m); ok {
+							a.importing = false
+							c.AddToast(ui.Toast{Title: m.ImportDone(strconv.Itoa(res.added+res.overwritten), strconv.Itoa(res.skipped)), Type: "success"})
+							if len(res.errs) > 0 {
+								c.AddToast(ui.Toast{Title: strings.Join(res.errs, "\n"), Type: "error"})
+							}
+						}
+					})
+				})
 			})
 		})
-	}), tok)
-	if !a.importing {
-		for _, k := range f.order {
-			k.pass = ""
-		}
-		a.imp = nil
-	}
+		when(func() bool { return !a.importing }, func() {
+			for _, k := range f.order {
+				k.pass = ""
+			}
+			a.imp = nil
+		})
+	})
 }
 
-func (a *App) importRowView(c *ui.Context, m locales.Messages, tok theme.Tokens, f *importForm, i int, r *impRow) {
+func (a *App) importRowView(m locales.Messages, tok theme.Tokens, f *importForm, i int, r *impRow) {
 	key := "imp:" + strconv.Itoa(i)
-	ui.Column(c.Key(key)).Gap(6).Padding(8, 10).Radius(theme.RadiusControl).Border(1, tok.Line).FillWidth().Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-			formCheckbox(c.Key(key+":pick"), &r.pick, "").Label(m.ImportPick(r.e.Alias))
-			formTextInput(c.Key(key+":name"), &r.name).Label(m.FieldName()).Width(170)
-			ui.Text(c, r.target()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1)
-			groups := a.groups()
-			formCombobox(c.Key(key+":group"), &r.group, groups).Label(m.FieldGroup()).Width(150)
-			if r.conflict != "" {
-				formSelect(c.Key(key+":act"), &r.action, importActions(m)).Label(m.ImportConflictAction()).Width(130)
-			}
+	ui.Column().Key(key).Style(style.Gap(6), style.Padding(8, 10), style.Radius(theme.RadiusControl), style.BorderWidth(1), style.BorderColor(tok.Line), style.Width(style.Fill)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+			formCheckbox(&r.pick, "").Label(val(func() string { return m.ImportPick(r.e.Alias) }))
+			formTextInput(&r.name).Label(m.FieldName()).Style(style.Width(170))
+			ui.Text(val(func() string { return r.target() })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Grow(1), style.Shrink(1))
+			groups := func() []string { return a.groups() }
+			formCombobox(&r.group, groups, style.Width(150)).Label(m.FieldGroup())
+			show(func() bool { return r.conflict != "" }, func() {
+				formSelect(&r.action, importActions(m)).Label(m.ImportConflictAction()).Style(style.Width(130))
+			})
 		})
-		var notes []string
-		if r.conflict != "" {
-			notes = append(notes, m.ImportConflict(a.hostLabel(r.conflict)))
-		}
-		if len(r.e.ProxyJump) > 0 {
-			var hops []string
-			for _, h := range r.e.ProxyJump {
-				hops = append(hops, h.String())
+		notes := func() []string {
+			var notes []string
+			if r.conflict != "" {
+				notes = append(notes, m.ImportConflict(a.hostLabel(r.conflict)))
 			}
-			notes = append(notes, m.ImportVia(strings.Join(hops, " → ")))
-		}
-		if r.key != nil {
-			if r.key.usable() {
-				notes = append(notes, m.ImportKeyFile(filepath.Base(r.key.path)))
+			if len(r.e.ProxyJump) > 0 {
+				var hops []string
+				for _, h := range r.e.ProxyJump {
+					hops = append(hops, h.String())
+				}
+				notes = append(notes, m.ImportVia(strings.Join(hops, " → ")))
 			}
+			if r.key != nil {
+				if r.key.usable() {
+					notes = append(notes, m.ImportKeyFile(filepath.Base(r.key.path)))
+				}
+			}
+			return notes
 		}
-		if len(notes) > 0 {
-			ui.Text(c, strings.Join(notes, " · ")).FontSize(theme.Footnote).TextColor(tok.TextMuted).Margin(0, 0, 0, 26)
-		}
-		if r.key != nil && !r.key.usable() {
-			warnLine(c, tok, m.ImportKeyUnreadable(r.key.path))
-		}
-		if len(r.e.Unsupported) > 0 {
-			warnLine(c, tok, m.ImportNotImported(strings.Join(r.e.Unsupported, ", ")))
-		}
+		show(func() bool { return len(notes()) > 0 }, func() {
+			ui.Text(val(func() string { return strings.Join(notes(), " · ") })).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Margin(0, 0, 0, 26))
+		})
+		show(func() bool { return r.key != nil && !r.key.usable() }, func() {
+			anew(func() string { return m.ImportKeyUnreadable(r.key.path) }, func(v string) {
+				warnLine(tok, v)
+			})
+		})
+		show(func() bool { return len(r.e.Unsupported) > 0 }, func() {
+			anew(func() string { return m.ImportNotImported(strings.Join(r.e.Unsupported, ", ")) }, func(v string) {
+				warnLine(tok, v)
+			})
+		})
 	})
 }
 
 // warnLine is a footnote with the warning icon.
-func warnLine(c *ui.Context, tok theme.Tokens, s string) {
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Margin(0, 0, 0, 26).Children(func() {
-		ui.Icon(c, icons.Warning.SVG).Size(12, 12).Shrink(0).TextColor(tok.Warning)
-		ui.Text(c, s).FontSize(theme.Footnote).TextColor(tok.Warning).Shrink(1)
+func warnLine(tok theme.Tokens, s string) {
+	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Margin(0, 0, 0, 26)).Children(func() {
+		ui.Icon(icons.Warning.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(tok.Warning))
+		ui.Text(s).Style(style.FontSize(theme.Footnote), style.TextColor(tok.Warning), style.Shrink(1))
 	})
 }
 
 // importKeysView asks the passphrases of the encrypted keys.
-func (a *App) importKeysView(c *ui.Context, m locales.Messages, tok theme.Tokens, f *importForm) {
-	var enc []*impKey
-	for _, k := range f.order {
-		if k.usable() && k.encrypted && k.cred == "" {
-			enc = append(enc, k)
-		}
-	}
-	if len(enc) == 0 {
-		return
-	}
-	ui.Text(c, m.ImportPassphrases()).FontSize(theme.Footnote).FontWeight(600).Margin(6, 0, 0, 0)
-	for i, k := range enc {
-		ui.Row(c.Key("imp:key:" + strconv.Itoa(i))).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-			ui.Icon(c, icons.Key.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
-			ui.Text(c, k.path).FontSize(theme.Footnote).SingleLine().Shrink(1).Grow(1)
-			ph := m.ImportPassphraseAsk()
-			if k.needsPass() {
-				ph = m.ImportPassphraseNeeded()
+func (a *App) importKeysView(m locales.Messages, tok theme.Tokens, f *importForm) {
+	enc := func() []*impKey {
+		var enc []*impKey
+		for _, k := range f.order {
+			if k.usable() && k.encrypted && k.cred == "" {
+				enc = append(enc, k)
 			}
-			formTextInput(c.Key("imp:pass:"+k.path), &k.pass).Password().Placeholder(ph).Label(m.ImportPassphraseFor(filepath.Base(k.path))).Width(260)
-		})
+		}
+		return enc
 	}
+	show(func() bool { return !(len(enc()) == 0) }, func() {
+		ui.Text(m.ImportPassphrases()).Style(style.FontSize(theme.Footnote), style.FontWeight(600), style.Margin(6, 0, 0, 0))
+		rows(enc, func(i int, k *impKey) {
+			ui.Row().Key("imp:key:"+strconv.Itoa(i)).Style(style.Gap(8), style.Align(style.Center), style.Width(style.Fill)).Children(func() {
+				ui.Icon(icons.Key.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+				ui.Text(val(func() string { return k.path })).Style(style.FontSize(theme.Footnote), style.SingleLine(true), style.Shrink(1), style.Grow(1))
+				ph := func() string {
+					ph := m.ImportPassphraseAsk()
+					if k.needsPass() {
+						ph = m.ImportPassphraseNeeded()
+					}
+					return ph
+				}
+				formTextInput(&k.pass).Password(true).Placeholder(val(ph)).Label(val(func() string { return m.ImportPassphraseFor(filepath.Base(k.path)) })).Style(style.Width(260))
+			})
+		})
+	})
 }
 
 // groups are the groups the saved hosts are in.

@@ -40,13 +40,13 @@ func TestMigrationSourcesAndPreview(t *testing.T) {
 	}
 	f := migrationDraft(a, migrationEntry("db", "db.example.com"), migrationEntry("backup", "backup.example.com"))
 	a.migration, a.migrationOpen = f, true
-	preview := ui.NewTester(func(c *ui.Context) { a.migrationView(c, locales.In(c.Locale())) }, 1000, 900)
-	preview.Frame()
+	preview := newTester(t, func() { c := ui.Current(); a.migrationView(locales.In(c.Locale())) }, 1000, 900)
+	frame(preview)
 	if f.saveSecrets {
 		t.Fatal("credentials opted in by default")
 	}
 	f.search = "db.example.com"
-	preview.Frame()
+	frame(preview)
 	if preview.HasText("root@backup.example.com:22") {
 		t.Fatal("search did not filter")
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/theme"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -76,81 +77,90 @@ func (b IconButton) width() float32 {
 	return size + 2*pad
 }
 
-// Show builds the button under key and returns it, for Clicked.
-func (b IconButton) Show(c *ui.Context, key string) ui.Element {
-	th := c.Theme()
-	size, pad := b.metrics()
-	el := ui.ButtonBase(c.Key("ib:" + key)).Label(b.Label).Padding(pad).Radius(theme.Capsule).Disabled(b.Disabled)
-	if !b.InstantTooltip {
-		el.Tooltip(b.Label)
-	}
-	if !el.IsDisabled() {
-		el.Cursor(ui.CursorPointer)
-	}
-	if b.Toggle {
-		el.Checked(b.Active)
-	}
+// Show makes the button as b is now, which runs onClick when clicked. For
+// a button whose look follows the app's state, use liveIconButton.
+func (b IconButton) Show(onClick func()) ui.Element {
+	return iconButtonOf(func() IconButton { return b }, onClick)
+}
+
+// liveIconButton is an IconButton whose icon, label, badge and states are
+// what fn gives of the app's fields, followed as they change.
+func liveIconButton(fn func() IconButton, onClick func()) ui.Element {
+	return iconButtonOf(memo(fn), onClick)
+}
+
+// iconButton is the common case: an icon and its label.
+func iconButton(ic *icons.Icon, label string, onClick func()) ui.Element {
+	return IconButton{Icon: ic, Label: label}.Show(onClick)
+}
+
+// iconButtonOf makes the button. Size and InstantTooltip are what get
+// gives as it is made; the rest follows it.
+func iconButtonOf(get func() IconButton, onClick func()) ui.Element {
+	th := windowTheme()
+	first := ui.Untrack(get)
+	size, pad := first.metrics()
 	strong := float32(0.12)
 	if th.Dark {
 		strong = 0.22
 	}
-	hue := th.Accent
-	if b.Danger {
-		hue = th.Danger
-	}
-	fg := th.TextMuted
-	if b.Prominent {
-		fg = hue
-	}
-	switch {
-	case b.Disabled:
-		el.Opacity(0.4)
-	case el.Pressed():
-		el.Background(hue.Alpha(strong * 1.8))
-		fg = hue
-	case el.Hovered() && b.Active:
-		el.Background(hue.Alpha(strong * 1.4))
-		fg = hue
-	case el.Hovered(), b.Active:
-		el.Background(hue.Alpha(strong))
-		fg = hue
-	}
-	if b.Active && !b.Disabled {
-		fg = hue
-	}
-	ic := b.Icon
-	if b.Active && b.On != nil {
-		ic = b.On
-	}
-	el.Children(func() {
-		ui.Icon(c, ic.SVG).Width(size).Height(size).TextColor(fg)
-		if b.Badge != "" {
-			bg := th.Accent
-			if b.BadgeDanger {
-				bg = th.Danger
-			}
-			ui.Box(c).Absolute().Top(-4).Right(-5).Height(15).MinWidth(15).Padding(0, 4).Radius(theme.Capsule).Background(bg).Center().Children(func() {
-				ui.Text(c, b.Badge).FontSize(theme.Caption).FontWeight(600).TextColor(ui.Hex("#FFFFFF")).SingleLine()
-			})
-		} else if b.Dot {
-			ui.Box(c).Absolute().Top(theme.Space(0.25)).Right(theme.Space(0.25)).
-				Size(theme.Space(1.5), theme.Space(1.5)).Radius(theme.Capsule).Background(th.Accent)
+	hue := func(b IconButton) s.Color {
+		if b.Danger {
+			return th.Danger
 		}
+		return th.Accent
+	}
+	label := func() string { return get().Label }
+	el := ui.ButtonBase().Label(label).Disabled(func() bool { return get().Disabled }).OnClick(onClick)
+	if first.Toggle {
+		el.Checked(func() bool { return get().Active })
+	}
+	el.Style(s.Padding(pad), s.Radius(theme.Capsule), s.Cursor(s.CursorPointer),
+		s.Dynamic(func() s.Attr {
+			b := get()
+			h := hue(b)
+			fg, rest, over := th.TextMuted, s.Transparent, h.Alpha(strong)
+			if b.Prominent {
+				fg = h
+			}
+			if b.Active && !b.Disabled {
+				fg, rest, over = h, h.Alpha(strong), h.Alpha(strong*1.4)
+			}
+			return s.Of(s.TextColor(fg), s.Background(rest),
+				s.Hover(s.Background(over), s.TextColor(h)),
+				s.Pressed(s.Background(h.Alpha(strong*1.8)), s.TextColor(h)),
+				s.Disabled(s.Opacity(0.4), s.Cursor(s.CursorDefault)))
+		}))
+	el.Children(func() {
+		ui.Icon(func() *ui.SVG {
+			b := get()
+			if b.Active && b.On != nil {
+				return b.On.SVG
+			}
+			return b.Icon.SVG
+		}).Style(s.Width(size), s.Height(size))
+		ui.Show(func() bool { return get().Badge != "" }, func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Top(-4), s.Right(-5), s.Height(15), s.MinWidth(15), s.Padding(0, 4),
+				s.Radius(theme.Capsule), s.Align(s.Center), s.Justify(s.Center),
+				s.Background(func() s.Color {
+					if get().BadgeDanger {
+						return th.Danger
+					}
+					return th.Accent
+				})).Children(func() {
+				ui.Text(func() string { return get().Badge }).Style(s.FontSize(theme.Caption), s.FontWeight(s.Semibold), s.TextColor(s.Hex("#FFFFFF")), s.SingleLine(true))
+			})
+		}, func() {
+			ui.Show(func() bool { return get().Dot }, func() {
+				ui.Box().Style(s.Position(s.Absolute), s.Top(theme.Space(0.25)), s.Right(theme.Space(0.25)),
+					s.Width(theme.Space(1.5)), s.Height(theme.Space(1.5)), s.Radius(theme.Capsule), s.Background(th.Accent))
+			})
+		})
 	})
-	if b.InstantTooltip && !b.Disabled {
-		instantIconTooltip(c, el, b.Label, key)
+	if first.InstantTooltip {
+		instantIconTooltip(el, label)
+	} else {
+		el.Tooltip(label)
 	}
 	return el
-}
-
-// Clicked reports whether an enabled button was clicked; it saves callers
-// from checking Disabled again.
-func (b IconButton) Clicked(c *ui.Context, key string) bool {
-	el := b.Show(c, key)
-	return el.Clicked() && !b.Disabled
-}
-
-// iconButton is the common case: an icon and its label.
-func iconButton(c *ui.Context, key string, ic *icons.Icon, label string) bool {
-	return IconButton{Icon: ic, Label: label}.Clicked(c, key)
 }

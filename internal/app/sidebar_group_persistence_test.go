@@ -13,7 +13,6 @@ import (
 	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func startSidebarTestApp(t *testing.T, dir string) *App {
@@ -95,12 +94,12 @@ func TestSidebarGroupPersistenceDebouncesWithoutLayout(t *testing.T) {
 	a := startSidebarTestApp(t, t.TempDir())
 	addSidebarTestGroup(t, a, "Prod")
 	addSidebarTestGroup(t, a, "Lab")
-	tt := ui.NewTester(a.observeLayout, 100, 100)
-	tt.Frame()
+	tt := newTester(t, func() { always(a.observeLayout) }, 100, 100)
+	frame(tt)
 
 	*a.section("g:Prod") = false
 	*a.section("g:Lab") = false
-	tt.Frame()
+	frame(tt)
 	tt.Advance(100 * time.Millisecond)
 	if _, err := os.Stat(a.layoutPath()); !os.IsNotExist(err) {
 		t.Fatalf("collapse saved before debounce: %v", err)
@@ -112,7 +111,7 @@ func TestSidebarGroupPersistenceDebouncesWithoutLayout(t *testing.T) {
 	}
 
 	*a.section("g:Prod") = true
-	tt.Frame()
+	frame(tt)
 	tt.Advance(100 * time.Millisecond)
 	if got := readSidebarLayout(t, a).Sections; !maps.Equal(got, collapsed) {
 		t.Fatalf("expand saved before debounce: %v", got)

@@ -20,12 +20,12 @@ func TestMigrationTextFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openSettings(prefMigration)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.MigrationText()) {
 		t.Fatalf("no text import row: %q", tt.Texts())
 	}
 	mustClick(t, tt, en.MigrationTextInput())
-	tt.Frame()
+	frame(tt)
 	f := a.migration
 	if f == nil || !f.composing || !tt.HasText(en.MigrationTextHelp()) {
 		t.Fatalf("composer not shown: %q", tt.Texts())
@@ -42,7 +42,7 @@ func TestMigrationTextFlow(t *testing.T) {
 	if r0.name != "31.22" || r0.auth != assets.AuthAsk || r0.password != "" || r1.name != "test" || r1.auth != assets.AuthPassword || r1.password != "11223344" || len(r1.entry.Password) != 0 {
 		t.Fatalf("rows %+v %+v", r0, r1)
 	}
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{en.MigrationPreview(en.MigrationText()), en.MigrationBatchEdit(), en.MigrationUnsupportedField() + " · zone", en.MigrationConflict()} {
 		if !tt.HasText(s) {
 			t.Fatalf("preview lacks %q: %q", s, tt.Texts())
@@ -90,7 +90,7 @@ func TestMigrationTextFlow(t *testing.T) {
 	if k := a.checkMigration(en, f); k.problems[r0] != en.MigrationInvalidHost() || k.fields[r0] != "address" {
 		t.Fatalf("host with port not reported: %+v", k)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.MigrationFixRows("1")) {
 		t.Fatalf("no problem summary: %q", tt.Texts())
 	}
@@ -107,7 +107,7 @@ func TestMigrationTextFlow(t *testing.T) {
 	if r1.password != "" {
 		t.Fatal("password kept after the import")
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.MigrationResultTitle()) || !tt.HasText(en.MigrationResult("2", "0", "1")) {
 		t.Fatalf("no outcome: %q", tt.Texts())
 	}
@@ -148,7 +148,7 @@ func TestMigrationTextFile(t *testing.T) {
 		return []string{path}, nil
 	}
 	a.openSettings(prefMigration)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, en.MigrationTextChooseFile())
 	waitFor(t, tt, "text file preview", func() bool { return a.migration != nil && !a.migration.reading && len(a.migration.rows) == 1 })
 	if r := a.migration.rows[0]; !a.migration.editable() || r.name != "from-file" || r.entry.User != "ops" || r.auth != assets.AuthAsk {
@@ -169,7 +169,7 @@ func TestMigrationCSVFile(t *testing.T) {
 		return []string{path}, nil
 	}
 	a.openSettings(prefMigration)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, en.MigrationCSVChooseFile())
 	waitFor(t, tt, "csv file preview", func() bool { return a.migration != nil && !a.migration.reading && len(a.migration.rows) == 1 })
 	f := a.migration
@@ -251,7 +251,7 @@ func TestMigrationTextKeyProblem(t *testing.T) {
 	if r.problem == "" || f.done != nil || f.err != "" || a.store.Len() != 0 {
 		t.Fatalf("broken key %q %q %d", r.problem, f.err, a.store.Len())
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.MigrationFixRows("1")) || !tt.HasText(r.problem) {
 		t.Fatalf("key problem not shown: %q", tt.Texts())
 	}

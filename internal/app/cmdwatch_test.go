@@ -1118,14 +1118,14 @@ func TestCmdWatchShortcutClearsSameFrame(t *testing.T) {
 	p1 := openCmdTestPane(t, a, "one", openAt{})
 	_ = openCmdTestPane(t, a, "two", openAt{})
 	a.ws.Active = 1
-	tt.Frame()
+	frame(tt)
 
 	// Complete a background command in tab 0.
 	p1.cn.s.Term.WriteString("\x1b]133;C\x07")
-	tt.Frame()
+	frame(tt)
 	tt.Advance(4 * time.Second)
 	p1.cn.s.Term.WriteString("\x1b]133;D;0\x07")
-	tt.Frame()
+	frame(tt)
 	if !a.tabCommandDone(p1.tab) {
 		t.Fatal("expected tab 0 to be command-done before shortcut")
 	}

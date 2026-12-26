@@ -8,7 +8,7 @@ import (
 
 func TestSettingsExitNavigation(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	mustClick(t, tt, m.Settings())
 	mustClick(t, tt, m.TerminalSection())

@@ -117,13 +117,13 @@ func noSecrets(t *testing.T, dir string, secrets ...string) {
 func TestCredentialSheet(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(prefCredentials)
-	tt.SetSize(1200, 2200)
-	tt.Frame()
+	tt.Resize(1200, 2200)
+	frame(tt)
 	if !tt.HasText("Credentials") {
 		t.Fatalf("no credentials section: %q", tt.Texts())
 	}
 	mustClick(t, tt, "New Credential")
-	tt.Frame()
+	frame(tt)
 	if !a.credEditing || !tt.HasText("Password") {
 		t.Fatalf("sheet not open: %q", tt.Texts())
 	}
@@ -140,14 +140,14 @@ func TestCredentialSheet(t *testing.T) {
 	if b, _ := a.kc.Get(keychain.Cred(cr.ID, keychain.Password)); string(b) != "hunter2-secret" {
 		t.Fatalf("keychain holds %q", b)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("ops") {
 		t.Errorf("settings misses the credential: %q", tt.Texts())
 	}
 	// The name is unique.
 	a.openCredForm(nil, nil)
 	a.credForm.name, a.credForm.password = "ops", "x"
-	tt.Frame()
+	frame(tt)
 	if a.SaveCredForm(en) || a.credForm.err != "That name is already in use." {
 		t.Errorf("duplicate saved, err %q", a.credForm.err)
 	}
@@ -155,12 +155,12 @@ func TestCredentialSheet(t *testing.T) {
 	// To a key, pasted.
 	priv, pub := newKey(t)
 	a.openCredForm(&cr, nil)
-	tt.Frame()
+	frame(tt)
 	a.credForm.kind = 1
 	tt.SetClipboard(string(openSSHKey(t, priv, "")))
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Paste")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("ssh-ed25519 · " + ssh.FingerprintSHA256(pub)) {
 		t.Fatalf("pasted key not shown: %q", tt.Texts())
 	}
@@ -182,7 +182,7 @@ func TestCredentialErrors(t *testing.T) {
 	a.openCredForm(nil, nil)
 	f := a.credForm
 	f.name, f.kind = "k", 1
-	tt.Frame()
+	frame(tt)
 	for _, c := range []struct {
 		data []byte
 		want string
@@ -191,14 +191,14 @@ func TestCredentialErrors(t *testing.T) {
 		{[]byte("hello"), "This is not a private key. OpenSSH, PEM and PuTTY .ppk keys are read."},
 	} {
 		f.setKey(c.data, "x")
-		tt.Frame()
+		frame(tt)
 		if !tt.HasText(c.want) || a.SaveCredForm(en) {
 			t.Errorf("%q: %q", c.want, tt.Texts())
 		}
 	}
 	// An encrypted key: the passphrase field shows; a wrong one is said.
 	f.setKey(openSSHKey(t, priv, "right"), "id_ed25519")
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Encrypted with a passphrase") || !tt.HasText("Key passphrase") {
 		t.Fatalf("%q", tt.Texts())
 	}
@@ -241,14 +241,14 @@ func TestCredentialEditRotatesKey(t *testing.T) {
 	// The server takes only the new key now.
 	authorize(t, srv, newPub)
 	a.openCredForm(&cr, nil)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Used by one, two") {
 		t.Errorf("sheet misses its hosts: %q", tt.Texts())
 	}
 	// A new key, encrypted, its passphrase saved.
 	a.credForm.setKey(openSSHKey(t, newPriv, "pp"), "new")
 	a.credForm.passphrase = "pp"
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Save")
 	if a.credEditing {
 		t.Fatalf("%q: %q", a.credForm.err, tt.Texts())
@@ -273,22 +273,22 @@ func TestCredentialEditRotatesKey(t *testing.T) {
 func TestNewCredentialFromHostEditor(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openEditor(nil)
-	tt.Frame()
+	frame(tt)
 	a.form.name, a.form.address, a.form.user = "web", "10.0.0.5", "root"
 	f := a.form
 	if !tt.HasText("Auto (local keys, then ask for password)") {
 		t.Fatal(tt.Texts())
 	}
 	mustClick(t, tt, "Auto (local keys, then ask for password)")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, en.NewCredentialChoice())
-	tt.Frame()
+	frame(tt)
 	if !a.credEditing || a.editing || a.credForm.back != f {
 		t.Fatalf("credential sheet not shown: editing %v cred %v", a.editing, a.credEditing)
 	}
 	a.credForm.name, a.credForm.password = "ops", "s3cret"
 	mustClick(t, tt, "Save")
-	tt.Frame()
+	frame(tt)
 	if !a.editing || a.form != f || f.auth != "ops · Password" {
 		t.Fatalf("editor back: %v, auth %q", a.editing, f.auth)
 	}
@@ -302,13 +302,13 @@ func TestNewCredentialFromHostEditor(t *testing.T) {
 	}
 	// Cancel from the credential sheet returns to the editor too.
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	f = a.form
 	a.openCredForm(nil, f)
 	a.editing = false
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Cancel")
-	tt.Frame()
+	frame(tt)
 	if !a.editing || a.form != f {
 		t.Error("cancel lost the host editor")
 	}
@@ -328,13 +328,13 @@ func TestDeleteCredential(t *testing.T) {
 		t.Fatal("a credential in use was deleted")
 	}
 	a.askDeleteCred(en, cr.ID)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("ops is used by one, two. Choose how they log in from now on, then delete it.") {
 		t.Fatalf("%q", tt.Texts())
 	}
 	a.rebindChoice = en.AuthAgent()
 	mustClick(t, tt, "Switch and Delete")
-	tt.Frame()
+	frame(tt)
 	if _, ok := a.Store().Credential(cr.ID); ok {
 		t.Fatal("not deleted")
 	}
@@ -354,7 +354,7 @@ func TestDeleteCredential(t *testing.T) {
 	// Unused: a plain confirmation.
 	cr2 := addCred(t, a, "spare", "pw2")
 	a.askDeleteCred(en, cr2.ID)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Delete spare? Its secret is removed from the encrypted local credential store.") {
 		t.Fatalf("%q", tt.Texts())
 	}
@@ -411,7 +411,7 @@ func TestInstallKey(t *testing.T) {
 	pwCred := addCred(t, a, "pw", "pw")
 	h := addSrvHost(t, a, srv, "box", assets.AuthCredential, pwCred.ID)
 	a.openInstall(h.ID)
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText("Install Public Key") || !tt.HasText("deploy · Key") {
 		t.Fatalf("%q", tt.Texts())
 	}
@@ -420,7 +420,7 @@ func TestInstallKey(t *testing.T) {
 	if r := a.install.res; !r.ok() || !r.added {
 		t.Fatalf("result %+v", r)
 	}
-	tt.Frame()
+	frame(tt)
 	for _, s := range []string{"The key was added to authorized_keys.", "A login with the key alone works.", "Log in to box with deploy from now on?"} {
 		if !tt.HasText(s) {
 			t.Errorf("missing %q: %q", s, tt.Texts())
@@ -454,17 +454,17 @@ func TestInstallKey(t *testing.T) {
 	os.Chmod(filepath.Join(root2, ".ssh"), 0o777)
 	h3 := addSrvHost(t, a, srv2, "loose", assets.AuthAsk, "")
 	a.openInstall(h3.ID)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Install")
 	waitFor(t, tt, "password asked", func() bool { return a.install.needPassword })
-	tt.Frame()
+	frame(tt)
 	a.install.password = "pw"
 	mustClick(t, tt, "Install")
 	waitFor(t, tt, "result", func() bool { return a.install.res != nil && !a.install.busy })
 	if r := a.install.res; r.err != nil || r.verifyErr == nil {
 		t.Fatalf("result %+v", r)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.InstallHints()) || tt.HasText("Switch") {
 		t.Errorf("%q", tt.Texts())
 	}
@@ -493,7 +493,7 @@ func TestPPKLogin(t *testing.T) {
 		a.openCredForm(nil, nil)
 		a.credForm.name, a.credForm.kind = "ppk"+v, 1
 		a.credForm.setKey(data, "k.ppk")
-		tt.Frame()
+		frame(tt)
 		if !tt.HasText("PuTTY key, kept in OpenSSH form") {
 			t.Fatalf("%q", tt.Texts())
 		}
@@ -536,10 +536,10 @@ func TestInstallKeyUnknownHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openInstall(h.ID)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Install")
 	waitFor(t, tt, "host key asked", func() bool { return a.install.unknown != nil })
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.TrustAndConnect()) || a.install.res != nil {
 		t.Fatalf("%q", tt.Texts())
 	}
@@ -591,7 +591,7 @@ func TestInstallKeyEffectiveUser(t *testing.T) {
 	// switch, and the reason.
 	a.openInstall(h.ID)
 	a.install.cred = credLabel(en, plain)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Install")
 	waitFor(t, tt, "installed", func() bool { return a.install.res != nil && !a.install.busy })
 	r := a.install.res
@@ -601,7 +601,7 @@ func TestInstallKeyEffectiveUser(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(root, ".ssh", "authorized_keys")); !strings.Contains(string(b), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))) {
 		t.Fatalf("authorized_keys: %s", b)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.InstallOtherHostUser("demo", "nobody")) || tt.HasText(en.SwitchAuth()) {
 		t.Errorf("no-user key: %q", tt.Texts())
 	}
@@ -619,13 +619,13 @@ func TestInstallKeyEffectiveUser(t *testing.T) {
 	}
 	a.openInstall(h.ID)
 	a.install.cred = credLabel(en, plain)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Install")
 	waitFor(t, tt, "installed again", func() bool { return a.install.res != nil && !a.install.busy })
 	if r := a.install.res; !r.ok() || r.added || !r.canSwitch() {
 		t.Fatalf("same user %+v", r)
 	}
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, en.SwitchAuth())
 	if got, _ := a.Store().Get(h.ID); got.CredentialID != plain.ID || a.loginUser(got) != "demo" {
 		t.Fatalf("not switched: %+v", got)
@@ -647,13 +647,13 @@ func TestInstallKeyEffectiveUser(t *testing.T) {
 	}
 	a.openInstall(h.ID)
 	a.install.cred = credLabel(en, plain)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Install")
 	waitFor(t, tt, "installed", func() bool { return a.install.res != nil && !a.install.busy })
 	if r := a.install.res; !r.ok() || r.user != "demo" || r.keyUser != "root" {
 		t.Fatalf("result %+v", r)
 	}
-	tt.Frame()
+	frame(tt)
 	if !tt.HasText(en.InstallOtherUser("demo", "root")) || tt.HasText("Switch") {
 		t.Errorf("%q", tt.Texts())
 	}

@@ -112,9 +112,9 @@ SSHYard 是一款原生桌面 SSH / SFTP 用戶端，支援 macOS、Windows 和 
 
 請以一般桌面使用者執行 SSHYard，無需 root 或 `sudo`，儲存和解鎖憑證需要 libsecret 0.19 或更新版本（`libsecret-1.so.0`）、目前使用者工作階段的 D-Bus，以及可用且已解鎖的 [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) 服務，例如桌面環境已設定的 GNOME Keyring 或其他相容服務，僅安裝 libsecret 不會提供執行中的 Secret Service；系統服務儲存 SSHYard 的主金鑰，憑證仍在本機 `secrets.enc` 中加密儲存
 
-- **Debian / Ubuntu：** `.deb` 在 GTK 之外宣告 `libsecret-1-0 (>= 0.19)`，請使用能夠處理相依性的套件管理員安裝，例如 `sudo apt install ./sshyard_<version>_amd64.deb`，檔名以實際下載為準
-- **Arch Linux：** 產生的 `PKGBUILD` 宣告 `libsecret` 和 `gtk3`，MyGo 的 Debian 到 Arch 對應會移除版本限制，請確保 libsecret 版本至少為 0.19
-- **壓縮檔 / `install.sh`：** 依使用者安裝到 `~/.local`，不會自動安裝 libsecret、GTK 或 Secret Service 服務，請先備齊相依套件，不要以 root 執行指令碼
+- **Debian / Ubuntu：** `.deb` 宣告 GTK 4.14 以上（`libgtk-4-1 (>= 4.14)`，即 Ubuntu 24.04、Debian 13 以上）和 `libsecret-1-0 (>= 0.19)`，請使用能夠處理相依性的套件管理員安裝，例如 `sudo apt install ./sshyard_<version>_amd64.deb`，檔名以實際下載為準
+- **Arch Linux：** 產生的 `PKGBUILD` 宣告 `libsecret` 和 `gtk4`，MyGo 的 Debian 到 Arch 對應會移除版本限制，請確保 libsecret 版本至少為 0.19、GTK 版本至少為 4.14
+- **壓縮檔 / `install.sh`：** 依使用者安裝到 `~/.local`，不會自動安裝 libsecret、GTK 4.14 或 Secret Service 服務，請先備齊相依套件，不要以 root 執行指令碼
 
 系統缺少套件，或租用戶原則停用工作階段 D-Bus / Secret Service 時，可能需要管理員處理，需要解鎖集合時請使用桌面環境現有的金鑰圈管理工具；SSHYard 使用原生介面，無需 WebKitGTK
 

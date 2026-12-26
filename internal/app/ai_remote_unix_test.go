@@ -35,7 +35,7 @@ func TestAskModeRunsReadOnlyAndPromptsForWrite(t *testing.T) {
 	conf := filepath.Join(root, "nginx.conf")
 	a.newModel = scripted(toolCall("c1", "run_command", `{"command":"df -h"}`), toolCall("w1", "write_file", writeArgs(t, conf, "worker_processes 1;\n")))
 	id := openAIPane(t, a, h.ID)
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "check the disk, then edit nginx")
 	waitFor(t, tt, "write confirmation", func() bool { return tt.HasText("Allow once") })
 	if tt.HasText("Allow similar this session") {
@@ -75,7 +75,7 @@ func TestWriteConfirmAndRefuseChangedFile(t *testing.T) {
 		llm.Message{Role: "assistant", Content: "stopped"},
 	)
 	id := openAIPane(t, a, h.ID)
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "edit nginx")
 	waitFor(t, tt, "diff", func() bool { return tt.HasText("Allow once") && tt.HasText("worker_processes") })
 	mustClick(t, tt, "Allow once")
@@ -123,7 +123,7 @@ func TestStopKillsRemoteSleep(t *testing.T) {
 	})
 	a.newModel = scripted(toolCall("c1", "run_command", `{"command":"sleep 600"}`))
 	id := openAIPane(t, a, h.ID)
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "sleep")
 	waitFor(t, tt, "sleep confirmation", func() bool { return tt.HasText("Allow once") })
 	mustClick(t, tt, "Allow once")
@@ -151,11 +151,11 @@ func TestStopKillsRemoteSleep(t *testing.T) {
 					t.Fatalf("process gone but audit missing the cancel: %s", body)
 				}
 				time.Sleep(20 * time.Millisecond)
-				tt.Frame()
+				frame(tt)
 			}
 		}
 		time.Sleep(20 * time.Millisecond)
-		tt.Frame()
+		frame(tt)
 	}
 	t.Fatal("sleep 600 still running 2s after Stop")
 }
@@ -172,7 +172,7 @@ func TestFullModeAuditDecider(t *testing.T) {
 		llm.Message{Role: "assistant", Content: "done"},
 	)
 	id := openAIPane(t, a, h.ID)
-	tt.Frame()
+	frame(tt)
 	a.SendAI(id, "say hi")
 	waitFor(t, tt, "echo finished", func() bool {
 		return !a.conns[id].ai.running && paneHas(a, id, "hi")
@@ -221,7 +221,7 @@ func TestAICommandConcurrency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	allowCommand := func(id int) {
 		waitFor(t, tt, "command permission request", func() bool { return a.conns[id].ai.pending != nil })
 		prompt := a.conns[id].ai.pending.prompt
@@ -239,7 +239,7 @@ func TestAICommandConcurrency(t *testing.T) {
 	a.SendAI(id3, "hold 3")
 	allowCommand(id3)
 	time.Sleep(time.Second)
-	tt.Frame()
+	frame(tt)
 	if started.Load() != 2 || maxn.Load() > 2 {
 		t.Fatalf("before stop started %d max %d cur %d", started.Load(), maxn.Load(), cur.Load())
 	}

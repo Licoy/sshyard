@@ -17,9 +17,9 @@ func lockedTestAppIn(t *testing.T, dir string, b keychain.Backend) (*App, *ui.Te
 	}
 	t.Cleanup(a.Close)
 	a.Start()
-	tt := ui.NewTester(a.View, 1200, 760)
+	tt := newTester(t, a.View, 1200, 760)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	return a, tt
 }
 
@@ -44,7 +44,7 @@ func TestMasterPasswordFallback(t *testing.T) {
 	// Drive the modal's handler: TextInputs own their frame state.
 	a.unlock.modal = false
 	a.openMasterPassword(masterPwSetup)
-	tt.Frame()
+	frame(tt)
 	if a.unlock.after == nil {
 		t.Fatal("switching to the password dropped the pending save")
 	}
@@ -115,7 +115,7 @@ func TestMasterPasswordCancel(t *testing.T) {
 	a, tt := lockedTestAppIn(t, dir, b)
 	a.withSecrets(func() { t.Error("cancelled action ran") })
 	a.masterPwOpen = false
-	tt.Frame()
+	frame(tt)
 	if a.masterPw != nil || a.unlock.after != nil || a.unlocked() {
 		t.Fatal("cancel kept the action or unlocked")
 	}

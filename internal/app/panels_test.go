@@ -23,11 +23,11 @@ import (
 func TestSettingsNav(t *testing.T) {
 	a, tt := newTestApp(t)
 	mustClick(t, tt, "Settings")
-	tt.Frame()
+	frame(tt)
 	for _, g := range prefGroups(locales.In("en")) {
 		for _, it := range g.items {
 			mustClick(t, tt, it.title)
-			tt.Frame()
+			frame(tt)
 			if a.prefNow() != it.page {
 				t.Fatalf("page %q after %q", a.prefNow(), it.title)
 			}
@@ -68,9 +68,9 @@ func TestKeyCaps(t *testing.T) {
 
 func TestShortcutsPage(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 1400)
+	tt.Resize(1200, 1400)
 	mustClick(t, tt, "Keyboard Shortcuts")
-	tt.Frame()
+	frame(tt)
 	if a.page != pageSettings || a.prefNow() != prefShortcuts {
 		t.Fatalf("page %v %q", a.page, a.prefNow())
 	}
@@ -78,11 +78,11 @@ func TestShortcutsPage(t *testing.T) {
 
 func TestAboutPage(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 1600)
+	tt.Resize(1200, 1600)
 	var opened string
 	a.p.OpenPath = func(p string) error { opened = p; return nil }
 	a.openSettings(prefAbout)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Open Data Folder")
 	if opened != a.p.DataDir {
 		t.Fatalf("opened %q", opened)
@@ -91,9 +91,9 @@ func TestAboutPage(t *testing.T) {
 
 func TestAboutLicenseLink(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 1600)
+	tt.Resize(1200, 1600)
 	a.openSettings(prefAbout)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "github.com/Licoy/sshyard/blob/main/LICENSE")
 	if got := tt.OpenedURLs(); !slices.Equal(got, []string{"https://github.com/Licoy/sshyard/blob/main/LICENSE"}) {
 		t.Errorf("license opened %q", got)
@@ -106,7 +106,7 @@ func TestStatusBar(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClick(t, tt, "Dark")
-	tt.Frame()
+	frame(tt)
 	if a.Settings().Theme != theme.Dark {
 		t.Fatalf("theme %q", a.Settings().Theme)
 	}
@@ -123,13 +123,13 @@ func TestRailAndMonitor(t *testing.T) {
 	ex := &frameExec{frames: linuxFrames(true)}
 	srv := startMetricSrv(t, ex.run)
 	a, tt := newTestApp(t)
-	tt.SetSize(1400, 1400)
+	tt.Resize(1400, 1400)
 	a.settings.ToolPanes = settings.ToolPanesSplit
 	cn := connected(t, a, tt, srv)
 	mustClick(t, tt, "System Monitor")
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Host Details")
-	tt.Frame()
+	frame(tt)
 	tab := a.ws.ActiveTab()
 	if tab.Count(layout.Monitor) != 1 || tab.Count(layout.HostInfo) != 1 || a.focused() != cn {
 		t.Fatalf("items %v, focused %v", tab.Items(), a.focused())
@@ -162,7 +162,7 @@ func TestMonitorMetricsOff(t *testing.T) {
 	}
 	connected(t, a, tt, srv)
 	a.ShowTool(layout.Monitor)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, "Open Settings")
 	if a.page != pageSettings || a.prefNow() != prefMonitoring {
 		t.Fatalf("page %v %q", a.page, a.prefNow())
@@ -205,7 +205,7 @@ func TestHostToolPanes(t *testing.T) {
 	kinds := []layout.Kind{layout.Monitor, layout.Docker, layout.HostInfo, layout.Usage, layout.Tmux}
 	for _, s := range []string{"System Monitor", "Docker", "Host Details", "Process Usage", "tmux Sessions"} {
 		mustClick(t, tt, s)
-		tt.Frame()
+		frame(tt)
 	}
 	a.ShowTool(layout.Monitor) // once only
 	tab := a.ws.ActiveTab()
@@ -216,7 +216,7 @@ func TestHostToolPanes(t *testing.T) {
 	}
 	a.ToggleTool(layout.Monitor)
 	a.ToggleTool(layout.Usage)
-	tt.Frame()
+	frame(tt)
 	if tab.Count(layout.Monitor) != 0 || tab.Count(layout.Usage) != 0 || tab.Count(layout.HostInfo) != 1 {
 		t.Fatalf("items %v", tab.Items())
 	}

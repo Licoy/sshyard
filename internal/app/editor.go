@@ -1,11 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"github.com/Licoy/sshyard/internal/keymap"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -306,9 +310,11 @@ func (a *App) openEditorWindow(cn *conn) {
 		Width:    1000,
 		Height:   680,
 		StateKey: "editor",
-		View:     func(c *ui.Context) { a.editorWindowView(c, cn) },
-		Closing:  func() bool { return a.editorClosing(cn) },
-		Closed:   func() { a.post(func() { a.editorClosed(cn) }) },
+		View: func() {
+			a.editorWindowView(cn)
+		},
+		Closing: func() bool { return a.editorClosing(cn) },
+		Closed:  func() { a.post(func() { a.editorClosed(cn) }) },
 	}
 	go func() {
 		w := a.p.OpenWindow(spec)
@@ -350,8 +356,9 @@ func (a *App) closeEditorWindow(cn *conn) {
 	a.mu.Lock()
 	delete(a.winSvc, cn.id)
 	a.mu.Unlock()
-	if mw := a.main; mw.ctx.win == cn.id && mw.menu.key == ctxMenuKey {
-		mw.menu, mw.ctx.entries = dropMenu{}, nil
+	// Its menus are the main window's.
+	if mw := a.main; strings.HasPrefix(mw.menu.key, ctxMenuKey) {
+		mw.menu, mw.ctx = dropMenu{}, ctxMenu{}
 	}
 	for _, ed := range cn.ed.tabs {
 		if ed.img != nil && ed.img.cancel != nil {
@@ -495,74 +502,108 @@ func (a *App) reloadTab(cn *conn, ed *editState) {
 	}()
 }
 
+// tab is the tab shown, nil for none.
+func (ew *edWin) tab() *editState {
+	if ew.at < 0 || ew.at >= len(ew.tabs) {
+		return nil
+	}
+	return ew.tabs[ew.at]
+}
+
+// unsaved are the tabs with unsaved changes.
+func (ew *edWin) unsaved() []*editState {
+	var out []*editState
+	for _, t := range ew.tabs {
+		if t.modified() {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // editorWindowView is an editor window: the tabs of the files open, the
 // folders beside the file shown, its text with a status line, and the
 // questions and sheets of both.
-func (a *App) editorWindowView(c *ui.Context, cn *conn) {
-	if a.conns[cn.id] != cn || cn.ed == nil {
-		return // closed: the window goes too
-	}
+func (a *App) editorWindowView(cn *conn) {
+	c := ui.Current()
 	a.mu.Lock()
 	if a.winSvc == nil {
-		a.winSvc = map[int]ui.Services{}
+		a.winSvc = map[int]*window{}
 	}
-	a.winSvc[cn.id] = c.Services()
+	a.winSvc[cn.id] = &window{c: c}
 	a.mu.Unlock()
+	// Its menus are the main window's.
+	a.in(a.main, func() { always(func() { a.editorWork(cn) }) })
+	a.smallWindow(func(tok theme.Tokens, m locales.Messages) {
+		root := c.Root().Style(style.Background(tok.Canvas))
+		run := here()
+		root.Draw(func(p *ui.Painter, r ui.Rect) {
+			run(func() {
+				if a.hasBackground() {
+					a.paintBackground(p, r, tok)
+				}
+			})
+		})
+		type image struct {
+			bmp *ui.Bitmap
+			fit string
+		}
+		ui.Watch(val(func() image { return image{a.background.bmp, a.effectiveBackground().Fit} }), func(_, _ image) { root.Repaint() })
+		const closed, locked, open = 0, 1, 2
+		on(func() int {
+			switch {
+			case a.conns[cn.id] != cn || cn.ed == nil:
+				return closed // the window goes too
+			case a.lockGate():
+				return locked
+			}
+			return open
+		}, func(what int) {
+			switch what {
+			case locked:
+				a.lockedWindowView(cn)
+			case open:
+				a.editorBody(cn, tok, m)
+			}
+		})
+	})
+}
+
+// editorWork does what an editor window's fields ask for as they change,
+// before what shows them reads them.
+func (a *App) editorWork(cn *conn) {
+	c, ew := ui.Current(), cn.ed
 	a.drain()
-	if a.conns[cn.id] != cn {
+	if a.conns[cn.id] != cn || cn.ed == nil {
 		return
 	}
-	// Its menus are the main window's (contextMenuIn).
 	a.winState = a.main
 	defer a.settle()
-	c.Root().ObserveInput(a.noteInput)
-	if a.lockGate(c) {
-		a.lockedWindowView(c, cn)
+	if a.lockGate() {
 		return
 	}
-	ew := cn.ed
 	if !ew.local {
 		a.ensureSFTP(cn)
 	}
-	a.applyZoom(c, false)
-	base := *c.Theme()
-	base.Font = a.fonts.ui
-	tok := theme.For(a.settings.Theme, base.Dark)
-	c.SetTheme(tok.Apply(base))
 	a.ensureBackground()
-	c.Root().Background(tok.Canvas)
-	a.drawBackground(c, tok)
 	m := locales.In(c.Locale())
 	for _, t := range ew.toasts {
 		c.AddToast(t(m))
 	}
 	ew.toasts = nil
-	a.refreshForTransfers(c, cn)
+	a.refreshForTransfers(cn)
 
-	var ed *editState
-	if ew.at >= 0 && ew.at < len(ew.tabs) {
-		ed = ew.tabs[ew.at]
-	}
-	unsaved := 0
-	var first *editState
-	for _, t := range ew.tabs {
-		if t.modified() {
-			if unsaved++; first == nil {
-				first = t
-			}
-		}
-	}
+	ed, unsaved := ew.tab(), len(ew.unsaved())
 	ew.dirty.Store(unsaved > 0)
-	place := m.Local()
+	title := m.Local()
 	if !ew.local {
-		place = a.pv(cn.host.Label())
+		title = a.pv(cn.host.Label())
 		if name := cn.containerName(); name != "" {
-			place = m.EditorContainerPlace(place, a.pv(shownName(name)))
+			title = m.EditorContainerPlace(title, a.pv(shownName(name)))
 		}
 	}
-	title := place
 	if ed != nil {
-		title = m.EditorWindowTitle(shownName(ed.name), place)
+		title = m.EditorWindowTitle(shownName(ed.name), title)
 	}
 	if w := ew.win; w != nil && (title != ew.title || (unsaved > 0) != ew.edited) {
 		ew.title, ew.edited = title, unsaved > 0
@@ -572,108 +613,134 @@ func (a *App) editorWindowView(c *ui.Context, cn *conn) {
 			w.SetEdited(edited)
 		}()
 	}
-	saveKey := a.keyOf(actSaveFile)
-	switch {
-	case c.Shortcut(saveKey.Mods, saveKey.Key):
-		a.saveTab(cn, ed, false)
-	case c.Shortcut(saveMods, ui.KeyW):
-		if ed != nil {
-			a.closeFileTab(cn, ed)
-		} else {
-			a.CloseSession(cn.id)
-			return
-		}
-	case c.Shortcut(ui.Ctrl, ui.KeyTab):
-		a.stepTab(cn, 1)
-	case c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab):
-		a.stepTab(cn, -1)
-	}
 	if ed != nil && ed.img != nil && !ed.img.started {
 		a.loadImage(cn, ed)
 	}
+	if !a.settings.EditorTreeHidden {
+		a.saveTreeWidth(ew)
+	}
+	if ew.closeOpen && unsaved == 0 {
+		ew.closeOpen = false // saved meanwhile: it may close
+		a.CloseSession(cn.id)
+	}
+}
 
-	ui.Column(c.Key("editorwin")).Fill().TextColor(tok.Text).Children(func() {
-		a.editorTabs(c, cn, tok, m)
-		a.backgroundSeparator(c, tok.Line, a.editorChromeFill(tok.Sidebar)).Height(1).Shrink(0).FillWidth()
-		pane := func() { a.editorPane(c, cn, ed, tok, m) }
-		if a.settings.EditorTreeHidden {
-			ui.Column(c.Key("edpane")).Grow(1).FillWidth().MinHeight(0).Background(a.editorWindowFill(tok.Canvas)).Children(pane)
-			return
+// editorBody is what an editor window shows while the app is not locked.
+func (a *App) editorBody(cn *conn, tok theme.Tokens, m locales.Messages) {
+	ew := cn.ed
+	run := here()
+	key := func(mods ui.Modifiers, key ui.Key, fn func()) {
+		ui.Shortcut(mods, key, func() {
+			run(fn)
+			changes.Changed()
+		})
+	}
+	on(func() keymap.Combo { return a.keyOf(actSaveFile) }, func(k keymap.Combo) {
+		if k.Key != 0 {
+			key(k.Mods, k.Key, func() { a.saveTab(cn, ew.tab(), false) })
 		}
-		ew.treeW = min(max(ew.treeW, 140), 600)
-		ui.Split(c.Key("edsplit"), &ew.treeW, func() {
-			ui.Box(c.Key("edtreebg")).Fill().Background(a.editorChromeFill(tok.Sidebar)).Children(func() { a.treeView(c, cn, tok, m) })
+	})
+	key(saveMods, ui.KeyW, func() {
+		if ed := ew.tab(); ed != nil {
+			a.closeFileTab(cn, ed)
+		} else {
+			a.CloseSession(cn.id)
+		}
+	})
+	key(ui.Ctrl, ui.KeyTab, func() { a.stepTab(cn, 1) })
+	key(ui.Ctrl|ui.Shift, ui.KeyTab, func() { a.stepTab(cn, -1) })
+
+	fill := func(fn func() style.Color) style.Attr { return style.Background(val(fn)) }
+	chrome := func() style.Color { return a.editorChromeFill(tok.Sidebar) }
+	canvas := func() style.Color { return a.editorWindowFill(tok.Canvas) }
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.TextColor(tok.Text)).Children(func() {
+		a.editorTabs(cn, tok, m)
+		on(chrome, func(fill style.Color) {
+			a.backgroundSeparator(tok.Line, fill).Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill))
+		})
+		pane := func() {
+			on(ew.tab, func(ed *editState) { a.editorPane(cn, ed, tok, m) })
+		}
+		show(func() bool { return a.settings.EditorTreeHidden }, func() {
+			ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), fill(canvas)).Children(pane)
 		}, func() {
-			ui.Column(c.Key("edpane")).Fill().MinWidth(0).Background(a.editorWindowFill(tok.Canvas)).Children(pane)
-		}).Grow(1).FillWidth().MinHeight(0)
-		a.saveTreeWidth(c, ew)
+			ui.Split(bind(&ew.treeW), part(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), fill(chrome)).Children(func() {
+					a.treeView(cn, tok, m)
+				})
+			}), part(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), fill(canvas)).Children(pane)
+			})).Limits(ui.SplitLimits{FirstMin: 140, FirstMax: 600}).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
+		})
 	})
 
-	if ed != nil {
+	on(func() *editState {
 		for _, t := range ew.tabs {
 			if t.conflictOpen {
-				ed = t
-				break
+				return t
 			}
+		}
+		return nil
+	}, func(ed *editState) {
+		if ed == nil {
+			return
 		}
 		title, msg := m.EditorConflictTitle(), m.EditorConflictMessage(shownName(ed.name))
 		if ew.local {
 			title, msg = m.EditorDiskConflictTitle(), m.EditorDiskConflictMessage(shownName(ed.name))
 		}
-		switch ui.AlertDialog(c.Key("edconflict"), &ed.conflictOpen, title, msg, m.Cancel(), m.EditorReload(), m.Overwrite()) {
-		case 1:
+		ask(&ed.conflictOpen, func() string { return title }, func() string { return msg }, ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.EditorReload(), OnClick: func() {
 			a.reloadTab(cn, ed)
-		case 2:
+		}}, ui.AlertButton{Label: m.Overwrite(), OnClick: func() {
 			a.saveTab(cn, ed, true)
+		}})
+	})
+	on(func() *editState { return ew.shut }, func(s *editState) {
+		if s == nil {
+			return
 		}
-	}
-	if s := ew.shut; s != nil {
-		switch ui.AlertDialog(c.Key("edshut"), &ew.shutOpen, m.EditorUnsavedTitle(shownName(s.name)), m.EditorUnsavedMessage(), m.Cancel(), m.DontSave(), m.EditorSave()) {
-		case 1:
+		ask(&ew.shutOpen, func() string { return m.EditorUnsavedTitle(shownName(s.name)) }, func() string { return m.EditorUnsavedMessage() }, ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.DontSave(), OnClick: func() {
 			a.dropTab(cn, s)
-		case 2:
+		}}, ui.AlertButton{Label: m.EditorSave(), OnClick: func() {
 			s.closeSaved = true
 			a.saveTab(cn, s, false)
+		}})
+		when(func() bool { return !ew.shutOpen }, func() { ew.shut = nil })
+	})
+	// What is asked of one tab names it.
+	on(func() *editState {
+		if list := ew.unsaved(); len(list) == 1 {
+			return list[0]
 		}
-		if !ew.shutOpen {
-			ew.shut = nil
+		return nil
+	}, func(one *editState) {
+		title, save := func() string { return m.EditorUnsavedManyTitle(len(ew.unsaved())) }, m.SaveAll()
+		if one != nil {
+			title, save = func() string { return m.EditorUnsavedTitle(shownName(one.name)) }, m.EditorSave()
 		}
-	}
-	if ew.closeOpen && unsaved == 0 {
-		ew.closeOpen = false // saved meanwhile: it may close
-		a.CloseSession(cn.id)
-		return
-	}
-	closeTitle, save := m.EditorUnsavedManyTitle(unsaved), m.SaveAll()
-	if unsaved == 1 {
-		closeTitle, save = m.EditorUnsavedTitle(shownName(first.name)), m.EditorSave()
-	}
-	switch ui.AlertDialog(c.Key("edclose"), &ew.closeOpen, closeTitle, m.EditorUnsavedMessage(), m.Cancel(), m.DontSave(), save) {
-	case 1:
-		a.CloseSession(cn.id)
-		return
-	case 2:
-		ew.closing = true
-		for _, t := range ew.tabs {
-			if t.modified() {
+		ask(&ew.closeOpen, title, func() string { return m.EditorUnsavedMessage() }, ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.DontSave(), OnClick: func() {
+			a.CloseSession(cn.id)
+		}}, ui.AlertButton{Label: save, OnClick: func() {
+			ew.closing = true
+			for _, t := range ew.unsaved() {
 				a.saveTab(cn, t, false)
 			}
-		}
-	}
-	a.askView(c, cn, m)
-	a.deleteView(c, cn, m)
-	a.unsafeDstView(c, cn, m)
-	a.conflictView(c, cn, m)
-	a.openAskView(c, cn, m)
-	a.withView(c, cn, tok, m)
-	a.transfersSheet(c, cn, tok, m)
-	a.extViews(c, cn, tok, m)
-	a.contextMenuIn(c, cn.id)
+		}})
+	})
+	a.askView(cn, m)
+	a.deleteView(cn, m)
+	a.unsafeDstView(cn, m)
+	a.conflictView(cn, m)
+	a.openAskView(cn, m)
+	a.withView(cn, tok, m)
+	a.transfersSheet(cn, tok, m)
+	a.extViews(cn, tok, m)
 }
 
 // saveTreeWidth saves the width of an editor window's folders once it
 // rests where it was dragged to, for the windows that open next.
-func (a *App) saveTreeWidth(c *ui.Context, ew *edWin) {
+func (a *App) saveTreeWidth(ew *edWin) {
+	c := ui.Current()
 	if ew.treeW == a.settings.EditorTreeWidth {
 		return
 	}
@@ -681,7 +748,7 @@ func (a *App) saveTreeWidth(c *ui.Context, ew *edWin) {
 		ew.treeSeen, ew.treeAt = ew.treeW, c.Now()
 	}
 	if wait := splitRest - c.Now().Sub(ew.treeAt); wait > 0 {
-		c.After(wait)
+		a.wake(wait)
 		return
 	}
 	st := a.settings
@@ -691,78 +758,101 @@ func (a *App) saveTreeWidth(c *ui.Context, ew *edWin) {
 
 // editorTabs is the bar of an editor window: the button showing its
 // folders, then a tab for each file open.
-func (a *App) editorTabs(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
+func (a *App) editorTabs(cn *conn, tok theme.Tokens, m locales.Messages) {
 	ew := cn.ed
-	ui.Row(c.Key("edtabbar")).Background(a.editorChromeFill(tok.Sidebar)).Height(38).Shrink(0).FillWidth().Padding(0, theme.Space(2)).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-		if (IconButton{Icon: icons.Folders, On: icons.FoldersOn, Label: m.EditorShowFolders(), Toggle: true, Active: !a.settings.EditorTreeHidden, Size: Small}).Clicked(c, "folders") {
+	ui.Row().Style(style.Height(38), style.NoShrink(true), style.Width(style.Fill), style.Padding(0, theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center), style.Background(val(func() style.Color { return a.editorChromeFill(tok.Sidebar) }))).Children(func() {
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.Folders, On: icons.FoldersOn, Label: m.EditorShowFolders(), Toggle: true, Active: !a.settings.EditorTreeHidden, Size: Small}
+		}, func() {
 			st := a.settings
 			st.EditorTreeHidden = !st.EditorTreeHidden
 			a.ApplySettings(st)
-		}
-		ui.ScrollHorizontal(c.Key("edtabs")).Grow(1).Shrink(1).MinWidth(0).FillHeight().Scrollbars(false).Children(func() {
-			ui.Row(c.Key("edtabrow")).Gap(theme.Space(1)).FillHeight().AlignItems(ui.Center).Children(func() {
-				for i, ed := range slices.Clone(ew.tabs) {
-					a.editorTabChip(c, cn, ed, i, tok, m)
+		})
+		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(style.Fill)).Scrollbars(false).Children(func() {
+			ui.Row().Style(style.Gap(theme.Space(1)), style.Height(style.Fill), style.Align(style.Center)).Children(func() {
+				// A tab is made anew as its file is renamed.
+				type tab struct {
+					ed   *editState
+					name string
 				}
+				each(func() []*editState { return slices.Clone(ew.tabs) }, func(ed *editState) tab { return tab{ed, ed.name} }, func(ed *editState) {
+					a.editorTabChip(cn, ed, tok, m)
+				})
 			})
 		})
 	})
-	ew.reveal = false
 }
 
 // editorTabChip is the tab of a file open in an editor window: its icon
 // and name, whether it is edited or busy, and its close button, shown
 // while it is the tab shown or under the pointer.
-func (a *App) editorTabChip(c *ui.Context, cn *conn, ed *editState, i int, tok theme.Tokens, m locales.Messages) {
+func (a *App) editorTabChip(cn *conn, ed *editState, tok theme.Tokens, m locales.Messages) {
 	ew := cn.ed
-	on := i == ew.at
-	chip := ui.Row(c.Key("edtab:"+ed.path)).Height(28).MaxWidth(240).Shrink(0).Gap(theme.Space(2)).Padding(0, theme.Space(1), 0, theme.Space(3)).
-		AlignItems(ui.Center).Radius(theme.RadiusControl).Cursor(ui.CursorPointer).Tooltip(shownName(a.editorWhere(cn, ed.path)))
-	hovered := chip.Hovered()
-	switch {
-	case on:
-		chip.Background(tok.Inset).Border(1, tok.Line)
-	case hovered:
-		chip.Background(tok.Hover)
-	}
-	closed := false
-	chip.Children(func() {
-		fileImage(c, entryIcon(sftpsvc.Entry{Name: ed.name}), 14)
-		txt := ui.Text(c, shownName(ed.name)).FontSize(theme.Footnote).SingleLine().Shrink(1).MinWidth(0)
-		if on {
-			txt.FontWeight(600)
-		} else {
-			txt.TextColor(tok.TextMuted)
-		}
+	on := func() bool { return ew.tab() == ed }
+	chip := ui.Row().Style(style.Height(28), style.MaxWidth(240), style.NoShrink(true), style.Gap(theme.Space(2)), style.Padding(0, theme.Space(1), 0, theme.Space(3)), style.Align(style.Center), style.Radius(theme.RadiusControl), style.Cursor(style.CursorPointer)).
+		Tooltip(val(func() string { return shownName(a.editorWhere(cn, ed.path)) }))
+	hovered := hoverOf(chip)
+	chip.Style(style.Dynamic(val(func() style.Attr {
 		switch {
-		case ed.saving || ed.loading:
-			ui.Spinner(c).Size(12, 12)
-		case ed.conflictOpen:
-			label := m.EditorConflictTitle()
-			if ew.local {
-				label = m.EditorDiskConflictTitle()
+		case on():
+			return style.Of(style.Background(tok.Inset), style.BorderWidth(1), style.BorderColor(tok.Line))
+		case hovered():
+			return style.Background(tok.Hover)
+		}
+		return style.Of()
+	}))).OnClick(func() {
+		if !on() {
+			a.showTab(cn, ed)
+		}
+	}).Children(func() {
+		fileImage(entryIcon(sftpsvc.Entry{Name: ed.name}), 14)
+		ui.Text(shownName(ed.name)).Style(style.FontSize(theme.Footnote), style.SingleLine(true), style.Shrink(1), style.MinWidth(0), style.Dynamic(val(func() style.Attr {
+			if on() {
+				return style.FontWeight(600)
 			}
-			ui.Icon(c, icons.Warning.SVG).Size(12, 12).Shrink(0).TextColor(tok.Warning).Label(label)
-		case ed.err != "":
-			ui.Icon(c, icons.Warning.SVG).Size(12, 12).Shrink(0).TextColor(tok.Warning).Label(m.ErrGeneric(securityText(m, ed.err)))
-		case ed.modified():
-			dot(c, tok.Accent).Label(m.EditorModified())
-		}
-		x := (IconButton{Icon: icons.Close, Label: m.EditorCloseTab(shownName(ed.name)), Size: Tiny}).Show(c, "x")
-		if !on && !hovered {
-			x.Invisible()
-		}
-		closed = x.Clicked()
+			return style.TextColor(tok.TextMuted)
+		})))
+		const busy, conflict, failed, edited = 1, 2, 3, 4
+		anew(func() int {
+			switch {
+			case ed.saving || ed.loading:
+				return busy
+			case ed.conflictOpen:
+				return conflict
+			case ed.err != "":
+				return failed
+			case ed.modified():
+				return edited
+			}
+			return 0
+		}, func(what int) {
+			warn := func(label func() string) {
+				ui.Icon(icons.Warning.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(tok.Warning)).Label(val(label))
+			}
+			switch what {
+			case busy:
+				ui.Spinner().Style(style.Width(12), style.Height(12))
+			case conflict:
+				warn(func() string {
+					if ew.local {
+						return m.EditorDiskConflictTitle()
+					}
+					return m.EditorConflictTitle()
+				})
+			case failed:
+				warn(func() string { return m.ErrGeneric(securityText(m, ed.err)) })
+			case edited:
+				dot(tok.Accent).Label(m.EditorModified())
+			}
+		})
+		IconButton{Icon: icons.Close, Label: m.EditorCloseTab(shownName(ed.name)), Size: Tiny}.Show(func() {
+			a.closeFileTab(cn, ed)
+		}).Style(style.Invisible(val(func() bool { return !on() && !hovered() })))
 	})
-	if on && ew.reveal {
-		chip.ScrollIntoView()
-	}
-	switch {
-	case closed:
-		a.closeFileTab(cn, ed)
-	case chip.Clicked() && !on:
-		a.showTab(cn, ed)
-	}
+	when(func() bool { return on() && ew.reveal }, func() {
+		chip.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		ew.reveal = false
+	})
 }
 
 // editorWhere is where the file p of an editor window is: on its host,
@@ -776,116 +866,171 @@ func (a *App) editorWhere(cn *conn, p string) string {
 
 // editorPane is the file shown in an editor window: where it is, with
 // its connection and buttons, its text or picture, and a status line.
-func (a *App) editorPane(c *ui.Context, cn *conn, ed *editState, tok theme.Tokens, m locales.Messages) {
-	ew := cn.ed
+func (a *App) editorPane(cn *conn, ed *editState, tok theme.Tokens, m locales.Messages) {
+	c, ew := ui.Current(), cn.ed
 	if ed == nil {
-		ui.Column(c.Key("noedit")).Grow(1).FillWidth().Center().Padding(theme.Space(4)).Children(func() {
-			ui.Text(c, m.EditorNoFile()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+		ui.Column().Key("noedit").Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.Space(4))).Children(func() {
+			ui.Text(m.EditorNoFile()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
 		})
 		return
 	}
-	busy := ed.saving || ed.loading
-	modified := ed.modified()
-	ui.Row(c.Key("edbar")).Height(32).Shrink(0).FillWidth().Padding(0, theme.Space(2), 0, theme.Space(3)).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, shownName(a.editorWhere(cn, ed.path))).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1).MinWidth(0)
-		ui.Spacer(c)
-		if !ew.local {
-			st := cn.s.Status()
-			dot(c, stateColor(tok, st.State))
-			if st.State != session.Connected {
-				ui.Text(c, a.pv(a.statusText(m, cn.host, st, c.Now()))).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
+	busy := func() bool { return ed.saving || ed.loading }
+	modified := func() bool { return ed.modified() }
+	ui.Row().Key("edbar").Style(style.Height(32), style.NoShrink(true), style.Width(style.Fill), style.Padding(0, theme.Space(2), 0, theme.Space(3)), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+		ui.Text(val(func() string { return shownName(a.editorWhere(cn, ed.path)) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		ui.Spacer()
+		show(func() bool { return !ew.local }, func() {
+			st := func() session.Status { return cn.s.Status() }
+			anew(func() style.Color { return stateColor(tok, st().State) }, func(v style.Color) {
+				dot(v)
+			})
+			show(func() bool { return st().State != session.Connected }, func() {
+				ui.Text(val(func() string { return a.pv(a.statusText(m, cn.host, st(), c.Now())) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true), style.Shrink(1))
+			})
+		})
+		reload := func() string {
+			reload := m.EditorReloadFromServer()
+			if ew.local {
+				reload = m.EditorReloadFromDisk()
 			}
+			return reload
 		}
-		reload := m.EditorReloadFromServer()
-		if ew.local {
-			reload = m.EditorReloadFromDisk()
-		}
-		if (IconButton{Icon: icons.Refresh, Label: reload, Size: Small, Disabled: busy}).Clicked(c, "reload") {
+		liveIconButton(func() IconButton {
+			return IconButton{Icon: icons.Refresh, Label: reload(), Size: Small, Disabled: busy()}
+		}, func() {
 			a.reloadTab(cn, ed)
-		}
-		if ed.st != nil && (IconButton{Icon: icons.Save, Label: m.EditorSave(), Size: Small, Disabled: busy || !modified}).Clicked(c, "save") {
-			a.saveTab(cn, ed, false)
-		}
+		})
+		show(func() bool { return ed.st != nil }, func() {
+			liveIconButton(func() IconButton {
+				return IconButton{Icon: icons.Save, Label: m.EditorSave(), Size: Small, Disabled: busy() || !modified()}
+			}, func() {
+				a.saveTab(cn, ed, false)
+			})
+		})
 	})
-	ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
-	if im := ed.img; im != nil {
-		ui.Box(c.Key("edimg:" + ed.path)).Grow(1).FillWidth().MinHeight(0).Center().Clip().Padding(theme.Space(4)).Children(func() {
-			switch {
-			case ed.loading:
-				ui.Spinner(c)
-			case im.big || ed.err != "":
-				msg := m.ImageTooLarge(humanSize(ed.ver.Size))
-				if !im.big {
-					msg = m.ImageFailed(securityText(m, ed.err))
-				}
-				ui.Column(c).Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.Warning.SVG).Size(22, 22).TextColor(tok.Warning)
-					ui.Text(c, msg).FontSize(theme.Footnote).TextColor(tok.TextMuted)
+	ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+	show(func() bool {
+		im := ed.img
+		return im != nil
+	}, func() {
+		anew(func() *imageTab { return ed.img }, func(im *imageTab) {
+			ui.Box().Key("edimg:"+ed.path).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Overflow(style.Clip), style.Padding(theme.Space(4))).Children(func() {
+				anew(func() int {
+					switch {
+					case ed.loading:
+						return 1
+					case im.big || ed.err != "":
+						return 2
+					case im.bmp != nil:
+						return 3
+					}
+					return 0
+				}, func(v int) {
+					switch v {
+					case 1: // ed.loading
+						ui.Spinner()
+					case 2: // im.big || ed.err != ""
+						msg := func() string {
+							msg := m.ImageTooLarge(humanSize(ed.ver.Size))
+							if !im.big {
+								msg = m.ImageFailed(securityText(m, ed.err))
+							}
+							return msg
+						}
+						ui.Column().Style(style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
+							ui.Icon(icons.Warning.SVG).Style(style.Width(22), style.Height(22), style.TextColor(tok.Warning))
+							ui.Text(val(msg)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted))
+						})
+					case 3: // im.bmp != nil
+						ui.Image(picture(func() *ui.Bitmap { return im.bmp })).Fit(ui.ScaleDown).Style(style.Width(style.Fill), style.Height(style.Fill)).Label(val(func() string { return shownName(ed.name) }))
+					}
 				})
-			case im.bmp != nil:
-				ui.Image(c, im.bmp).Fill().Fit(ui.ScaleDown).Label(shownName(ed.name))
+			})
+		})
+	}, func() {
+		on(a.hasBackground, func(clear bool) {
+			ed.st.Theme = nil
+			if clear {
+				ed.st.Theme = editor.DefaultTheme(c.Theme())
+				// Nonzero RGB with zero alpha avoids the editor's zero-value
+				// default substitution while leaving only its default fill clear.
+				bg := tok.Canvas
+				bg.A = 0
+				ed.st.Theme.Background = bg
+			}
+			v := editor.View(ed.st).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
+			when(func() bool { return !ed.focused }, func() {
+				v.Focus()
+				ed.focused = true
+			})
+		})
+	})
+	ui.Box().Style(style.Height(1), style.NoShrink(true), style.Width(style.Fill), style.Background(tok.Line))
+	ui.Row().Key("edstatus").Style(style.Height(28), style.NoShrink(true), style.Width(style.Fill), style.Padding(0, theme.Space(3)), style.Gap(theme.Space(2)), style.Align(style.Center), style.Background(tok.Fill)).Children(func() {
+		show(func() bool { return ed.st != nil }, func() {
+			a.syntaxSelect(ed, m)
+		})
+		ui.Spacer()
+		anew(func() int {
+			switch {
+			case busy():
+				return 1
+			case ed.err != "" && ed.st != nil:
+				return 2
+			case modified():
+				return 3
+			}
+			return 0
+		}, func(v int) {
+			switch v {
+			case 1: // busy()
+				ui.Spinner()
+			case 2: // ed.err != "" && ed.st != nil
+				ui.Text(val(func() string { return m.ErrGeneric(securityText(m, ed.err)) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.Danger), style.SingleLine(true), style.Shrink(1))
+			case 3: // modified()
+				ui.Text(m.EditorModified()).Style(style.FontSize(theme.Caption), style.TextColor(tok.Accent), style.SingleLine(true))
 			}
 		})
-	} else {
-		if a.hasBackground() {
-			ed.st.Theme = editor.DefaultTheme(c.Theme())
-			// Nonzero RGB with zero alpha avoids the editor's zero-value
-			// default substitution while leaving only its default fill clear.
-			bg := tok.Canvas
-			bg.A = 0
-			ed.st.Theme.Background = bg
-		} else {
-			ed.st.Theme = nil
-		}
-		v := editor.View(c.Key("ed:"+ed.path), ed.st).Grow(1).FillWidth().MinHeight(0)
-		if !ed.focused {
-			v.Focus()
-			ed.focused = true
-		}
-	}
-	ui.Box(c).Height(1).Shrink(0).FillWidth().Background(tok.Line)
-	ui.Row(c.Key("edstatus")).Height(28).Shrink(0).FillWidth().Padding(0, theme.Space(3)).Gap(theme.Space(2)).AlignItems(ui.Center).Background(tok.Fill).Children(func() {
-		if ed.st != nil {
-			a.syntaxSelect(c, ed, m)
-		}
-		ui.Spacer(c)
-		switch {
-		case busy:
-			ui.Spinner(c)
-		case ed.err != "" && ed.st != nil:
-			ui.Text(c, m.ErrGeneric(securityText(m, ed.err))).FontSize(theme.Caption).TextColor(tok.Danger).SingleLine().Shrink(1)
-		case modified:
-			ui.Text(c, m.EditorModified()).FontSize(theme.Caption).TextColor(tok.Accent).SingleLine()
-		}
-		switch {
-		case ed.st != nil:
-			ui.Text(c, humanSize(int64(ed.st.Buffer.Len()))).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-		case ed.img.bmp != nil:
-			bw, bh := ed.img.bmp.Size()
-			ui.Text(c, m.ImageDims(strconv.Itoa(bw), strconv.Itoa(bh), humanSize(ed.ver.Size))).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
-		}
+		anew(func() int {
+			switch {
+			case ed.st != nil:
+				return 1
+			case ed.img.bmp != nil:
+				return 2
+			}
+			return 0
+		}, func(v int) {
+			switch v {
+			case 1: // ed.st != nil
+				ui.Text(val(func() string { return humanSize(int64(ed.st.Buffer.Len())) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+			case 2: // ed.img.bmp != nil
+				bw := func() int { v, _ := ed.img.bmp.Size(); return v }
+				bh := func() int { _, v := ed.img.bmp.Size(); return v }
+				ui.Text(val(func() string { return m.ImageDims(strconv.Itoa(bw()), strconv.Itoa(bh()), humanSize(ed.ver.Size)) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
+			}
+		})
 	})
 }
 
 // syntaxSelect chooses the syntax the editor colors its text as.
-func (a *App) syntaxSelect(c *ui.Context, ed *editState, m locales.Messages) {
+func (a *App) syntaxSelect(ed *editState, m locales.Messages) {
 	plain := m.PlainText()
 	opts := []string{plain}
 	for _, l := range editor.Languages() {
 		opts = append(opts, l.Name)
 	}
-	choice := ed.lang
-	if choice == "" {
-		choice = plain
-	}
-	formSelect(c.Key("syntax"), &choice, opts).Label(m.EditorSyntax()).Tooltip(m.EditorSyntax()).FontSize(theme.Caption)
-	if choice == plain {
-		choice = ""
-	}
-	if choice != ed.lang {
-		ed.lang = choice
-		ed.st.Buffer.SetLanguage(editor.LanguageNamed(choice))
-	}
+	var choice string
+	linked(&choice, func() string { return cmp.Or(ed.lang, plain) })
+	formSelect(&choice, opts).OnChange(func() {
+		lang := choice
+		if lang == plain {
+			lang = ""
+		}
+		if lang != ed.lang {
+			ed.lang = lang
+			ed.st.Buffer.SetLanguage(editor.LanguageNamed(lang))
+		}
+	}).Label(m.EditorSyntax()).Tooltip(m.EditorSyntax()).Style(style.FontSize(theme.Caption))
 }
 
 // toast shows a toast at the next frame, from the UI thread.

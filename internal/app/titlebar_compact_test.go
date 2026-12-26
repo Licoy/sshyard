@@ -24,16 +24,14 @@ func TestCompactTitleBarWindows(t *testing.T) {
 	a, main := newTestApp(t)
 	w := a.NewWindow()
 	var target *winState
-	other := ui.NewTester(func(c *ui.Context) {
-		before := a.main.page
-		a.windowView(c, w)
-		// The tester still treats this window as active on later frames.
-		if before != a.main.page {
-			target = a.focusWin
-		}
+	other := newTester(t, func() {
+		// Ahead of the view: the tester still treats this window as active
+		// on later frames.
+		ui.Watch(val(func() page { return a.main.page }), func(_, _ page) { target = a.focusWin })
+		a.windowView(w)
 	}, 900, 600)
 	other.SetLocale("en")
-	other.Frame()
+	frame(other)
 	m := locales.In("en")
 	mustClick(t, other, m.Feedback())
 	for _, on := range []bool{true, false} {
@@ -42,10 +40,10 @@ func TestCompactTitleBarWindows(t *testing.T) {
 		if err := a.ApplySettings(s); err != nil {
 			t.Fatal(err)
 		}
-		if !other.FramePending() {
+		if !other.FrameRequested() {
 			t.Fatalf("compact=%v did not request another window's refresh", on)
 		}
-		other.Frame()
+		frame(other)
 		if w.menu.key != "" {
 			t.Fatalf("compact=%v left the previous menu open: %q", on, w.menu.key)
 		}
@@ -55,7 +53,7 @@ func TestCompactTitleBarWindows(t *testing.T) {
 			if a.main.page != pageSettings || w.page != pageWorkspace || target != a.main {
 				t.Fatalf("settings opened outside the main window: main page=%v, other page=%v, targeted main=%v", a.main.page, w.page, target == a.main)
 			}
-			main.Frame()
+			frame(main)
 			mustClick(t, main, m.CloseSettings())
 			mustClick(t, other, m.SettingsMenu())
 		} else {
@@ -75,21 +73,22 @@ func TestCompactTitleBarMenu(t *testing.T) {
 	upd := &fakeUpdates{enabled: true, available: "9.9.9"}
 	a.upd = upd
 	a.openSettings(prefAppearance)
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	mustClick(t, tt, m.CloseSettings())
 	tt.Type("before menu")
 	expectRead(t, tt, sh, "before menu")
 	mustClick(t, tt, m.SettingsMenu())
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	tt.Type("after dismiss")
 	expectRead(t, tt, sh, "after dismiss")
 
 	mustClick(t, tt, m.SettingsMenu())
 	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if upd.checks != 1 || a.page != pageWorkspace || a.menu.key != "" {
 		t.Fatalf("checks %d, page %v, menu %q", upd.checks, a.page, a.menu.key)
 	}

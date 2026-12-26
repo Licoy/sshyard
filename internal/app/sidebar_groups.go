@@ -8,6 +8,7 @@ import (
 	"github.com/Licoy/sshyard/internal/icons"
 	"github.com/Licoy/sshyard/internal/theme"
 	"github.com/Licoy/sshyard/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +24,7 @@ var groupIndent = 14 + theme.Space(4)
 // its icon, the folder unless it has its own, its name and how many hosts it holds, its subgroups'
 // included), then while it is open its subgroups and hosts, which a guide
 // on the left joins to it. gap sets it apart from a section above.
-func (a *App) groupTree(c *ui.Context, m locales.Messages, tok theme.Tokens, g string, groups []string, byGroup map[string][]assets.Host, gap bool) {
+func (a *App) groupTree(m locales.Messages, tok theme.Tokens, g string, groups []string, byGroup map[string][]assets.Host, gap bool) {
 	var subs []string
 	count := 0
 	for _, sub := range groups {
@@ -34,57 +35,72 @@ func (a *App) groupTree(c *ui.Context, m locales.Messages, tok theme.Tokens, g s
 			count += len(byGroup[sub])
 		}
 	}
-	open := a.section("g:" + g)
-	sec := ui.Column(c.Key("s:g:" + g)).Gap(theme.Space(0.5)).Shrink(0)
-	if gap {
-		sec.Margin(theme.Space(3), 0, 0, 0)
-	}
-	sec.Children(func() {
-		head := ui.Row(c.Key("head")).Height(groupRowHeight).Shrink(0).Padding(0, theme.Space(2)).Gap(theme.Space(1.5)).
-			AlignItems(ui.Center).Radius(theme.RadiusControl).Role(ui.RoleTreeItem)
-		if head.Clicked() {
-			*open = !*open
-		}
-		if head.Hovered() {
-			head.Background(tok.Hover)
-		}
-		head.Expanded(*open).Children(func() {
-			arrow := icons.GroupClosed
-			if *open {
-				arrow = icons.GroupOpen
+	anew(func() *bool { return a.section("g:" + g) }, func(open *bool) {
+		sec := ui.Column().Key("s:g:"+g).Style(s.Gap(theme.Space(0.5)), s.NoShrink(true))
+		sec.Style(s.Dynamic(val(func() s.Attr {
+			if gap {
+				return s.Of(s.Margin(theme.Space(3), 0, 0, 0))
 			}
-			ui.Icon(c, arrow.SVG).Size(14, 14).Shrink(0).TextColor(tok.TextMuted)
-			if a.multi.on {
-				pickBox(c, "pick", assets.GroupLeaf(g), a.groupPick(g), func(on bool) { a.pickGroup(g, on) })
-			}
-			groupGlyph(c, tok, a.store.GroupLook(g), 16)
-			ui.Text(c, assets.GroupLeaf(g)).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-			ui.Text(c, strconv.Itoa(count)).FontSize(theme.Footnote).TextColor(tok.TextMuted).Shrink(0).Label(m.HostCount(count))
-		})
-		if !*open {
-			return
-		}
-		hosts := byGroup[g]
-		n, i := max(len(subs)+len(hosts), 1), 0
-		branch := func(key string, fn func()) {
-			i++
-			first, last := i == 1, i == n
-			ui.Column(c.Key(key)).PaddingStart(groupIndent).Shrink(0).
-				DrawOver(func(p *ui.Painter, r ui.Rect) { groupGuide(p, r, tok, first, last) }).Children(fn)
-		}
-		for _, sub := range subs {
-			branch("b:g:"+sub, func() { a.groupTree(c, m, tok, sub, groups, byGroup, false) })
-		}
-		for _, h := range hosts {
-			branch("b:h:"+h.ID, func() { a.hostItem(c, m, h, "") })
-		}
-		if len(subs)+len(hosts) == 0 {
-			branch("b:empty", func() {
-				ui.Text(c, m.EmptyGroup()).FontSize(theme.Caption).TextColor(tok.TextMuted).Padding(theme.Space(2))
+			return s.Of()
+		})))
+		sec.Children(func() {
+			head := ui.Row().Key("head").Style(s.Height(groupRowHeight), s.NoShrink(true), s.Padding(0, theme.Space(2)), s.Gap(theme.Space(1.5)), s.Align(s.Center), s.Radius(theme.RadiusControl)).Role(ui.RoleTreeItem)
+			head.OnClick(func() {
+				*open = !*open
 			})
-		}
+			headOver := hoverOf(head)
+			head.Style(s.Dynamic(val(func() s.Attr {
+				if headOver() {
+					return s.Of(s.Background(tok.Hover))
+				}
+				return s.Of()
+			})))
+			head.Expanded(val(func() bool { return *open })).Children(func() {
+				arrow := func() *icons.Icon {
+					arrow := icons.GroupClosed
+					if *open {
+						arrow = icons.GroupOpen
+					}
+					return arrow
+				}
+				ui.Icon(val(func() *ui.SVG { return arrow().SVG })).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(tok.TextMuted))
+				show(func() bool { return a.multi.on }, func() {
+					pickBox(assets.GroupLeaf(g), func() pickState { return a.groupPick(g) }, func(on bool) { a.pickGroup(g, on) })
+				})
+				anew(func() assets.GroupLook { return a.store.GroupLook(g) }, func(v assets.GroupLook) {
+					groupGlyph(tok, v, 16)
+				})
+				ui.Text(assets.GroupLeaf(g)).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
+				ui.Text(strconv.Itoa(count)).Style(s.FontSize(theme.Footnote), s.TextColor(tok.TextMuted), s.NoShrink(true)).Label(m.HostCount(count))
+			})
+			show(func() bool { return *open }, func() {
+				hosts := byGroup[g]
+				n, i := max(len(subs)+len(hosts), 1), 0
+				branch := func(key string, fn func()) {
+					i++
+					first, last := i == 1, i == n
+					ui.Column().Key(key).Style(s.PaddingStart(groupIndent), s.NoShrink(true)).
+						DrawOver(func(p *ui.Painter, r ui.Rect) { groupGuide(p, r, tok, first, last) }).Children(fn)
+				}
+				for _, sub := range subs {
+					branch("b:g:"+sub, func() {
+						a.groupTree(m, tok, sub, groups, byGroup, false)
+					})
+				}
+				for _, h := range hosts {
+					branch("b:h:"+h.ID, func() {
+						a.hostItem(m, h, "")
+					})
+				}
+				if len(subs)+len(hosts) == 0 {
+					branch("b:empty", func() {
+						ui.Text(m.EmptyGroup()).Style(s.FontSize(theme.Caption), s.TextColor(tok.TextMuted), s.Padding(theme.Space(2)))
+					})
+				}
+			})
+		})
+		a.groupMenu(m, tok, sec, g)
 	})
-	a.groupMenu(c, m, tok, sec, g)
 }
 
 // groupGuide draws the guide of a group beside one of its subgroups or
@@ -116,7 +132,7 @@ func treeGuide(p *ui.Painter, r ui.Rect, tok theme.Tokens, dx float32, first, la
 
 // groupMenu gives a group's section its menu, and takes the hosts and
 // groups dropped on it.
-func (a *App) groupMenu(c *ui.Context, m locales.Messages, tok theme.Tokens, sec ui.Element, g string) {
+func (a *App) groupMenu(m locales.Messages, tok theme.Tokens, sec ui.Element, g string) {
 	a.contextMenu(sec, func() []menuEntry {
 		return []menuEntry{
 			{Icon: icons.Add, Label: m.NewHostInGroup(), Do: func() {
@@ -129,7 +145,7 @@ func (a *App) groupMenu(c *ui.Context, m locales.Messages, tok theme.Tokens, sec
 			{Icon: icons.Delete, Label: m.DeleteGroup(), Danger: true, Do: func() { a.groupDelete, a.groupDeleting = g, true }},
 		}
 	})
-	a.groupDragDrop(c, m, tok, sec, g)
+	a.groupDragDrop(m, tok, sec, g)
 }
 
 // Separate value types keep hosts moving into groups and groups reordering.
@@ -199,51 +215,58 @@ func (a *App) dropGroup(name, target string, where groupDrop) error {
 	return nil
 }
 
-func (a *App) groupDragDrop(c *ui.Context, m locales.Messages, tok theme.Tokens, sec ui.Element, g string) {
-	if a.search == "" {
-		sec.Drag(dragGroup{g})
-	}
-	_, y, _ := sec.PointerPosition()
-	where := groupDropAt(y, sec.Bounds().H)
-	if v, ok := ui.DragOver[sidebarDrop](sec); ok {
+func (a *App) groupDragDrop(m locales.Messages, tok theme.Tokens, sec ui.Element, g string) {
+	c := ui.Current()
+	sec.DragFrom(func() any {
+		if a.search != "" {
+			return nil
+		}
+		return dragGroup{g}
+	})
+	where := func(at dropAt) groupDrop { return groupDropAt(at.Y, sec.Bounds().H) }
+	ok := func(v sidebarDrop, at dropAt) bool {
 		switch d := v.(type) {
 		case dragGroup:
-			if a.search == "" && groupDropOK(d.Name, g, where) {
-				sec.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					switch where {
-					case dropInto:
-						r.H = groupRowHeight
-						p.Fill(r, tok.Accent.Alpha(0.12), theme.RadiusControl)
-						return
-					case dropAfter:
-						r.Y += r.H - 2
-					}
-					r.H = 2
-					p.Fill(r, tok.Accent, 1)
-				})
-			}
+			return a.search == "" && groupDropOK(d.Name, g, where(at))
 		case dragHost:
-			if h, ok := a.store.Get(d.ID); ok && h.Group != g {
-				sec.Background(tok.Accent.Alpha(0.08))
-			}
+			h, ok := a.store.Get(d.ID)
+			return ok && h.Group != g
 		}
+		return false
 	}
-	if v, ok := ui.Drop[sidebarDrop](sec); ok {
+	dropZone(sec, func(p *ui.Painter, r ui.Rect, v sidebarDrop, at dropAt) {
+		if !ok(v, at) {
+			return
+		}
+		if _, host := v.(dragHost); host {
+			p.Fill(r, tok.Accent.Alpha(0.08), 0)
+			return
+		}
+		switch where(at) {
+		case dropInto:
+			r.H = groupRowHeight
+			p.Fill(r, tok.Accent.Alpha(0.12), theme.RadiusControl)
+			return
+		case dropAfter:
+			r.Y += r.H - 2
+		}
+		r.H = 2
+		p.Fill(r, tok.Accent, 1)
+	}, func(v sidebarDrop, at dropAt) {
+		if !ok(v, at) {
+			return
+		}
 		var err error
 		switch d := v.(type) {
 		case dragGroup:
-			if a.search == "" && groupDropOK(d.Name, g, where) {
-				err = a.dropGroup(d.Name, g, where)
-			}
+			err = a.dropGroup(d.Name, g, where(at))
 		case dragHost:
-			if h, ok := a.store.Get(d.ID); ok && h.Group != g {
-				err = a.store.SetGroup(d.ID, g)
-			}
+			err = a.store.SetGroup(d.ID, g)
 		}
 		if err != nil {
 			c.AddToast(ui.Toast{Title: groupMoveError(m, err), Type: "error"})
 		}
-	}
+	})
 }
 
 // groupMoveError is the toast of a group or host that could not move.
@@ -281,19 +304,25 @@ func (a *App) sidebarBuiltinSectionKeys() []string {
 	return keys
 }
 
-func (a *App) sidebarSectionsButton(c *ui.Context, m locales.Messages) {
-	keys := a.sidebarSectionKeys()
-	anyOpen := false
-	for _, key := range keys {
-		anyOpen = anyOpen || *a.section(key)
-	}
-	icon, label := icons.ExpandAll, m.ExpandAllGroups()
-	if anyOpen {
-		icon, label = icons.CollapseAll, m.CollapseAllGroups()
-	}
-	if (IconButton{Icon: icon, Label: label, Size: Small, Disabled: len(keys) == 0}).Clicked(c, "sections") {
-		for _, key := range keys {
-			*a.section(key) = !anyOpen
+func (a *App) sidebarSectionsButton(m locales.Messages) {
+	keys := func() []string { return a.sidebarSectionKeys() }
+	anyOpen := func() bool {
+		anyOpen := false
+		for _, key := range keys() {
+			anyOpen = anyOpen || *a.section(key)
 		}
+		return anyOpen
 	}
+	liveIconButton(func() IconButton {
+		icon, label := icons.ExpandAll, m.ExpandAllGroups()
+		if anyOpen() {
+			icon, label = icons.CollapseAll, m.CollapseAllGroups()
+		}
+		return IconButton{Icon: icon, Label: label, Size: Small, Disabled: len(keys()) == 0}
+	}, func() {
+		open := !anyOpen()
+		for _, key := range keys() {
+			*a.section(key) = open
+		}
+	})
 }

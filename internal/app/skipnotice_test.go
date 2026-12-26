@@ -56,7 +56,7 @@ func download(t *testing.T, a *App, tt *ui.Tester, name string) {
 // the text.
 func TestSkippedNoticeEscapesNames(t *testing.T) {
 	a, tt, fc, _, _ := hostilePane(t, skipFS())
-	waitFor(t, tt, "listing", func() bool { return tt.HasText("d") })
+	waitFor(t, tt, "listing", func() bool { return tt.HasExactText("d") })
 	download(t, a, tt, "d")
 	waitFor(t, tt, "notice", func() bool { return tt.HasText("Left out of the download: 2") })
 	for _, want := range []string{`“d/a\nb.txt` + unsafeNote, `“d/\u202egpj.exe:` + unsafeNote} {
@@ -85,7 +85,7 @@ func TestSkippedNoticeCleared(t *testing.T) {
 		fc.fs.transfers.Wait()
 		download(t, a, tt, "gone")
 		waitFor(t, tt, "failed", func() bool { return fc.fs.remote.err != "" || fc.fs.local.err != "" })
-		tt.Frame()
+		frame(tt)
 		if tt.HasText("Left out of the download") || fc.fs.skipped != nil {
 			t.Fatalf("old notice still shown: %q", tt.Texts())
 		}
@@ -94,11 +94,11 @@ func TestSkippedNoticeCleared(t *testing.T) {
 		a, tt, fc, _, local := hostilePane(t, skipFS())
 		os.MkdirAll(filepath.Join(local, "d"), 0o755)
 		os.WriteFile(filepath.Join(local, "d", "ok.txt"), []byte("mine"), 0o644)
-		waitFor(t, tt, "listing", func() bool { return tt.HasText("d") })
+		waitFor(t, tt, "listing", func() bool { return tt.HasExactText("d") })
 		download(t, a, tt, "d")
 		waitFor(t, tt, "question", func() bool { return fc.fs.conflictOpen && tt.HasText("Left out of the download: 2") })
 		mustClick(t, tt, "Cancel")
-		tt.Frame()
+		frame(tt)
 		if tt.HasText("Left out of the download") || fc.fs.skipped != nil {
 			t.Fatalf("notice still shown: %q", tt.Texts())
 		}
@@ -113,7 +113,7 @@ func TestSkippedNoticeCleared(t *testing.T) {
 // refresh must not clear a failure that is not a listing failure.
 func TestPlanErrorSurvivesTransferRefresh(t *testing.T) {
 	a, tt, fc, _, _ := hostilePane(t, skipFS())
-	waitFor(t, tt, "listing", func() bool { return tt.HasText("d") })
+	waitFor(t, tt, "listing", func() bool { return tt.HasExactText("d") })
 	download(t, a, tt, "d")
 	waitFor(t, tt, "notice", func() bool { return tt.HasText("Left out of the download: 2") })
 	waitFor(t, tt, "downloaded", func() bool {
@@ -125,7 +125,7 @@ func TestPlanErrorSurvivesTransferRefresh(t *testing.T) {
 		fc.fs.skipped = nil
 		a.filesErr(fc, false, errors.New("sftp: /gone: file does not exist"))
 	})
-	tt.Frame()
+	frame(tt)
 	if fc.fs.local.err == "" || !tt.HasText("sftp: /gone: file does not exist") {
 		t.Fatalf("plan error cleared by the transfer refresh: %q", tt.Texts())
 	}

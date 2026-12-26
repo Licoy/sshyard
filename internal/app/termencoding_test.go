@@ -10,6 +10,7 @@ import (
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/vt"
 	"github.com/Licoy/sshyard/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,7 +19,7 @@ func TestOutputEncodingToolbar(t *testing.T) {
 	a, tt := newTestApp(t)
 	m := locales.In("en")
 	cn := connected(t, a, tt, srv)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.OutputEncodingTip(m.OutputEncodingUTF8()))
 	mustClick(t, tt, m.OutputEncodingGBKLabel())
 	if cn.s.Term.OutputEncoding() != vt.EncodingGBK {
@@ -59,23 +60,24 @@ func TestOutputEncodingToolbar(t *testing.T) {
 // the keyboard chooses across a separator, and a choice reached by
 // scrolling applies with a single checkmark.
 func TestOutputEncodingMenuChoices(t *testing.T) {
-	a := &App{winState: &winState{menu: dropMenu{focus: 0, sub: -1}}}
+	a := &App{winState: &winState{menu: dropMenu{key: "encoding"}}}
 	cn := &conn{id: 1, s: &session.Session{Term: vt.New(80, 24)}}
 	m := locales.In("en")
-	open := true
-	var menu ui.Rect
+	var menu ui.Element
 	var entries []menuEntry
-	tt := ui.NewTester(func(c *ui.Context) {
-		anchor := ui.Box(c).Absolute().Left(700).Top(550).Size(80, 24)
-		ui.PopoverBase(c, anchor, &open, func(panel ui.Element) {
-			panel.Margin(4, 0, 0, 0)
-			entries = a.outputEncodingEntries(c, cn, m)
-			a.menuPanel(c, currentTokens(c), panel, entries, 0, menuLayout{compact: true, maxHeight: menuHeightAt(c, anchor.Bounds())})
-			menu = panel.Bounds()
+	tt := newTester(t, func() {
+		anchor := ui.Box().Style(style.Position(style.Absolute), style.Left(700), style.Top(550), style.Width(80), style.Height(24))
+		always(func() { entries = a.outputEncodingEntries(cn, m) })
+		parts := anchor.MenuBase(a.menuOpen("encoding"))
+		parts.Popup(func(panel ui.Element) {
+			menu = panel
+			a.menuPanel(parts, panel, func() []menuEntry {
+				return a.outputEncodingEntries(cn, m)
+			}, menuLayout{compact: true, maxHeight: menuHeightAt(anchor.Bounds())})
 		})
 	}, 900, 600)
 	tt.SetLocale("en")
-	tt.Frame()
+	frame(tt)
 	encodings := vt.OutputEncodings()
 	var labels []string
 	for _, e := range entries {
@@ -94,18 +96,20 @@ func TestOutputEncodingMenuChoices(t *testing.T) {
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if cn.s.Term.OutputEncoding() != vt.EncodingGB2312 || a.focusReq != cn.id || a.menu.key != "" {
 		t.Fatal("keyboard did not choose GB2312 across separator")
 	}
 	// Reopen the real full menu and scroll to its last choice.
-	a.menu.focus = 0
-	tt.Frame()
-	tt.Move(menu.X+menu.W/2, menu.Y+menu.H/2)
-	tt.Scroll(menu.X+menu.W/2, menu.Y+menu.H/2, 0, 1200)
-	tt.Frame()
+	a.menu.key = "encoding"
+	frame(tt)
+	box := menu.Bounds()
+	middle := ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}
+	tt.MoveTo(middle)
+	tt.Scroll(middle, 0, 1200)
+	frame(tt)
 	mustClick(t, tt, m.OutputEncodingCP866())
-	tt.Frame()
+	frame(tt)
 	if cn.s.Term.OutputEncoding() != vt.EncodingCP866 || a.focusReq != cn.id {
 		t.Fatal("scrolled CP866 choice was not applied")
 	}
@@ -130,7 +134,7 @@ func TestOutputEncodingPaneScope(t *testing.T) {
 	a.Connect(first.host.ID, openAt{pane: first.id, edge: layout.Right})
 	second := a.focused()
 	waitFor(t, tt, "second terminal", func() bool { return second.s.Status().State == session.Connected })
-	tt.Frame()
+	frame(tt)
 	m := locales.In("en")
 	if first.s.Term.OutputEncoding() != vt.EncodingUTF8 || second.s.Term.OutputEncoding() != vt.EncodingUTF8 {
 		t.Fatal("new terminal not UTF-8")
@@ -139,8 +143,8 @@ func TestOutputEncodingPaneScope(t *testing.T) {
 	key := a.menu.key
 	// Capture a menu callback while it belongs to the second pane, then change focus.
 	var entries []menuEntry
-	capture := ui.NewTester(func(c *ui.Context) { entries = a.outputEncodingEntries(c, second, m) }, 1, 1)
-	capture.Frame()
+	capture := newTester(t, func() { always(func() { entries = a.outputEncodingEntries(second, m) }) }, 1, 1)
+	frame(capture)
 	gbkIndex := slices.IndexFunc(entries, func(e menuEntry) bool { return e.Label == m.OutputEncodingGBKLabel() })
 	if gbkIndex < 0 {
 		t.Fatal("GBK missing from full menu")
@@ -150,7 +154,7 @@ func TestOutputEncodingPaneScope(t *testing.T) {
 	}
 	a.ws.Activate(first.id)
 	a.focusReq = first.id
-	tt.Frame()
+	frame(tt)
 	if a.menu.key != "" {
 		t.Fatal("second pane menu leaked to first pane")
 	}
@@ -160,11 +164,14 @@ func TestOutputEncodingPaneScope(t *testing.T) {
 	}
 	mustClick(t, tt, m.OutputEncodingTip(m.OutputEncodingUTF8()))
 	entries[gbkIndex].Do()
-	capture.Frame()
+	if a.focusReq != second.id {
+		t.Fatal("the callback did not give its pane the keyboard")
+	}
+	frame(capture)
 	if entries[0].Checked || !entries[gbkIndex].Checked {
 		t.Fatal("GBK check did not follow selection")
 	}
-	if first.s.Term.OutputEncoding() != vt.EncodingUTF8 || second.s.Term.OutputEncoding() != vt.EncodingGBK || a.focusReq != second.id {
+	if first.s.Term.OutputEncoding() != vt.EncodingUTF8 || second.s.Term.OutputEncoding() != vt.EncodingGBK {
 		t.Fatal("callback did not retain its pane")
 	}
 	cp866 := slices.IndexFunc(entries, func(e menuEntry) bool { return e.Label == m.OutputEncodingCP866() })
@@ -172,9 +179,12 @@ func TestOutputEncodingPaneScope(t *testing.T) {
 		t.Fatal("CP866 missing from full menu")
 	}
 	entries[cp866].Do()
-	capture.Frame()
+	if a.focusReq != second.id {
+		t.Fatal("the callback did not give its pane the keyboard")
+	}
+	frame(capture)
 	if !entries[cp866].Checked || entries[gbkIndex].Checked || entries[0].Checked ||
-		first.s.Term.OutputEncoding() != vt.EncodingUTF8 || second.s.Term.OutputEncoding() != vt.EncodingCP866 || a.focusReq != second.id {
+		first.s.Term.OutputEncoding() != vt.EncodingUTF8 || second.s.Term.OutputEncoding() != vt.EncodingCP866 {
 		t.Fatal("CP866 choice or checkmark leaked across panes")
 	}
 	// A later terminal starts at UTF-8 even while another pane uses CP866.
@@ -189,7 +199,7 @@ func TestOutputEncodingPaneScope(t *testing.T) {
 	// (refocusAfterClose); the second pane takes it back as a click would.
 	a.ws.Activate(second.id)
 	a.focusReq = second.id
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.OutputEncodingTip("CP866"))
 	if a.menu.key != key {
 		t.Fatal("menu key changed for the same pane")
@@ -199,8 +209,8 @@ func TestOutputEncodingPaneScope(t *testing.T) {
 		t.Fatal("encoding menu did not open")
 	}
 	left := mustFind(t, tt, "Terminal box")
-	tt.ClickAt(left.X+20, left.Y+20)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: left.X + 20, Y: left.Y + 20})
+	frame(tt)
 	if a.menu.key != "" {
 		t.Fatal("previous pane menu remained open")
 	}
@@ -210,13 +220,13 @@ func TestOutputEncodingPaneScope(t *testing.T) {
 	if _, err := a.OpenAI(first.host.ID, openAt{pane: first.id, edge: layout.Bottom}, first.id); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(tt)
 	a.ws.Activate(first.id)
 	a.focusReq = first.id
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.OutputEncodingTip(m.OutputEncodingUTF8()))
 	mustClick(t, tt, "Open Files on the Right")
-	tt.Frame()
+	frame(tt)
 	if a.focused().kind != layout.Files || a.menu.key != "" {
 		t.Fatal("encoding menu stayed open on Files")
 	}
@@ -232,20 +242,20 @@ func TestOutputEncodingLongMenu(t *testing.T) {
 	}
 	cn := connected(t, a, tt, srv)
 	m := locales.In("en")
-	tt.SetSize(900, 600)
-	tt.Frame()
+	tt.Resize(900, 600)
+	frame(tt)
 	mustClick(t, tt, m.OutputEncodingTip("UTF-8"))
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(tt)
 	if a.menu.key != "" {
 		t.Fatal("Escape did not close encoding menu")
 	}
 	mustClick(t, tt, m.OutputEncodingTip("UTF-8"))
 	r := mustFind(t, tt, m.OutputEncodingGBKLabel())
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, 1200)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 1200, false, 0)
 	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.OutputEncodingCP866())
 	if cn.s.Term.OutputEncoding() != vt.EncodingCP866 || a.menu.key != "" {
 		t.Fatal("last choice did not apply and dismiss menu")
@@ -260,17 +270,17 @@ func TestOutputEncodingLongMenu(t *testing.T) {
 		st := cn.s.Status()
 		return st.State == session.Connected && st.Connects >= 2
 	})
-	tt.Frame()
+	frame(tt)
 	if cn.s.Term.OutputEncoding() != vt.EncodingCP866 {
 		t.Fatal("reconnect lost output encoding")
 	}
 	mustClick(t, tt, m.OutputEncodingTip("CP866"))
 	tt.Key(0, ui.KeyEnd)
-	tt.Frame()
+	frame(tt)
 	tt.Key(0, ui.KeyHome)
-	tt.Frame()
+	frame(tt)
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(tt)
 	if cn.s.Term.OutputEncoding() != vt.EncodingUTF8 || a.menu.key != "" {
 		t.Fatal("keyboard did not restore UTF-8")
 	}
@@ -279,26 +289,26 @@ func TestOutputEncodingLongMenu(t *testing.T) {
 func TestHostEncodingEditor(t *testing.T) {
 	srv, _ := startScript(t, "ready")
 	a, tt := newTestApp(t)
-	tt.SetSize(1200, 2000)
+	tt.Resize(1200, 2000)
 	m := locales.In("en")
 	h := addHost(t, a, srv, "box", "secret")
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.OutputEncodingUTF8())
 	mustClick(t, tt, m.OutputEncodingGBKLabel())
-	tt.Frame()
+	frame(tt)
 	if a.form == nil || a.form.encoding != vt.EncodingGBK {
 		t.Fatalf("form encoding %v", a.form)
 	}
 	mustClick(t, tt, m.Save())
-	tt.Frame()
+	frame(tt)
 	if got, _ := a.Store().Get(h.ID); got.Encoding != string(vt.EncodingGBK) {
 		t.Fatalf("saved %q", got.Encoding)
 	}
 	h, _ = a.Store().Get(h.ID)
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	if a.form.encoding != vt.EncodingGBK {
 		t.Fatalf("reopened %q", a.form.encoding)
 	}
@@ -313,11 +323,11 @@ func TestHostEncodingEditor(t *testing.T) {
 
 	// Back to UTF-8 is saved as the default, and new terminals follow it.
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	mustClick(t, tt, m.OutputEncodingGBKLabel())
 	mustClick(t, tt, m.OutputEncodingUTF8())
 	mustClick(t, tt, m.Save())
-	tt.Frame()
+	frame(tt)
 	if got, _ := a.Store().Get(h.ID); got.Encoding != "" {
 		t.Fatalf("UTF-8 saved as %q", got.Encoding)
 	}
@@ -337,7 +347,7 @@ func TestHostEncodingUnknown(t *testing.T) {
 	}
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
 	a.openEditor(&h)
-	tt.Frame()
+	frame(tt)
 	if a.form.encoding != vt.EncodingUTF8 {
 		t.Fatalf("form encoding %q", a.form.encoding)
 	}
