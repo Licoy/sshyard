@@ -249,6 +249,9 @@ func TestAIComposerEnterQueuesAndKeepsTyping(t *testing.T) {
 
 	close(model.done)
 	waitFor(t, tt, "queued turn", func() bool { return cn.ai.turn == 2 && !cn.ai.running })
+	if cn.ai.input != "following draft" {
+		t.Fatalf("sending the queued question overwrote the draft: %q", cn.ai.input)
+	}
 	var last aiItem
 	for _, it := range cn.ai.items {
 		if it.kind == "user" && it.text == "queued instruction" {

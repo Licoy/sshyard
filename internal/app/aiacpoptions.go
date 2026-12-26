@@ -85,6 +85,7 @@ func (a *App) clearACPChoice(c *conn, agentID string) {
 		return
 	}
 	a.closeACP(c)
+	a.revokeAISteer(c)
 	c.ai.acpRefused = acpRefusal{}
 }
 
@@ -109,6 +110,7 @@ func (a *App) chooseACPOption(c *conn, agentID, optID, value string) {
 		cfg.ModelOptionID = optID
 	}
 	cfg.Options[optID] = value
+	a.revokeAISteer(c)
 	if c.ai.acp == nil {
 		if err := a.saveACPChoice(cfg); err != nil {
 			a.acpChoiceFailed(c, cfg, "save")

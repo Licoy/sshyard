@@ -219,8 +219,9 @@ func locateACP(ctx context.Context, agent string, options *acp.Config) {
 	}
 }
 
-func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
+func (a *App) sendACP(c *conn, d aiSubmission) {
 	state := c.ai
+	text, files := d.text, d.files
 	acpCfg, ok := a.settings.ACP(c.ai.agent)
 	if !ok || strings.TrimSpace(acpCfg.Command) == "" {
 		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: "acp-start"})
@@ -294,7 +295,7 @@ func (a *App) sendACP(c *conn, text string, files []*aiAttach) {
 			resources = append(resources, acp.Resource{URI: uri, MIME: f.mime, Data: f.data})
 		}
 	}
-	r.takeDraft(state, text)
+	r.takeDraft(c, d)
 	c.ai.running = true
 	c.ai.paused = false
 	c.ai.cancel = cancel

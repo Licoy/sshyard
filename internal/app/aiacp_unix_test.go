@@ -240,7 +240,7 @@ func TestACPAppProtocolAndLifecycle(t *testing.T) {
 			t.Fatalf("told the question it is asked: %s", d)
 		}
 	})
-	t.Run("queued-send-waits-for-approval-and-resumes", func(t *testing.T) {
+	approval := func(t *testing.T, now bool) {
 		a, tt, _, h := bashHost(t)
 		root, err := filepath.EvalSymlinks(t.TempDir())
 		if err != nil {
@@ -272,6 +272,52 @@ func TestACPAppProtocolAndLifecycle(t *testing.T) {
 		})
 		old := c.ai.acp
 		sid := old.session.ID()
+		if now {
+			write("load\nreplay hidden replay\n---\ntool replacement tool\nmessage replacement answer\n")
+			c.ai.input = "stale question"
+			a.sendAI(c)
+			if len(c.ai.queue) != 1 || c.ai.pending == nil {
+				t.Fatal("ordinary send displaced the pending approval")
+			}
+			c.ai.input = "replacement question"
+			a.steerAI(c)
+			waitFor(t, tt, "replacement turn completed", func() bool {
+				if c.ai.acp != nil && c.ai.acp != old {
+					select {
+					case <-old.gone:
+					default:
+						t.Fatal("replacement started before old ACP cleanup completed")
+					}
+				}
+				return !c.ai.running && paneHas(a, id, "replacement answer")
+			})
+			next := c.ai.acp
+			if next == nil || next == old || !next.session.Resumed() || next.session.ID() != sid {
+				t.Fatalf("replacement did not resume the conversation in a new process: %+v", c.ai.items)
+			}
+			if data, err := os.ReadFile(target); err != nil || string(data) != "before" {
+				t.Fatalf("unapproved write changed file: %q, %v", data, err)
+			}
+			var interrupted, replacement int
+			var tools []string
+			for _, item := range c.ai.items {
+				switch item.kind {
+				case "interrupted":
+					interrupted++
+				case "user":
+					if item.text == "replacement question" {
+						replacement++
+					}
+				case "tool":
+					tools = append(tools, item.tool.Name)
+				}
+			}
+			if interrupted != 1 || replacement != 1 || strings.Join(tools, ",") != "original tool,replacement tool" ||
+				paneHas(a, id, "late answer") || paneHas(a, id, "hidden replay") || c.ai.pending != nil || len(c.ai.queue) != 0 || paneHas(a, id, "stale question") {
+				t.Fatalf("incorrect ACP handoff timeline: %+v", c.ai.items)
+			}
+			return
+		}
 		c.ai.input = "queued question"
 		a.sendAI(c)
 		waitFor(t, tt, "queued question", func() bool {
@@ -306,7 +352,9 @@ func TestACPAppProtocolAndLifecycle(t *testing.T) {
 			t.Fatalf("incorrect ACP queued timeline: %+v", c.ai.items)
 		}
 		a.StopAI(id)
-	})
+	}
+	t.Run("send-now-cancels-approval-and-resumes", func(t *testing.T) { approval(t, true) })
+	t.Run("queued-send-waits-for-approval-and-resumes", func(t *testing.T) { approval(t, false) })
 	t.Run("scope-update-cancels-process", func(t *testing.T) {
 		a, tt, _, h := bashHost(t)
 		script := filepath.Join(t.TempDir(), "script")

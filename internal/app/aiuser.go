@@ -245,5 +245,8 @@ func (a *App) SetAITerminal(id int, on bool) {
 	if c == nil || c.ai == nil || c.ai.running || !hasSSH(c.host) {
 		return
 	}
-	c.ai.inTerm = on
+	if c.ai.inTerm != on {
+		a.revokeAISteer(c)
+		c.ai.inTerm = on
+	}
 }

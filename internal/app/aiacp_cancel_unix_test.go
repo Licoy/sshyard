@@ -39,7 +39,7 @@ func TestACPHandshakeCancellationScope(t *testing.T) {
 }
 
 func (bin attachmentAgent) cancelHandshake(t *testing.T) {
-	for _, action := range []string{"interrupt", "key-exchange", "stop"} {
+	for _, action := range []string{"interrupt", "key-exchange", "stop", "stop-and-resend"} {
 		t.Run(action, func(t *testing.T) {
 			a, c := bin.pane(t, "image\n---\nmessage answered\n")
 			a.setAIAgent(c, "acp")
@@ -55,8 +55,10 @@ func (bin attachmentAgent) cancelHandshake(t *testing.T) {
 				}
 			}
 			old := c.ai.acp
-			a.StopAI(c.id)
-			waitAttachmentTurn(t, a, c)
+			if action == "stop" || action == "stop-and-resend" {
+				a.StopAI(c.id)
+				waitAttachmentTurn(t, a, c)
+			}
 			if action == "stop" {
 				if c.ai.input != "first question" || len(c.ai.attach) != 1 || len(c.ai.items) != 0 {
 					t.Fatalf("stopping an unsent question changed the draft or history: %v", c.ai.items)
@@ -64,8 +66,12 @@ func (bin attachmentAgent) cancelHandshake(t *testing.T) {
 				return
 			}
 			c.ai.input = "replacement"
-			c.ai.attach = nil
-			a.sendAI(c)
+			if action == "stop-and-resend" {
+				c.ai.attach = nil
+				a.sendAI(c)
+			} else {
+				a.steerAI(c)
+			}
 			waitAttachmentTurn(t, a, c)
 			if c.ai.acp == nil || c.ai.acp == old || len(c.ai.items) != 2 ||
 				c.ai.items[0].text != "replacement" || c.ai.items[1].text != "answered" {

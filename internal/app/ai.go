@@ -69,8 +69,8 @@ type aiState struct {
 	attachGen    int // invalidates a file pick or read when steering starts
 	turnStart    int // first reply item this run can change
 	steer        *aiSteer
-	queue        []aiQueued // messages submitted while a turn is running
-	interrupting bool       // keep holding late output even if the resend was revoked
+	queue        []*aiQueued // messages submitted while a turn is running
+	interrupting bool        // keep holding late output even if the resend was revoked
 	// ctxUsed and ctxSize are the tokens in the pane's context window, as
 	// reported by the model or the ACP agent; ctxExact separates reported
 	// usage from the estimate shown before the first reply.
@@ -528,7 +528,8 @@ func (a *App) aiOutput(c *conn) string {
 func (a *App) SendAI(id int, text string) {
 	text = strings.TrimSpace(text)
 	c := a.conns[id]
-	if c == nil || c.ai == nil || (text == "" && len(c.ai.attach) == 0) || c.ai.running || c.ai.steer != nil || c.ai.acpBlocked() {
+	if c == nil || c.ai == nil || (text == "" && len(c.ai.attach) == 0) ||
+		c.ai.running || c.ai.paused || c.ai.steer != nil || c.ai.acpBlocked() || len(c.ai.queue) > 0 {
 		return
 	}
 	if a.unlistedModel(c) != nil {
@@ -543,27 +544,31 @@ func (a *App) SendAI(id int, text string) {
 		a.unlockAISend(c, text)
 		return
 	}
-	files := c.ai.attach
+	a.submitAI(c, aiSubmission{text: text, files: c.ai.attach})
+}
+
+// submitAI takes the authorized question from either the composer or the
+// queue. A queued question never borrows the composer's storage.
+func (a *App) submitAI(c *conn, d aiSubmission) {
 	if settings.IsACP(c.ai.agent) && !hasSSH(c.host) {
 		// An external agent's tools are SSH's; the built-in one types.
 		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: "acp-ssh"})
 		return
 	}
 	if settings.IsACP(c.ai.agent) {
-		a.sendACP(c, text, files)
+		a.sendACP(c, d)
 		return
 	}
 	if err := a.ensureAI(c); err != nil {
 		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: aiErrText(err)})
 		return
 	}
+	text, files := d.text, d.files
+	c.ai.consumeSubmission(d)
 	a.noteQuestion(c, text, files)
 	a.aiRecent[c.host.ID] = c.id
 	c.ai.items = append(c.ai.items, aiItem{kind: "user", text: text, files: files})
-	c.ai.input = ""
-	c.ai.attach = nil
 	c.ai.task = text
-	c.ai.gen++
 	meta := a.aiMeta(c)
 	meta.TermUser = switchedTo(c)
 	if meta.User == "" {
@@ -626,6 +631,10 @@ func (a *App) ContinueAI(id int) {
 	if a.unlistedModel(c) != nil {
 		return
 	}
+	if err := a.ensureAI(c); err != nil {
+		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: aiErrText(err)})
+		return
+	}
 	session := c.ai.sess
 	a.launch(c, func(ctx context.Context, emit func(agent.Event)) error {
 		return session.Continue(ctx, emit)
@@ -670,11 +679,6 @@ func (a *App) RetryAI(id, i int) {
 }
 
 func (a *App) launch(c *conn, run func(context.Context, func(agent.Event)) error) {
-	if err := a.ensureAI(c); err != nil {
-		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: aiErrText(err)})
-		return
-	}
-	a.refreshMode(c)
 	ctx, cancel := context.WithCancel(context.Background())
 	c.ai.cancel = cancel
 	c.ai.running = true
@@ -800,12 +804,12 @@ func (a *App) onAIDone(id int, err error) {
 		retry := s.agent == "builtin" && s.sess != nil && s.sess.CanRetry()
 		s.items = append(s.items, aiItem{kind: "err", text: a.scrubAI(c, err), retry: retry})
 	}
+	a.discardStaleAIQueue(c)
 	if a.saveChat(c) == nil {
 		if steer.matches(c) {
 			a.SendAI(id, steer.input)
-		} else if q, ok := s.nextQueue(); ok {
-			c.ai.input, c.ai.attach = q.input, q.files
-			a.SendAI(id, q.input)
+		} else if err == nil && !s.paused {
+			a.sendQueuedAI(c)
 		}
 	}
 }
@@ -1086,12 +1090,16 @@ func (a *App) syncLink(t *layout.Tab, c *conn) {
 			first = o
 		}
 	}
-	c.ai.link = 0
+	link := 0
 	for _, o := range []*conn{focus, kept, first} {
 		if o != nil {
-			c.ai.link = o.id
+			link = o.id
 			break
 		}
+	}
+	if c.ai.link != link {
+		a.revokeAISteer(c)
+		c.ai.link = link
 	}
 }
 

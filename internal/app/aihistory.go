@@ -79,6 +79,13 @@ func (a *App) keepsChats(c *conn) bool {
 func (a *App) noteQuestion(c *conn, text string, files []*aiAttach) {
 	if c.ai.conv == "" {
 		c.ai.conv, c.ai.created = history.NewID(), time.Now()
+		// The first ACP question can still be initializing when later
+		// questions are queued. Bind those entries to this conversation.
+		for i := range c.ai.queue {
+			if c.ai.queue[i].dest.conv == "" {
+				c.ai.queue[i].dest.conv = c.ai.conv
+			}
+		}
 	}
 	if c.ai.title == "" {
 		c.ai.title = history.Title(text)

@@ -74,7 +74,8 @@ func (a *App) reuse(ex *conn, hostID string, link int) (int, error) {
 // in place. A busy pane keeps its target and takes focus.
 func (a *App) reuseTarget(ex *conn, target paneTarget, link int) (int, error) {
 	if ex.host.ID == target.hostID && sameContainer(ex.dockerTarget, target.docker) {
-		if ex.ai != nil && link != 0 {
+		if ex.ai != nil && link != 0 && ex.ai.link != link {
+			a.revokeAISteer(ex)
 			ex.ai.link = link
 		}
 		a.showPane(ex)

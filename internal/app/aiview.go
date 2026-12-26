@@ -615,17 +615,7 @@ func (a *App) aiComposer(cn *conn, tok theme.Tokens, m locales.Messages, fit fun
 			show(steering, func() {
 				ui.Text(m.AiSwitching()).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.Padding(0, theme.Space(2)))
 			})
-			anew(func() int { return len(cn.ai.queue) }, func(n int) {
-				if n == 0 {
-					return
-				}
-				tip := m.AiQueued(strconv.Itoa(n))
-				ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(1)), style.Align(style.Center), style.Padding(0, theme.Space(2))).
-					Label(tip).Tooltip(tip).Children(func() {
-					ui.Icon(icons.Tmux.SVG).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(tok.Accent))
-					ui.Text(tip).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.Shrink(1))
-				})
-			})
+			a.aiQueueControls(cn, tok, m)
 			ui.Row().Style(style.Width(style.Fill), style.Gap(theme.Space(1)), style.Align(style.Center)).Children(func() {
 				a.modeChip(cn, tok, m, fit)
 				liveIconButton(func() IconButton {
@@ -654,11 +644,21 @@ func (a *App) aiComposer(cn *conn, tok theme.Tokens, m locales.Messages, fit fun
 					IconButton{Icon: icons.Stop, Label: m.StopAI(), Size: Small, Danger: true, Active: true}.Show(func() {
 						a.StopAI(cn.id)
 					})
+					show(func() bool { return !empty() }, func() {
+						liveIconButton(func() IconButton {
+							return IconButton{Icon: icons.Run, Label: m.AiSendNow(), Size: Small, InstantTooltip: true,
+								Disabled: cn.ai.sendBlocked() || a.unlistedModel(cn) != nil}
+						}, func() { a.steerAI(cn) })
+					})
 				})
 				show(func() bool { return !cn.ai.running || !empty() }, func() {
 					liveIconButton(func() IconButton {
 						disabled := empty() || cn.ai.sendBlocked() || a.unlistedModel(cn) != nil
-						return IconButton{Icon: icons.Send, Label: m.AiSend(), Size: Small, Active: !disabled, Disabled: disabled}
+						label := m.AiSend()
+						if cn.ai.running || len(cn.ai.queue) > 0 {
+							label = m.AiQueue()
+						}
+						return IconButton{Icon: icons.Send, Label: label, Size: Small, Active: !disabled, Disabled: disabled}
 					}, func() {
 						a.sendAI(cn)
 					})
@@ -722,7 +722,7 @@ func (a *App) aiComposerInput(cn *conn, m locales.Messages) {
 }
 
 func (s *aiState) sendBlocked() bool {
-	return s.acpBlocked() || s.interrupting || s.running && s.cancel == nil
+	return s.acpBlocked() || s.interrupting || s.running && s.cancel == nil || s.paused && !s.running && len(s.queue) == 0
 }
 
 // sendAI sends the question written in the pane, and follows the reply.
@@ -735,7 +735,7 @@ func (a *App) sendAI(cn *conn) {
 		return
 	}
 	cn.ai.toEnd()
-	if cn.ai.running {
+	if cn.ai.running || len(cn.ai.queue) > 0 {
 		a.queueAI(cn)
 	} else {
 		a.SendAI(cn.id, cn.ai.input)

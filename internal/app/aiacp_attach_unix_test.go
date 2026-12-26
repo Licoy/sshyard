@@ -86,7 +86,9 @@ func TestACPAttachmentDrafts(t *testing.T) {
 	t.Run("image-only", bin.imageOnly)
 	t.Run("rejected", bin.rejected)
 	t.Run("missing-model", bin.missingModel)
+	t.Run("interrupt", bin.interrupt)
 	t.Run("queue", bin.queue)
+	t.Run("recover-rejected-queue", bin.recoverQueue)
 	t.Run("cancel-handshake", bin.cancelHandshake)
 	t.Run("cancel", bin.cancel)
 }
@@ -171,8 +173,9 @@ func (bin attachmentAgent) imageOnly(t *testing.T) {
 	a.sendAI(c)
 	a.addAttach(c, &aiAttach{name: "doc.pdf", mime: "application/pdf", data: []byte("%PDF-")})
 	c.ai.input = "read this"
+	a.steerAI(c)
 	a.sendAI(c)
-	if !c.ai.running || c.ai.interrupting || len(c.ai.queue) != 0 {
+	if !c.ai.running || c.ai.interrupting || c.ai.steer != nil || len(c.ai.queue) != 0 {
 		t.Fatal("an unsupported attachment interrupted the running question")
 	}
 	waitAttachmentTurn(t, a, c)
@@ -219,6 +222,22 @@ func (bin attachmentAgent) rejected(t *testing.T) {
 	}
 }
 
+func (bin attachmentAgent) interrupt(t *testing.T) {
+	a, c := bin.pane(t, "image\n---\nmessage answered\n")
+	a.setAIAgent(c, "acp")
+	c.ai.input = "superseded"
+	a.sendAI(c)
+	old := c.ai.acp
+	c.ai.input = "replacement"
+	a.addAttach(c, &aiAttach{name: "shot.png", mime: "image/png", data: pngBytes(t)})
+	a.steerAI(c)
+	waitAttachmentTurn(t, a, c)
+	if c.ai.acp == nil || old == c.ai.acp || c.ai.interrupting || c.ai.steer != nil || len(c.ai.items) != 2 ||
+		c.ai.items[0].text != "replacement" || len(c.ai.items[0].files) != 1 || c.ai.items[1].text != "answered" {
+		t.Fatalf("replacement not handed off once: %v", c.ai.items)
+	}
+}
+
 func (bin attachmentAgent) queue(t *testing.T) {
 	a, c := bin.pane(t, "image\n---\nmessage answered\n")
 	a.setAIAgent(c, "acp")
@@ -231,7 +250,14 @@ func (bin attachmentAgent) queue(t *testing.T) {
 	if len(c.ai.queue) != 1 || c.ai.input != "" || len(c.ai.attach) != 0 {
 		t.Fatalf("running send did not queue the draft: %q attach=%d queue=%d", c.ai.input, len(c.ai.attach), len(c.ai.queue))
 	}
+	c.ai.input = "following draft"
+	next := &aiAttach{name: "next.txt", data: []byte("next attachment")}
+	a.addAttach(c, next)
+	gen := c.ai.gen
 	waitAttachmentTurns(t, a, c, 2)
+	if c.ai.input != "following draft" || len(c.ai.attach) != 1 || c.ai.attach[0] != next || c.ai.gen != gen {
+		t.Fatal("sending a queued ACP question overwrote the new draft")
+	}
 	if c.ai.acp == nil || c.ai.acp != old || c.ai.interrupting || len(c.ai.items) != 4 ||
 		c.ai.items[0].text != "first question" || c.ai.items[1].text != "answered" ||
 		c.ai.items[2].text != "second question" || len(c.ai.items[2].files) != 1 || c.ai.items[3].text != "answered" {

@@ -9337,6 +9337,66 @@ func (msgs Messages) AiManageProviders() string {
 	return Catalog.Format(msgs.locale, "aiManageProviders", nil)
 }
 
+// AiQueueLimit says "Up to {count} pending messages and {limit} for attachments and previews combined."
+// in the language the app shows.
+func AiQueueLimit(count string, limit string) string {
+	return Catalog.Say("aiQueueLimit", map[string]any{"count": count, "limit": limit})
+}
+
+// AiQueueLimit says "Up to {count} pending messages and {limit} for attachments and previews combined."
+// in the language of msgs.
+func (msgs Messages) AiQueueLimit(count string, limit string) string {
+	return Catalog.Format(msgs.locale, "aiQueueLimit", map[string]any{"count": count, "limit": limit})
+}
+
+// AiQueueCleared says "Canceled {count} queued messages"
+// in the language the app shows.
+func AiQueueCleared(count string) string {
+	return Catalog.Say("aiQueueCleared", map[string]any{"count": count})
+}
+
+// AiQueueCleared says "Canceled {count} queued messages"
+// in the language of msgs.
+func (msgs Messages) AiQueueCleared(count string) string {
+	return Catalog.Format(msgs.locale, "aiQueueCleared", map[string]any{"count": count})
+}
+
+// AiQueueResume says "Resume queue"
+// in the language the app shows.
+func AiQueueResume() string {
+	return Catalog.Say("aiQueueResume", nil)
+}
+
+// AiQueueResume says "Resume queue"
+// in the language of msgs.
+func (msgs Messages) AiQueueResume() string {
+	return Catalog.Format(msgs.locale, "aiQueueResume", nil)
+}
+
+// AiQueueRemove says "Remove first queued message"
+// in the language the app shows.
+func AiQueueRemove() string {
+	return Catalog.Say("aiQueueRemove", nil)
+}
+
+// AiQueueRemove says "Remove first queued message"
+// in the language of msgs.
+func (msgs Messages) AiQueueRemove() string {
+	return Catalog.Format(msgs.locale, "aiQueueRemove", nil)
+}
+
+// AiQueue says "Add to queue"
+// in the language the app shows.
+func AiQueue() string {
+	return Catalog.Say("aiQueue", nil)
+}
+
+// AiQueue says "Add to queue"
+// in the language of msgs.
+func (msgs Messages) AiQueue() string {
+	return Catalog.Format(msgs.locale, "aiQueue", nil)
+}
+
 // AiSend says "Send"
 // in the language the app shows.
 func AiSend() string {
@@ -9363,7 +9423,9 @@ func (msgs Messages) AiSendNow() string {
 
 // AiQueued says "{count} queued"
 // in the language the app shows.
-func AiQueued(count string) string { return In(i18n.Locale()).AiQueued(count) }
+func AiQueued(count string) string {
+	return Catalog.Say("aiQueued", map[string]any{"count": count})
+}
 
 // AiQueued says "{count} queued"
 // in the language of msgs.
@@ -9373,7 +9435,9 @@ func (msgs Messages) AiQueued(count string) string {
 
 // AiContextTokens says "Context in use: {used} tokens"
 // in the language the app shows.
-func AiContextTokens(used string) string { return In(i18n.Locale()).AiContextTokens(used) }
+func AiContextTokens(used string) string {
+	return Catalog.Say("aiContextTokens", map[string]any{"used": used})
+}
 
 // AiContextTokens says "Context in use: {used} tokens"
 // in the language of msgs.
@@ -9384,7 +9448,7 @@ func (msgs Messages) AiContextTokens(used string) string {
 // AiContextTokensEstimated says "Context in use: ~{used} tokens (estimated)"
 // in the language the app shows.
 func AiContextTokensEstimated(used string) string {
-	return In(i18n.Locale()).AiContextTokensEstimated(used)
+	return Catalog.Say("aiContextTokensEstimated", map[string]any{"used": used})
 }
 
 // AiContextTokensEstimated says "Context in use: ~{used} tokens (estimated)"
@@ -9395,7 +9459,9 @@ func (msgs Messages) AiContextTokensEstimated(used string) string {
 
 // AiContextCapacity says ", {size} tokens max"
 // in the language the app shows.
-func AiContextCapacity(size string) string { return In(i18n.Locale()).AiContextCapacity(size) }
+func AiContextCapacity(size string) string {
+	return Catalog.Say("aiContextCapacity", map[string]any{"size": size})
+}
 
 // AiContextCapacity says ", {size} tokens max"
 // in the language of msgs.
