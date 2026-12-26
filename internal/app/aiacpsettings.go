@@ -461,6 +461,13 @@ func (a *App) setACPOptions(c *conn, opts []acp.Option) {
 	if opts == nil {
 		opts = []acp.Option{}
 	}
+	if r := c.ai.acp; r != nil {
+		prev, _ := firstOption(c.ai.acpOpts, acp.CategoryModel)
+		next, _ := firstOption(opts, acp.CategoryModel)
+		if prev.ID != next.ID || prev.Current != next.Current {
+			r.ctxUsed, r.ctxSize = 0, 0
+		}
+	}
 	c.ai.acpOpts = opts
 	cfg, ok := a.settings.ACP(c.ai.agent)
 	if !ok {

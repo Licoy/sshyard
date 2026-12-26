@@ -71,11 +71,10 @@ type aiState struct {
 	steer        *aiSteer
 	queue        []*aiQueued // messages submitted while a turn is running
 	interrupting bool        // keep holding late output even if the resend was revoked
-	// ctxUsed and ctxSize are the tokens in the pane's context window, as
-	// reported by the model or the ACP agent; ctxExact separates reported
-	// usage from the estimate shown before the first reply.
-	ctxUsed, ctxSize int
-	ctxExact         bool
+	// A model change can leave the previous model finishing its turn.
+	lastTotal   int // input and output of the last built-in completion
+	ignoreUsage bool
+	estimate    aiTextEstimate
 	// acpOpts are the ACP agent's model and thinking selectors as its
 	// session last reported them; nil until it reports.
 	acpOpts    []acp.Option
@@ -687,6 +686,7 @@ func (a *App) launch(c *conn, run func(context.Context, func(agent.Event)) error
 	state := c.ai
 	state.turn++
 	state.turnStart = len(state.items)
+	state.lastTotal, state.ignoreUsage = 0, false
 	turn, tools := state.turn, state.tools
 	if h, ok := tools.(*hostTools); ok {
 		h.snap()
@@ -730,6 +730,10 @@ func (a *App) onAIEvent(id int, ev agent.Event) {
 		if ev.Tool == nil {
 			return
 		}
+		// The follow-up request after a tool result may omit usage.
+		if ev.Tool.Phase == "done" {
+			c.ai.lastTotal = 0
+		}
 		for i := c.ai.turnStart; i < len(c.ai.items); i++ {
 			if c.ai.items[i].kind == "tool" && c.ai.items[i].tool.ID == ev.Tool.ID {
 				c.ai.items[i].tool = *ev.Tool
@@ -747,14 +751,8 @@ func (a *App) onAIEvent(id int, ev agent.Event) {
 			c.ai.items = append(c.ai.items, aiItem{kind: "text", text: ev.Text, hidden: c.ai.interrupting})
 		}
 	case agent.EventUsage:
-		if ev.Usage != nil {
-			used := ev.Usage.Input
-			if used == 0 {
-				used = ev.Usage.Total
-			}
-			if used > 0 {
-				c.ai.ctxUsed, c.ai.ctxExact = used, true
-			}
+		if !c.ai.ignoreUsage && ev.Usage != nil && ev.Usage.Total > 0 {
+			c.ai.lastTotal = ev.Usage.Total
 		}
 	}
 }
@@ -769,6 +767,7 @@ func (a *App) onAIDone(id int, err error) {
 	s.running, s.cancel, s.steer = false, nil, nil
 	if s.interrupting {
 		s.finishInterruption(err != nil)
+		s.estimate = aiTextEstimate{}
 		if err != nil {
 			if s.agent == "builtin" && s.sess != nil {
 				s.sess.InterruptTurn()
@@ -975,6 +974,7 @@ func (a *App) dropAIItem(c *conn, i int) {
 		return
 	}
 	c.ai.items = append(c.ai.items[:i:i], c.ai.items[i+1:]...)
+	c.ai.estimate = aiTextEstimate{}
 	if i < c.ai.turnStart {
 		c.ai.turnStart--
 	}
@@ -1294,6 +1294,7 @@ func (a *App) invalidateAI(c *conn) {
 		return
 	}
 	a.StopAI(c.id)
+	c.ai.lastTotal, c.ai.ignoreUsage = 0, true
 	c.ai.acpRefused = acpRefusal{}
 	c.ai.dirty = true
 	if c.ai.box != nil {

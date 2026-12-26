@@ -46,8 +46,9 @@ type acpRuntime struct {
 	draft    *acpDraft // UI thread only, until the prompt is ready to submit
 
 	// UI thread only. Other panes can change the agent's defaults.
-	config   settings.ACPConfig
-	changing bool
+	config           settings.ACPConfig
+	changing         bool
+	ctxUsed, ctxSize int // valid together when the session reports a positive size
 }
 
 type acpFailure struct {
@@ -296,6 +297,7 @@ func (a *App) sendACP(c *conn, d aiSubmission) {
 		}
 	}
 	r.takeDraft(c, d)
+	r.ctxUsed, r.ctxSize = 0, 0
 	c.ai.running = true
 	c.ai.paused = false
 	c.ai.cancel = cancel
@@ -466,10 +468,9 @@ func (a *App) onACPUpdate(c *conn, u acp.Update) {
 			a.setACPOptions(c, u.Options)
 		}
 	case "usage":
-		if u.Used > 0 {
-			c.ai.ctxUsed, c.ai.ctxExact = u.Used, true
+		if r := c.ai.acp; r != nil && !r.changing && u.Size > 0 && u.Used >= 0 && u.Used <= u.Size {
+			r.ctxUsed, r.ctxSize = u.Used, u.Size
 		}
-		c.ai.ctxSize = u.Size
 	case "warning":
 		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: "acp-warning"})
 	case "notice":

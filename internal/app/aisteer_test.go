@@ -299,8 +299,8 @@ func TestAIQueueDeliversInOrder(t *testing.T) {
 	if !slices.Equal(got, []string{"one", "two", "three"}) {
 		t.Fatalf("queue order = %v", got)
 	}
-	if c.ai.ctxUsed != 321 || !c.ai.ctxExact {
-		t.Fatalf("usage not recorded: used=%d exact=%v", c.ai.ctxUsed, c.ai.ctxExact)
+	if used, _, reported := a.aiContextTokens(c); used != 330 || !reported {
+		t.Fatalf("usage not recorded: used=%d reported=%v", used, reported)
 	}
 }
 
@@ -349,24 +349,32 @@ func TestAIQueueClearedOnStopAndChoices(t *testing.T) {
 func TestAIContextUsage(t *testing.T) {
 	a, _, c := steerApp(t)
 	c.ai.items = []aiItem{{kind: "text", text: strings.Repeat("你好", 100)}}
-	used, _, exact := c.aiContextTokens()
-	if exact || used != 200 {
-		t.Fatalf("estimate = %d exact=%v, want 200 false", used, exact)
+	c.ai.msgs = []llm.Message{{Role: "assistant", Content: c.ai.items[0].text}}
+	used, _, reported := a.aiContextTokens(c)
+	if reported || used != 200 {
+		t.Fatalf("estimate = %d reported=%v, want 200 false", used, reported)
 	}
 	a.onAIEvent(c.id, agent.Event{Kind: agent.EventUsage, Usage: &llm.Usage{Input: 4096, Output: 120, Total: 4216}})
-	used, _, exact = c.aiContextTokens()
-	if !exact || used != 4096 {
-		t.Fatalf("model usage = %d exact=%v, want 4096 true", used, exact)
+	used, _, reported = a.aiContextTokens(c)
+	if !reported || used != 4216 {
+		t.Fatalf("model usage = %d reported=%v, want 4216 true", used, reported)
 	}
+	a.setAIAgent(c, "acp")
+	if used, size, reported := a.aiContextTokens(c); reported || used != 200 || size != 0 {
+		t.Fatalf("ACP inherited built-in usage: %d/%d reported=%v", used, size, reported)
+	}
+	a.acpWG.Add(1)
+	c.ai.acp = &acpRuntime{ready: make(chan struct{}), gone: make(chan struct{}), done: a.acpWG.Done}
+	close(c.ai.acp.ready)
 	a.onACPUpdate(c, acp.Update{Kind: "usage", Used: 8192, Size: 200000})
-	used, size, exact := c.aiContextTokens()
-	if !exact || used != 8192 || size != 200000 {
-		t.Fatalf("ACP usage = %d/%d exact=%v", used, size, exact)
+	used, size, reported := a.aiContextTokens(c)
+	if !reported || used != 8192 || size != 200000 {
+		t.Fatalf("ACP usage = %d/%d reported=%v", used, size, reported)
 	}
 	a.resetChat(c)
-	used, size, exact = c.aiContextTokens()
-	if exact || used != 0 || size != 0 {
-		t.Fatalf("reset did not clear usage: %d/%d exact=%v", used, size, exact)
+	used, size, reported = a.aiContextTokens(c)
+	if reported || used != 0 || size != 0 {
+		t.Fatalf("reset did not clear usage: %d/%d reported=%v", used, size, reported)
 	}
 	for _, tc := range []struct {
 		n    int

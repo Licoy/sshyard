@@ -274,6 +274,7 @@ func (a *App) chooseModel(cn *conn, p *settings.AIProvider, model string) {
 	current := a.paneProvider(cn)
 	if current == nil || current.ID != p.ID || paneModel(cn, current) != model {
 		a.revokeAISteer(cn)
+		cn.ai.lastTotal, cn.ai.ignoreUsage = 0, true
 	}
 	if cn.ai.provider != p.ID && !(cn.ai.provider == "" && a.defaultProvider() == p.ID) {
 		a.invalidateAI(cn)
@@ -742,74 +743,47 @@ func (a *App) sendAI(cn *conn) {
 	}
 }
 
-// contextChip shows the tokens in the pane's context window, just before
-// the model selector. Providers report exact usage once a reply arrives;
-// before that the label is an estimate of the conversation so far.
+// Keep the full counts available on the icon even in a narrow composer.
 func (a *App) contextChip(cn *conn, tok theme.Tokens, m locales.Messages, fit func() aiFit) {
 	type contextKey struct {
-		used, size  int
-		exact, bare bool
+		used, size              int
+		reported, builtin, bare bool
 	}
 	anew(func() contextKey {
-		used, size, exact := cn.aiContextTokens()
-		return contextKey{used: used, size: size, exact: exact, bare: fit() == aiIcons}
+		used, size, reported := a.aiContextTokens(cn)
+		return contextKey{used, size, reported, cn.ai.agent == "builtin", fit() != aiFull}
 	}, func(k contextKey) {
-		if k.used == 0 && k.size == 0 {
+		if k.used == 0 && !k.reported {
 			return
 		}
 		label := formatAITokens(k.used)
+		usedText := strconv.Itoa(k.used)
+		tip := m.AiContextTokens(usedText)
+		if !k.reported {
+			label = "≈" + label
+			tip = m.AiContextTokensEstimated(usedText)
+		} else if k.builtin {
+			tip = m.AiContextLastCall(usedText)
+		}
+		tint := tok.TextMuted
 		if k.size > 0 {
 			label += "/" + formatAITokens(k.size)
+			percent := 100 * float64(k.used) / float64(k.size)
+			tip += m.AiContextCapacity(strconv.FormatFloat(percent, 'f', 1, 64), strconv.Itoa(k.size))
+			if percent >= 90 {
+				tint = tok.Warning
+			}
 		}
-		usedText, sizeText := strconv.Itoa(k.used), strconv.Itoa(k.size)
-		tip := m.AiContextTokens(usedText)
-		if !k.exact {
-			tip = m.AiContextTokensEstimated(usedText)
-		}
-		if k.size > 0 {
-			tip += m.AiContextCapacity(sizeText)
-		}
-		ui.Row().Style(style.Gap(theme.Space(1)), style.Align(style.Center), style.Padding(3, 6, 3, 8),
-			style.Radius(theme.Capsule), style.NoShrink(true), style.Background(tok.TextMuted.Alpha(0.10))).
+		ui.Row().Style(style.Gap(theme.Space(1)), style.Align(style.Center), style.Padding(theme.Space(1)),
+			style.Radius(theme.Capsule), style.Shrink(1), style.MinWidth(0), style.Overflow(style.Clip), style.Background(tint.Alpha(0.10))).
 			Label(tip).Tooltip(tip).Children(func() {
-			ui.Icon(icons.CPU.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+			ui.Icon(icons.CPU.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tint))
 			if !k.bare {
-				ui.Text(label).Style(style.FontSize(theme.Footnote), style.FontWeight(500), style.TextColor(tok.TextMuted),
-					style.SingleLine(true), style.NoShrink(true))
+				ui.Text(label).Style(style.FontSize(theme.Footnote), style.FontWeight(500), style.TextColor(tint),
+					style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			}
 		})
 	})
-}
-
-// aiContextTokens returns the pane's context usage and, where the agent
-// reports it, the window capacity.
-func (cn *conn) aiContextTokens() (used, size int, exact bool) {
-	s := cn.ai
-	if s.ctxUsed > 0 {
-		return s.ctxUsed, s.ctxSize, s.ctxExact
-	}
-	var b strings.Builder
-	for _, msg := range s.msgs {
-		b.WriteString(msg.Content)
-	}
-	for _, it := range s.items {
-		b.WriteString(it.text)
-	}
-	return aiEstimateTokens(b.String()), s.ctxSize, false
-}
-
-// aiEstimateTokens approximates token count from the conversation text:
-// a non-ASCII rune is roughly one token, four ASCII characters one token.
-func aiEstimateTokens(text string) int {
-	n := 0
-	for _, r := range text {
-		if r < 0x80 {
-			n++
-		} else {
-			n += 4
-		}
-	}
-	return (n + 3) / 4
 }
 
 // formatAITokens abbreviates a token count as 12 or 12.4k.

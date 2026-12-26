@@ -9433,40 +9433,52 @@ func (msgs Messages) AiQueued(count string) string {
 	return Catalog.Format(msgs.locale, "aiQueued", map[string]any{"count": count})
 }
 
-// AiContextTokens says "Context in use: {used} tokens"
+// AiContextTokens says "ACP is using {used} context tokens"
 // in the language the app shows.
 func AiContextTokens(used string) string {
 	return Catalog.Say("aiContextTokens", map[string]any{"used": used})
 }
 
-// AiContextTokens says "Context in use: {used} tokens"
+// AiContextTokens says "ACP is using {used} context tokens"
 // in the language of msgs.
 func (msgs Messages) AiContextTokens(used string) string {
 	return Catalog.Format(msgs.locale, "aiContextTokens", map[string]any{"used": used})
 }
 
-// AiContextTokensEstimated says "Context in use: ~{used} tokens (estimated)"
+// AiContextLastCall says "The last successful request used {used} input and output tokens in total"
+// in the language the app shows.
+func AiContextLastCall(used string) string {
+	return Catalog.Say("aiContextLastCall", map[string]any{"used": used})
+}
+
+// AiContextLastCall says "The last successful request used {used} input and output tokens in total"
+// in the language of msgs.
+func (msgs Messages) AiContextLastCall(used string) string {
+	return Catalog.Format(msgs.locale, "aiContextLastCall", map[string]any{"used": used})
+}
+
+// AiContextTokensEstimated says "Questions and answers contain about {used} tokens"
 // in the language the app shows.
 func AiContextTokensEstimated(used string) string {
 	return Catalog.Say("aiContextTokensEstimated", map[string]any{"used": used})
 }
 
-// AiContextTokensEstimated says "Context in use: ~{used} tokens (estimated)"
+// AiContextTokensEstimated says "Questions and answers contain about {used} tokens"
 // in the language of msgs.
 func (msgs Messages) AiContextTokensEstimated(used string) string {
 	return Catalog.Format(msgs.locale, "aiContextTokensEstimated", map[string]any{"used": used})
 }
 
-// AiContextCapacity says ", {size} tokens max"
+// AiContextCapacity says " · {percent}% of the {size}-token context limit"
 // in the language the app shows.
-func AiContextCapacity(size string) string {
-	return Catalog.Say("aiContextCapacity", map[string]any{"size": size})
+func AiContextCapacity(percent string, size string) string {
+	return Catalog.Say("aiContextCapacity", map[string]any{"percent": percent, "size": size})
 }
 
-// AiContextCapacity says ", {size} tokens max"
+// AiContextCapacity says " · {percent}% of the {size}-token context limit"
 // in the language of msgs.
-func (msgs Messages) AiContextCapacity(size string) string {
-	return Catalog.Format(msgs.locale, "aiContextCapacity", map[string]any{"size": size})
+func (msgs Messages) AiContextCapacity(percent string, size string) string {
+	return Catalog.Format(msgs.locale, "aiContextCapacity", map[string]any{"percent": percent, "size": size})
 }
 
 // AiSwitching says "Switching to the new instruction…"
