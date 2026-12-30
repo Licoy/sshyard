@@ -400,8 +400,10 @@ type filesState struct {
 	noReportHidden bool
 	slowHidden     bool
 	snippetOpen    bool
-	// queueOpen is the transfers sheet, queue its list.
+	// queueOpen is the transfers sheet, batchOpen the batches opened or
+	// closed in it by hand (see groupTransfers).
 	queueOpen bool
+	batchOpen map[int]bool
 	// done is how many transfers were done when the sides were last
 	// listed again for them, at refreshed.
 	done      int
@@ -1002,10 +1004,11 @@ func (a *App) filesErr(cn *conn, remote bool, err error) {
 	a.invalidate()
 }
 
-// enqueue makes the folders of a plan resolved and queues its files.
+// enqueue makes the folders of a plan resolved and queues its files, as
+// one batch.
 func (a *App) enqueue(cn *conn, ask *conflictAsk) {
 	ts := cn.fs.transfers
-	get := ts.Client
+	batch, get := ts.NewBatch(), ts.Client
 	up := ask.dir != sftpsvc.Download // made on the server: an upload's or a relay's
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -1033,23 +1036,18 @@ func (a *App) enqueue(cn *conn, ask *conflictAsk) {
 				err = sftpsvc.MkdirAllLocal(it.Dst)
 			case ask.choice[i] == resSkip:
 			default:
-				dst := it.Dst
 				if ask.choice[i] == resRename {
-					dst = sftpsvc.UniqueName(dst, up, taken)
+					it.Dst = sftpsvc.UniqueName(it.Dst, up, taken)
 				}
-				chosen[dst] = true
-				allowUnsafe := ask.allowsUnsafe(dst)
+				chosen[it.Dst] = true
+				allowUnsafe := up && ask.allowsUnsafe(it.Dst)
 				switch {
 				case ask.checked(i):
-					ts.AddChecked(ask.dir, it, allowUnsafe)
-				case ask.dir == sftpsvc.Relay && allowUnsafe:
-					ts.AddRelayAllowUnsafe(ask.from, ask.fromName, it.Src, dst, it.Rel)
+					batch.AddChecked(ask.dir, it, allowUnsafe)
 				case ask.dir == sftpsvc.Relay:
-					ts.AddRelay(ask.from, ask.fromName, it.Src, dst, it.Rel)
-				case ask.dir == sftpsvc.Upload && allowUnsafe:
-					ts.AddAllowUnsafe(ask.dir, it.Src, dst, it.Rel)
+					batch.AddRelay(ask.from, ask.fromName, it, allowUnsafe)
 				default:
-					ts.Add(ask.dir, it.Src, dst, it.Rel)
+					batch.Add(ask.dir, it, allowUnsafe)
 				}
 			}
 			if err != nil {

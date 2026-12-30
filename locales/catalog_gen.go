@@ -7045,6 +7045,54 @@ func (msgs Messages) TransferSummary(active string, done string, total string) s
 	return Catalog.Format(msgs.locale, "transferSummary", map[string]any{"active": active, "done": done, "total": total})
 }
 
+// TransferItems says "{name} and others ({n} items)"
+// in the language the app shows.
+func TransferItems(name string, n string) string {
+	return Catalog.Say("transferItems", map[string]any{"name": name, "n": n})
+}
+
+// TransferItems says "{name} and others ({n} items)"
+// in the language of msgs.
+func (msgs Messages) TransferItems(name string, n string) string {
+	return Catalog.Format(msgs.locale, "transferItems", map[string]any{"name": name, "n": n})
+}
+
+// TransferShowFiles says "Show the files of {name}"
+// in the language the app shows.
+func TransferShowFiles(name string) string {
+	return Catalog.Say("transferShowFiles", map[string]any{"name": name})
+}
+
+// TransferShowFiles says "Show the files of {name}"
+// in the language of msgs.
+func (msgs Messages) TransferShowFiles(name string) string {
+	return Catalog.Format(msgs.locale, "transferShowFiles", map[string]any{"name": name})
+}
+
+// TransferHideFiles says "Hide the files of {name}"
+// in the language the app shows.
+func TransferHideFiles(name string) string {
+	return Catalog.Say("transferHideFiles", map[string]any{"name": name})
+}
+
+// TransferHideFiles says "Hide the files of {name}"
+// in the language of msgs.
+func (msgs Messages) TransferHideFiles(name string) string {
+	return Catalog.Format(msgs.locale, "transferHideFiles", map[string]any{"name": name})
+}
+
+// TransferFailedCount says "{n} failed"
+// in the language the app shows.
+func TransferFailedCount(n string) string {
+	return Catalog.Say("transferFailedCount", map[string]any{"n": n})
+}
+
+// TransferFailedCount says "{n} failed"
+// in the language of msgs.
+func (msgs Messages) TransferFailedCount(n string) string {
+	return Catalog.Format(msgs.locale, "transferFailedCount", map[string]any{"n": n})
+}
+
 // DefaultDownloadFolder says "Default download folder"
 // in the language the app shows.
 func DefaultDownloadFolder() string {

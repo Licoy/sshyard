@@ -25,18 +25,26 @@ type expectedFiles struct {
 
 func (it CheckedItem) transfer() *Transfer {
 	return &Transfer{
-		Dir: it.Dir, Name: it.Item.Rel, Src: it.Item.Src, Dst: it.Item.Dst,
+		Dir: it.Dir, Name: it.Item.Rel, Src: it.Item.Src, Dst: it.Item.Dst, Total: it.Item.Size,
 		expected:       &expectedFiles{source: it.Item.Source, target: it.Item.Target},
 		allowUnsafeDst: it.AllowUnsafe,
 	}
 }
 
 // AddChecked retains both snapshots, including a target's absence.
-func (ts *Transfers) AddChecked(dir Direction, it Item, allowUnsafe bool) int {
-	return ts.add(CheckedItem{Dir: dir, Item: it, AllowUnsafe: allowUnsafe}.transfer())
+func (b *Batch) AddChecked(dir Direction, it Item, allowUnsafe bool) int {
+	t := CheckedItem{Dir: dir, Item: it, AllowUnsafe: allowUnsafe}.transfer()
+	t.Batch = b.id
+	return b.ts.add(t)
 }
 
-// AddCheckedBatch appends the selection in order and schedules it once.
+// AddChecked is Batch.AddChecked for a file alone in its batch.
+func (ts *Transfers) AddChecked(dir Direction, it Item, allowUnsafe bool) int {
+	return ts.NewBatch().AddChecked(dir, it, allowUnsafe)
+}
+
+// AddCheckedBatch appends the selection in order, as one batch, and
+// schedules it once.
 // In particular, adding thousands of files does not rescan the entire
 // queue or notify the UI for each file.
 func (ts *Transfers) AddCheckedBatch(items []CheckedItem) {
@@ -44,8 +52,11 @@ func (ts *Transfers) AddCheckedBatch(items []CheckedItem) {
 		return
 	}
 	ts.mu.Lock()
+	batch := ts.newBatch()
 	for _, it := range items {
-		ts.appendLocked(it.transfer())
+		t := it.transfer()
+		t.Batch = batch
+		ts.appendLocked(t)
 	}
 	ts.pump()
 	ts.mu.Unlock()

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"log"
 	"os"
 	"path"
@@ -67,12 +68,17 @@ var (
 
 // Transfer is one file being copied, from Src to Dst (both full paths).
 type Transfer struct {
-	ID    int
+	ID int
+	// Batch is the Batch it was queued in, for good: pausing, resuming and
+	// retrying it leave it there.
+	Batch int
 	Name  string // what the list shows, as a path under the folder dropped
 	Dir   Direction
 	Src   string
 	Dst   string
 	Bytes int64
+	// Total is the source's size: as planned until it starts, 0 when the
+	// plan did not tell.
 	Total int64
 	State TransferState
 	Err   error
@@ -173,6 +179,7 @@ type Transfers struct {
 	mu         sync.Mutex
 	list       []*Transfer
 	next       int
+	batches    int
 	limit      int
 	uploadMode *fs.FileMode
 }
@@ -255,29 +262,56 @@ func (ts *Transfers) Busy() bool {
 	return slices.ContainsFunc(ts.list, func(t *Transfer) bool { return t.State == Running || t.State == Queued })
 }
 
-// Add queues copying src to dst (full paths: local to remote for an
-// Upload, remote to local for a Download). name is what the list shows.
+// Batch queues the files of one action of the user (a drop, an upload, a
+// comparison's selection), which the list shows together.
+type Batch struct {
+	ts *Transfers
+	id int
+}
+
+// NewBatch starts a batch, newer than those before it.
+func (ts *Transfers) NewBatch() *Batch {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	return &Batch{ts, ts.newBatch()}
+}
+
+// newBatch is the ID of a new batch. Under ts.mu.
+func (ts *Transfers) newBatch() int {
+	ts.batches++
+	return ts.batches
+}
+
+// Add queues copying the file it (full paths: local to remote for an
+// Upload, remote to local for a Download). allowUnsafe is explicit
+// authorization to write into a world-writable non-sticky remote folder
+// (such as 0777) under hardened rules.
+func (b *Batch) Add(dir Direction, it Item, allowUnsafe bool) int {
+	return b.ts.add(&Transfer{Batch: b.id, Name: it.Rel, Dir: dir, Src: it.Src, Dst: it.Dst, Total: it.Size, allowUnsafeDst: allowUnsafe})
+}
+
+// AddRelay queues a Relay: copying the file it of the server from returns
+// (waiting for its connection, as Client does) to this queue's server.
+// fromName is what the list says it comes from; allowUnsafe is as Add's.
+func (b *Batch) AddRelay(from func(ctx context.Context) (*Client, error), fromName string, it Item, allowUnsafe bool) int {
+	return b.ts.add(&Transfer{Batch: b.id, Name: it.Rel, Dir: Relay, Src: it.Src, Dst: it.Dst, Total: it.Size, From: fromName, from: from, allowUnsafeDst: allowUnsafe})
+}
+
+// Add is Batch.Add for a file alone in its batch: src to dst, which the
+// list shows as name.
 func (ts *Transfers) Add(dir Direction, src, dst, name string) int {
-	return ts.add(&Transfer{Name: name, Dir: dir, Src: src, Dst: dst})
+	return ts.NewBatch().Add(dir, Item{Src: src, Dst: dst, Rel: name}, false)
 }
 
 // AddAllowUnsafe is Add with explicit authorization to write into a
-// world-writable non-sticky remote folder (such as 0777) under hardened rules.
+// world-writable non-sticky remote folder.
 func (ts *Transfers) AddAllowUnsafe(dir Direction, src, dst, name string) int {
-	return ts.add(&Transfer{Name: name, Dir: dir, Src: src, Dst: dst, allowUnsafeDst: true})
+	return ts.NewBatch().Add(dir, Item{Src: src, Dst: dst, Rel: name}, true)
 }
 
-// AddRelay queues a Relay: copying the file src of the server from
-// returns (waiting for its connection, as Client does) to dst on this
-// queue's server. fromName is what the list says it comes from.
+// AddRelay is Batch.AddRelay for a file alone in its batch.
 func (ts *Transfers) AddRelay(from func(ctx context.Context) (*Client, error), fromName, src, dst, name string) int {
-	return ts.add(&Transfer{Name: name, Dir: Relay, Src: src, Dst: dst, From: fromName, from: from})
-}
-
-// AddRelayAllowUnsafe is AddRelay with explicit authorization to write into a
-// world-writable non-sticky remote folder under hardened rules.
-func (ts *Transfers) AddRelayAllowUnsafe(from func(ctx context.Context) (*Client, error), fromName, src, dst, name string) int {
-	return ts.add(&Transfer{Name: name, Dir: Relay, Src: src, Dst: dst, From: fromName, from: from, allowUnsafeDst: true})
+	return ts.NewBatch().AddRelay(from, fromName, Item{Src: src, Dst: dst, Rel: name}, false)
 }
 
 func newPartName(dst string, remote bool) string {
@@ -333,6 +367,17 @@ func (ts *Transfers) partBusy(t *Transfer) bool {
 	return slices.ContainsFunc(ts.list, func(u *Transfer) bool {
 		return u != t && (u.removing || u.State == Running || u.stopping) && remoteDst(u.Dir) == remoteDst(t.Dir) && u.Dst == t.Dst
 	})
+}
+
+// of are the transfers of a batch, of every batch for 0. Under ts.mu.
+func (ts *Transfers) of(batch int) iter.Seq[*Transfer] {
+	return func(yield func(*Transfer) bool) {
+		for _, t := range ts.list {
+			if (batch == 0 || t.Batch == batch) && !yield(t) {
+				return
+			}
+		}
+	}
 }
 
 func (ts *Transfers) find(id int) *Transfer {
@@ -943,9 +988,12 @@ func (ts *Transfers) resume(t *Transfer) {
 }
 
 // PauseAll pauses every queued and running transfer.
-func (ts *Transfers) PauseAll() {
+func (ts *Transfers) PauseAll() { ts.PauseBatch(0) }
+
+// PauseBatch is PauseAll for a batch, for all of them with 0.
+func (ts *Transfers) PauseBatch(batch int) {
 	ts.mu.Lock()
-	for _, t := range ts.list {
+	for t := range ts.of(batch) {
 		ts.pause(t)
 	}
 	ts.mu.Unlock()
@@ -964,9 +1012,12 @@ func (ts *Transfers) Resume(id int) {
 }
 
 // ResumeAll resumes every paused transfer.
-func (ts *Transfers) ResumeAll() {
+func (ts *Transfers) ResumeAll() { ts.ResumeBatch(0) }
+
+// ResumeBatch is ResumeAll for a batch, for all of them with 0.
+func (ts *Transfers) ResumeBatch(batch int) {
 	ts.mu.Lock()
-	for _, t := range ts.list {
+	for t := range ts.of(batch) {
 		ts.resume(t)
 	}
 	ts.pump()
@@ -979,17 +1030,35 @@ func (ts *Transfers) ResumeAll() {
 func (ts *Transfers) Retry(id int) {
 	ts.mu.Lock()
 	if t := ts.find(id); t != nil {
-		switch {
-		case t.State == Canceled && t.stopping:
-			// canceled and retried before it stopped: it starts again
-			// once stopped, its part kept
-			t.State, t.Err, t.Attempt = Running, nil, 0
-		case t.State == Failed || t.State == Canceled:
-			// a canceled one waits for its part file to go (removing)
-			t.State, t.Err, t.Attempt = Queued, nil, 0
-		}
+		retry(t)
 		ts.pump()
 	}
+	ts.mu.Unlock()
+	ts.changed()
+}
+
+func retry(t *Transfer) {
+	switch {
+	case t.State == Canceled && t.stopping:
+		// canceled and retried before it stopped: it starts again
+		// once stopped, its part kept
+		t.State, t.Err, t.Attempt = Running, nil, 0
+	case t.State == Failed || t.State == Canceled:
+		// a canceled one waits for its part file to go (removing)
+		t.State, t.Err, t.Attempt = Queued, nil, 0
+	}
+}
+
+// RetryAll is Retry for every failed or canceled transfer.
+func (ts *Transfers) RetryAll() { ts.RetryBatch(0) }
+
+// RetryBatch is RetryAll for a batch, for all of them with 0.
+func (ts *Transfers) RetryBatch(batch int) {
+	ts.mu.Lock()
+	for t := range ts.of(batch) {
+		retry(t)
+	}
+	ts.pump()
 	ts.mu.Unlock()
 	ts.changed()
 }
@@ -1021,10 +1090,13 @@ func (ts *Transfers) cancel(t *Transfer) {
 }
 
 // CancelAll cancels every transfer that has not ended.
-func (ts *Transfers) CancelAll() {
+func (ts *Transfers) CancelAll() { ts.CancelBatch(0) }
+
+// CancelBatch is CancelAll for a batch, for all of them with 0.
+func (ts *Transfers) CancelBatch(batch int) {
 	ts.mu.Lock()
 	var idle []*Transfer
-	for _, t := range ts.list {
+	for t := range ts.of(batch) {
 		if (t.State == Queued || t.State == Paused) && !t.stopping {
 			idle = append(idle, t)
 		}

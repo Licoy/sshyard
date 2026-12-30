@@ -591,34 +591,6 @@ func pad2(n int) string {
 	return strconv.Itoa(n)
 }
 
-// transferCounts is how many of ts are in each state, and how fast the
-// running ones go together.
-type transferCounts struct {
-	active, running, paused, failed, done int
-	speed                                 float64
-}
-
-func countTransfers(ts []sftpsvc.Transfer) transferCounts {
-	var n transferCounts
-	for _, t := range ts {
-		switch t.State {
-		case sftpsvc.Running:
-			n.running++
-			n.speed += t.Speed
-		case sftpsvc.Paused:
-			n.paused++
-		case sftpsvc.Failed, sftpsvc.Canceled:
-			n.failed++
-		case sftpsvc.Done:
-			n.done++
-		}
-		if t.Active() {
-			n.active++
-		}
-	}
-	return n
-}
-
 // transfersAction is the Files pane header's button for its transfer
 // queue, with how many are still to go on it.
 func (a *App) transfersAction(cn *conn, m locales.Messages) barAction {
@@ -636,13 +608,14 @@ func (a *App) transfersAction(cn *conn, m locales.Messages) barAction {
 }
 
 // transfersSheet is the transfer queue of a files pane: what is going
-// on, buttons for all, and a row for each transfer.
+// on, buttons for all, and a row for each transfer, by batch.
 func (a *App) transfersSheet(cn *conn, tok theme.Tokens, m locales.Messages) {
 	anew(func() *filesState { return cn.fs }, func(fs *filesState) {
 		show(func() bool { return fs.queueOpen }, func() {
 			anew(func() *sftpsvc.Transfers { return fs.transfers }, func(trs *sftpsvc.Transfers) {
-				ts := computed(trs.List)
-				n := func() transferCounts { return countTransfers(ts()) }
+				groups := computed(func() transferGroups { return groupTransfers(trs.List(), fs.batchOpen) })
+				ts := func() []sftpsvc.Transfer { return groups().list }
+				n := func() transferCounts { return groups().counts }
 				active := func() int { return n().active }
 				paused := func() int { return n().paused }
 				failed := func() int { return n().failed }
@@ -677,11 +650,7 @@ func (a *App) transfersSheet(cn *conn, tok theme.Tokens, m locales.Messages) {
 							liveIconButton(func() IconButton {
 								return IconButton{Icon: icons.Reconnect, Label: m.RetryAll(), Disabled: failed() == 0, Size: Small}
 							}, func() {
-								for _, t := range ts() {
-									if t.State == sftpsvc.Failed || t.State == sftpsvc.Canceled {
-										trs.Retry(t.ID)
-									}
-								}
+								trs.RetryAll()
 							})
 							liveIconButton(func() IconButton {
 								return IconButton{Icon: icons.Close, Label: m.CancelAll(), Disabled: active() == 0, Size: Small}
@@ -705,23 +674,26 @@ func (a *App) transfersSheet(cn *conn, tok theme.Tokens, m locales.Messages) {
 								// the bar; a failed row's reason may take a second line.
 								end := func() float32 {
 									end := float32(2)
-									if len(ts())*26+failed()*10 > 320-2*6 {
+									if g := groups(); len(g.rows)*26+g.failed*10 > 320-2*6 {
 										end += scrollGutter
 									}
 									return end
 								}
-								ids := func() []int {
-									var ids []int
-									for _, t := range ts() {
-										ids = append(ids, t.ID)
+								key := func(r transferRow) transferRow { return r }
+								ui.List(val(func() []transferRow { return groups().rows }), key, func(r transferRow, _ ui.ListRow) {
+									if r.id == 0 {
+										fs.batchHead(r.batch, groups, end, tok, m)
+										return
 									}
-									return ids
-								}
-								ui.List(val(ids), func(id int) int { return id }, func(id int, _ ui.ListRow) {
+									id, start := r.id, float32(2)
+									if r.nested {
+										start += theme.Space(7) // under its batch's icon
+									}
 									var last sftpsvc.Transfer
 									t := func() sftpsvc.Transfer {
-										if i := slices.IndexFunc(ts(), func(t sftpsvc.Transfer) bool { return t.ID == id }); i >= 0 {
-											last = ts()[i]
+										g := groups()
+										if i, ok := g.at[id]; ok {
+											last = g.list[i]
 										}
 										return last
 									}
@@ -730,22 +702,12 @@ func (a *App) transfersSheet(cn *conn, tok theme.Tokens, m locales.Messages) {
 									broke := func() bool { return t().State == sftpsvc.Failed }
 									row := ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Dynamic(val(func() style.Attr {
 										if broke() {
-											return style.Of(style.MinHeight(26), style.Padding(4, end(), 4, 2))
+											return style.Of(style.MinHeight(26), style.Padding(4, end(), 4, start))
 										}
-										return style.Of(style.Height(26), style.Padding(0, end(), 0, 2))
+										return style.Of(style.Height(26), style.Padding(0, end(), 0, start))
 									})))
 									row.Children(func() {
-										ic := func() *icons.Icon {
-											ic := icons.Upload
-											switch t().Dir {
-											case sftpsvc.Download:
-												ic = icons.Download
-											case sftpsvc.Relay:
-												ic = icons.Relay
-											}
-											return ic
-										}
-										ui.Icon(val(func() *ui.SVG { return ic().SVG })).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
+										ui.Icon(val(func() *ui.SVG { return directionIcon(t().Dir).SVG })).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.TextMuted))
 										ui.Text(val(func() string { return t().Name })).Tooltip(val(func() string { return a.transferTip(m, t()) })).Style(style.FontSize(theme.Footnote), style.SingleLine(true), style.Width(200), style.NoShrink(true))
 										show(broke, func() {
 											ui.Text(val(func() string { return transferLabel(m, t()) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.Danger), style.Grow(1), style.Shrink(1), style.MinWidth(0))
