@@ -220,3 +220,17 @@ func TestCompareDirsCancelAndNoPager(t *testing.T) {
 		t.Fatalf("single channel: %d, %v", len(files), err)
 	}
 }
+
+// A name in another charset (GBK) is still a name: it neither fails the
+// comparison nor hides the rest of the folder.
+func TestCompareDirsNonUTF8Name(t *testing.T) {
+	const gbk = "\xd6\xd0\xce\xc4"
+	c := connectFake(t, &sshtest.FakeFS{Dirs: map[string][]sshtest.FakeEntry{
+		"/d":        {{Name: gbk, Dir: true}, {Name: "plain", Size: 1}},
+		"/d/" + gbk: {{Name: gbk + ".txt", Size: 2}},
+	}})
+	diffs, err := c.CompareDirs(t.Context(), t.TempDir(), "/d", uploadfilter.Options{IgnoreSystemFiles: true})
+	if err != nil || len(diffs) != 2 || diffs[0].Rel != "plain" || diffs[1].Rel != gbk+"/"+gbk+".txt" || diffs[1].Kind != DiffRightOnly {
+		t.Fatalf("compare: %+v, %v", diffs, err)
+	}
+}

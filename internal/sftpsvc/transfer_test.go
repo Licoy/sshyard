@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"testing"
 	"time"
@@ -524,6 +525,45 @@ func TestSyncDirSymlinkSubdirReplaced(t *testing.T) {
 	assertContent(t, filepath.Join(remoteTree, "sub", "inner.txt"), "inner")
 	if _, err := os.Stat(filepath.Join(outside, "inner.txt")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("file escaped symlink subdir: %v", err)
+	}
+}
+
+// memServer is a client of an SFTP server in memory, which holds any
+// name and keeps nothing on this computer's disk.
+func memServer(t *testing.T, edit func(*sftp.Handlers)) *Client {
+	t.Helper()
+	r, _ := queueServer(t)
+	h := sftp.InMemHandler()
+	if edit != nil {
+		edit(&h)
+	}
+	r.srv.SFTPHandlers = func() sftp.Handlers { return h }
+	c, err := r.get(t.Context())
+	must(t, err)
+	return c
+}
+
+func remoteWrite(t *testing.T, c *Client, p, s string) {
+	t.Helper()
+	must(t, c.c.MkdirAll(path.Dir(p)))
+	f, err := c.c.Create(p)
+	must(t, err)
+	_, err = f.Write([]byte(s))
+	must(t, err)
+	must(t, f.Close())
+}
+
+func TestSyncDirNonUTF8RemoteName(t *testing.T) {
+	const gbk = "\xd6\xd0\xce\xc4"
+	c, local := memServer(t, nil), t.TempDir()
+	mustWrite(t, filepath.Join(local, "a.txt"), "a")
+	remoteWrite(t, c, "/app/"+gbk+"/"+gbk+".txt", "old")
+	opts := TransferOptions{Filter: uploadfilter.Options{IgnoreSystemFiles: true, UseGitignore: true}}
+	if sum, err := c.SyncDir(t.Context(), local, "/app", false, opts); err != nil || sum.Uploaded != 1 || sum.Deleted != 0 {
+		t.Fatalf("sync: %+v %v", sum, err)
+	}
+	if sum, err := c.SyncDir(t.Context(), local, "/app", true, opts); err != nil || sum.Skipped != 1 || sum.Deleted != 2 {
+		t.Fatalf("sync with delete: %+v %v", sum, err)
 	}
 }
 

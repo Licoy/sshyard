@@ -1,6 +1,8 @@
 package uploadfilter
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -57,9 +59,25 @@ func TestGitignore(t *testing.T) {
 	checkSkip(t, New(filepath.Join(root, ".git"), Options{UseGitignore: true}), ".", true, false)
 	checkSkip(t, f, "10:30.tmp", false, true)
 	checkSkip(t, f, "CON/keep.tmp", false, false)
-	for _, bad := range []string{"../escape", "/abs", `a\b`} {
-		if _, err := f.Skip(bad, false); err == nil {
-			t.Errorf("Skip(%q) succeeded, want error", bad)
+	for _, bad := range []string{"", "..", "../escape", "/abs", "a//b", "a/../b", "./a", "a/"} {
+		if _, err := f.Skip(bad, false); !errors.Is(err, fs.ErrInvalid) {
+			t.Errorf("Skip(%q) = %v, want ErrInvalid", bad, err)
+		}
+	}
+}
+
+// Names from a server are bytes: any it can hold is judged, on every OS.
+func TestSkipTakesAnyServerName(t *testing.T) {
+	const gbk = "\xd6\xd0\xce\xc4"
+	root := t.TempDir()
+	writeRules(t, root, ".gitignore", "*.tmp\n")
+	for _, opts := range []Options{{IgnoreSystemFiles: true}, {UseGitignore: true}, {IgnoreSystemFiles: true, UseGitignore: true}} {
+		f := New(root, opts)
+		for _, name := range []string{gbk + ".txt", gbk + "/" + gbk, `a\b`, `dir\x/file`, "10:30.txt", "CON/x", "aux", "..."} {
+			checkSkip(t, f, name, false, false)
+		}
+		for _, name := range []string{gbk + ".tmp", gbk + "/x.tmp", `a\b.tmp`, "10:30.tmp", "CON/x.tmp"} {
+			checkSkip(t, f, name, false, opts.UseGitignore)
 		}
 	}
 }
