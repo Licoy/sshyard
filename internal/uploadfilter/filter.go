@@ -45,7 +45,7 @@ func (f *Filter) Skip(rel string, isDir bool) (bool, error) {
 	if !f.opts.IgnoreSystemFiles && !f.opts.UseGitignore {
 		return false, nil
 	}
-	if !filepath.IsLocal(filepath.FromSlash(rel)) || path.Clean(rel) != rel {
+	if !slashLocal(rel) {
 		return false, &fs.PathError{Op: "filter", Path: rel, Err: fs.ErrInvalid}
 	}
 	set, err := f.directory(path.Dir(rel))
@@ -53,6 +53,13 @@ func (f *Filter) Skip(rel string, isDir bool) (bool, error) {
 		return false, err
 	}
 	return set == nil || set.ignored(rel, isDir), nil
+}
+
+// slashLocal says rel is a clean path below the root. Only "/" separates:
+// a server's name may hold bytes that are not UTF-8, or on Windows be no
+// local name (a "\", a drive's colon, a device), and is still judged.
+func slashLocal(rel string) bool {
+	return rel != "" && path.Clean(rel) == rel && !path.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
 func (f *Filter) skipName(name string, isDir bool) bool {
@@ -86,7 +93,8 @@ func (f *Filter) directory(dir string) (*ruleSet, error) {
 		}
 		set.parent, set.prefix = parent, dir+"/"
 	}
-	if f.opts.UseGitignore {
+	// A folder that cannot be here has no rules here to read.
+	if f.opts.UseGitignore && filepath.IsLocal(filepath.FromSlash(dir)) {
 		var err error
 		set.rules, err = readPatterns(filepath.Join(f.root, filepath.FromSlash(dir), ".gitignore"))
 		if err != nil {

@@ -106,7 +106,11 @@ func TestMCPBackupKeepsDeviceSwitch(t *testing.T) {
 	cur, in := settings.Default(), settings.Default()
 	in.MCPEnabled, in.MCPPort = true, 50000
 	in.MCPAllowlist, in.MCPAllowedHosts = true, []string{"foreign-1"}
+	in.MCPFileTransfer = true
 	out := mergeSettings(cur, in)
+	if out.MCPFileTransfer {
+		t.Fatal("a backup let agents at this computer's files")
+	}
 	if out.MCPEnabled || out.MCPPort != cur.MCPPort || out.MCPAllowlist || len(out.MCPAllowedHosts) != 0 {
 		t.Fatalf("a backup changed MCP: enabled=%v port=%d allowlist=%v hosts=%v", out.MCPEnabled, out.MCPPort, out.MCPAllowlist, out.MCPAllowedHosts)
 	}
@@ -114,10 +118,11 @@ func TestMCPBackupKeepsDeviceSwitch(t *testing.T) {
 	// Restoring an allow-all backup onto a restricted device must not widen MCP access.
 	cur.MCPEnabled, cur.MCPPort = true, 51000
 	cur.MCPAllowlist, cur.MCPAllowedHosts = true, []string{"local-1", "local-2"}
+	cur.MCPFileTransfer = true
 	in = settings.Default()
 	in.MCPAllowlist, in.MCPAllowedHosts = false, []string{"other"}
 	out = mergeSettings(cur, in)
-	if !out.MCPEnabled || out.MCPPort != 51000 || !out.MCPAllowlist || !slices.Equal(out.MCPAllowedHosts, []string{"local-1", "local-2"}) {
+	if !out.MCPFileTransfer || !out.MCPEnabled || out.MCPPort != 51000 || !out.MCPAllowlist || !slices.Equal(out.MCPAllowedHosts, []string{"local-1", "local-2"}) {
 		t.Fatalf("backup widened local MCP policy: %+v", out)
 	}
 	out.MCPAllowedHosts[0] = "mutated"

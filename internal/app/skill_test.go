@@ -12,12 +12,26 @@ import (
 
 func TestSkillText(t *testing.T) {
 	a, _ := newTestApp(t)
+	off := skillText("http://127.0.0.1:4000", "tok-123", a.mcpHandler("tok-123").Tools)
+	s := a.Settings()
+	s.MCPFileTransfer = true
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
 	text := skillText("http://127.0.0.1:4000", "tok-123", a.mcpHandler("tok-123").Tools)
+	for _, tx := range []string{off, text} {
+		if strings.Contains(tx, "%!") {
+			t.Errorf("badly formatted:\n%s", tx)
+		}
+	}
 	for _, want := range []string{
 		"---\nname: sshyard\ndescription: ",
 		"Base URL: http://127.0.0.1:4000/api/v1",
 		"Authorization: Bearer tok-123",
 		"### run_command",
+		"### upload",
+		"### download",
+		"### sync",
 		"- `host_id` (string, required): The id from list_hosts",
 		"- `timeout_seconds` (integer): Default 60",
 		"### list_groups\n\nList the host groups",

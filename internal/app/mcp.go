@@ -21,13 +21,15 @@ import (
 	"github.com/Licoy/sshyard/internal/mcp"
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/settings"
+	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"golang.org/x/crypto/ssh"
 )
 
 // mcpState is the agents' server (open API, MCP and skill) and the SSH
 // connections agents opened through it. srv, err, token and skill belong
-// to the UI thread; the host allowlist policy, active dials and sessions,
-// which the tools read or change on the server's goroutines, are under mu.
+// to the UI thread; the host allowlist policy, transfer options, active dials
+// and sessions, which the tools read or change on the server's goroutines, are
+// under mu.
 type mcpState struct {
 	srv   *mcp.Server
 	err   error
@@ -47,6 +49,10 @@ type mcpState struct {
 	life       context.Context
 	cancel     context.CancelFunc
 	work       sync.WaitGroup
+
+	// fileTransfer is settings.MCPFileTransfer.
+	fileTransfer bool
+	transferOpts sftpsvc.TransferOptions
 }
 
 // mcpDial tracks an in-flight connect attempt so policy revocation or host
@@ -148,9 +154,10 @@ func (a *App) stopMCP() {
 // waitMCP is the final app-close barrier, after stopMCP has cancelled work.
 func (a *App) waitMCP() { a.mcp.work.Wait() }
 
-// syncMCPHosts publishes the host allowlist from s for MCP tool goroutines,
-// evicting active sessions and cancelling in-flight dials for any host no
-// longer allowed without restarting the listener or interrupting allowed hosts.
+// syncMCPHosts publishes the host allowlist and the file transfer settings
+// from s for MCP tool goroutines, evicting active sessions and cancelling
+// in-flight dials for any host no longer allowed without restarting the
+// listener or interrupting allowed hosts.
 func (a *App) syncMCPHosts(s settings.Settings) {
 	var allowed map[string]struct{}
 	if len(s.MCPAllowedHosts) > 0 {
@@ -159,10 +166,17 @@ func (a *App) syncMCPHosts(s settings.Settings) {
 			allowed[id] = struct{}{}
 		}
 	}
+	// Secrets, settings and the audit log are the app's alone.
+	opts := sftpsvc.TransferOptions{Filter: s.UploadFilterOptions(), Protected: a.p.DataDir}
+	if mode, ok := s.UploadMode(); ok {
+		opts.UploadMode = &mode
+	}
 	var dropped []*mcpSession
 	a.mcp.mu.Lock()
 	a.mcp.allowlist = s.MCPAllowlist
 	a.mcp.allowed = allowed
+	a.mcp.fileTransfer = s.MCPFileTransfer
+	a.mcp.transferOpts = opts
 	if a.mcp.allowlist {
 		if len(a.mcp.sessions) > 0 {
 			kept := a.mcp.sessions[:0]
@@ -211,6 +225,18 @@ func (a *App) mcpPolicy() (bool, map[string]struct{}) {
 	a.mcp.mu.Lock()
 	defer a.mcp.mu.Unlock()
 	return a.mcp.allowlist, a.mcp.allowed
+}
+
+func (a *App) mcpFileTransferOn() bool {
+	a.mcp.mu.Lock()
+	defer a.mcp.mu.Unlock()
+	return a.mcp.fileTransfer
+}
+
+func (a *App) mcpTransferOptions() sftpsvc.TransferOptions {
+	a.mcp.mu.Lock()
+	defer a.mcp.mu.Unlock()
+	return a.mcp.transferOpts
 }
 
 // dropMCPHost closes any active MCP sessions and cancels in-flight dials for
@@ -353,6 +379,9 @@ func (a *App) mcpSession(id string) (*mcpSession, error) {
 
 const mcpInstructions = "SSHYard holds the user's saved SSH hosts. Call list_groups or list_hosts to find a host, connect with its id to get a session_id, then run_command on that session and disconnect when done. Passwords, keys and passphrases are never revealed; a host that needs one typed is refused. Every command runs on a real server: prefer read-only commands and ask the user before anything destructive."
 
+// mcpFileInstructions follow mcpInstructions while file transfers are on.
+const mcpFileInstructions = " upload, download and sync copy files between the hosts and the user's computer, on the same session: ask the user before overwriting or deleting files on either side."
+
 func schema(props string, required ...string) json.RawMessage {
 	req, _ := json.Marshal(required)
 	if len(required) == 0 {
@@ -379,7 +408,7 @@ func (a *App) mcpHandler(token string) *mcp.Handler {
 	if version == "" {
 		version = "dev"
 	}
-	return &mcp.Handler{
+	h := &mcp.Handler{
 		Name: "sshyard", Version: version, Instructions: mcpInstructions, Token: token,
 		Tools: []mcp.Tool{
 			{
@@ -436,6 +465,12 @@ func (a *App) mcpHandler(token string) *mcp.Handler {
 			},
 		},
 	}
+	if a.mcpFileTransferOn() {
+		h.Instructions += mcpFileInstructions
+		run := slices.IndexFunc(h.Tools, func(t mcp.Tool) bool { return t.Name == "run_command" })
+		h.Tools = slices.Insert(h.Tools, run+1, a.mcpTransferTools(aud)...)
+	}
+	return h
 }
 
 func toJSON(v any) string {
@@ -771,31 +806,18 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	if strings.TrimSpace(args.Command) == "" {
 		return "", errors.New("empty command")
 	}
-	a.mcp.mu.Lock()
-	var s *mcpSession
-	for _, candidate := range a.mcp.sessions {
-		if candidate.id == args.SessionID {
-			s = candidate
-			break
-		}
+	s, done, err := a.acquireMCPSession(args.SessionID)
+	if err != nil {
+		return "", err
 	}
-	if s == nil || !a.mcpHostAllowedLocked(s.host.ID) {
-		a.mcp.mu.Unlock()
-		return "", fmt.Errorf("no session %q; call connect first", args.SessionID)
-	}
-	s.life.runs.Add(1)
-	a.mcp.mu.Unlock()
-	defer s.life.runs.Done()
+	defer done()
 	if aud == nil {
 		return "", errors.New("audit unavailable; command was not executed")
 	}
 	if err := aud.Prepare(time.Now()); err != nil {
 		return "", mcpAuditError{"audit unavailable; command was not executed", err}
 	}
-	timeout := mcpTimeout
-	if args.Timeout > 0 {
-		timeout = time.Duration(min(max(args.Timeout, int(remote.MinCommandTimeout/time.Second)), int(remote.MaxCommandTimeout/time.Second))) * time.Second
-	}
+	timeout := mcpTimeoutDuration(args.Timeout, mcpTimeout)
 	run := remote.New(s.client, remote.Options{CommandTimeout: timeout, TurnTimeout: remote.MaxCommandTimeout})
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()

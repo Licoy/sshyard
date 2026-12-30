@@ -1040,7 +1040,7 @@ func (a *App) ApplySettings(s settings.Settings) (err error) {
 	if uiF, termF, fbF := s.UIFont != old.UIFont, s.TerminalFont != old.TerminalFont, s.TerminalFallbackFont != old.TerminalFallbackFont; uiF || termF || fbF {
 		a.resolveFonts(uiF, termF, fbF)
 	}
-	if s.MCPEnabled != old.MCPEnabled || s.MCPPort != old.MCPPort {
+	if s.MCPEnabled != old.MCPEnabled || s.MCPPort != old.MCPPort || s.MCPFileTransfer != old.MCPFileTransfer {
 		a.syncMCP()
 	}
 	if s.CheckUpdates != old.CheckUpdates {

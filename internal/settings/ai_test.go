@@ -298,6 +298,24 @@ func TestMaxToolCallsSetting(t *testing.T) {
 	}
 }
 
+func TestMCPFileTransferSetting(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(p, []byte(`{"mcpEnabled":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Load(p)
+	if err != nil || s.MCPFileTransfer || Default().MCPFileTransfer {
+		t.Fatalf("on without being asked for: %v", err)
+	}
+	s.MCPFileTransfer = true
+	if err := Save(p, s); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Load(p); err != nil || !s.MCPFileTransfer {
+		t.Fatalf("not kept: %v", err)
+	}
+}
+
 func TestMCPAllowlistSettings(t *testing.T) {
 	d := Default()
 	if d.MCPAllowlist || len(d.MCPAllowedHosts) != 0 {
