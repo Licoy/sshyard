@@ -16,7 +16,8 @@ const statusBarHeight = 30
 // statusBar is the band along the bottom of the content: on the left the
 // focused session (its state, time connected, directory, which opens its
 // host's path favorites) and
-// what runs (sessions, forwards, an update); on the right IconButtons to
+// what runs (sessions, forwards, an update); on the right the transfers
+// going on, which nothing on the left pushes out, and IconButtons to
 // a local terminal, the theme, privacy, the command palette and the
 // shortcuts. The settings
 // are in the title bar.
@@ -34,6 +35,7 @@ func (a *App) statusBar(m locales.Messages, tok theme.Tokens) {
 			a.statusSession(m, tok)
 			a.statusCounts(m, tok)
 		})
+		a.statusTransfers(m, tok)
 		a.statusActions(m, tok)
 	})
 }

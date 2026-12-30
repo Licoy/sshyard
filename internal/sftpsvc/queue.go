@@ -252,6 +252,16 @@ func (ts *Transfers) List() []Transfer {
 	return out
 }
 
+// Each runs fn for each transfer, in the order they were added, without
+// the copies List makes. fn must neither keep t nor call ts.
+func (ts *Transfers) Each(fn func(t *Transfer)) {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	for _, t := range ts.list {
+		fn(t)
+	}
+}
+
 // Busy reports whether a transfer is under way: running (copying,
 // waiting for the connection or for its retry), or queued to run once a
 // slot is free. Paused, finished, failed and canceled ones wait for the

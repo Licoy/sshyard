@@ -51,6 +51,21 @@ func (n *transferCounts) add(t *sftpsvc.Transfer) {
 	n.size += size
 }
 
+// merge adds the counts of others.
+func (n *transferCounts) merge(o transferCounts) {
+	n.all += o.all
+	n.active += o.active
+	n.running += o.running
+	n.paused += o.paused
+	n.failed += o.failed
+	n.canceled += o.canceled
+	n.done += o.done
+	n.bytes += o.bytes
+	n.size += o.size
+	n.dropped += o.dropped
+	n.speed += o.speed
+}
+
 // percent is how far they are together, 0 to 100, by size, or by number
 // where no size is known. It is 100 only once all are done. The canceled
 // ones are not waited for, but count as missing once nothing goes on.

@@ -626,13 +626,7 @@ func (a *App) transfersSheet(cn *conn, tok theme.Tokens, m locales.Messages) {
 							tile(icons.Transfers, theme.Brand, 36)
 							ui.Column().Style(style.Gap(2), style.Grow(1), style.Shrink(1)).Children(func() {
 								sheetTitle(m.Transfers())
-								summary := func() string {
-									summary := m.TransferSummary(strconv.Itoa(active()), strconv.Itoa(n().done), strconv.Itoa(len(ts())))
-									if n().speed > 0 {
-										summary += " · " + humanSize(int64(n().speed)) + "/s"
-									}
-									return summary
-								}
+								summary := func() string { return transferSummary(m, n()) }
 								show(func() bool { return len(ts()) > 0 }, func() {
 									ui.Text(val(summary)).Style(style.FontSize(theme.Footnote), style.TextColor(tok.TextMuted), style.SingleLine(true))
 								})
