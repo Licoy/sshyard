@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -564,6 +565,145 @@ func TestSyncDirNonUTF8RemoteName(t *testing.T) {
 	}
 	if sum, err := c.SyncDir(t.Context(), local, "/app", true, opts); err != nil || sum.Skipped != 1 || sum.Deleted != 2 {
 		t.Fatalf("sync with delete: %+v %v", sum, err)
+	}
+}
+
+func remoteNames(t *testing.T, c *Client, dir string) []string {
+	t.Helper()
+	fis, err := c.c.ReadDir(dir)
+	must(t, err)
+	var out []string
+	for _, fi := range fis {
+		out = append(out, fi.Name())
+	}
+	slices.Sort(out)
+	return out
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+}
+
+// The chosen folder may itself be a link: what it leads to goes up under
+// the link's name, by the rules there, and a sync deletes nothing of it.
+func TestTransferFromLinkedRoot(t *testing.T) {
+	c, dir := memServer(t, nil), t.TempDir()
+	mustWrite(t, filepath.Join(dir, "real", "a.txt"), "a")
+	mustWrite(t, filepath.Join(dir, "real", "sub", "b.txt"), "b")
+	mustWrite(t, filepath.Join(dir, "real", "sub", "b.tmp"), "b")
+	mustWrite(t, filepath.Join(dir, "real", ".gitignore"), "*.tmp\n")
+	link := filepath.Join(dir, "link")
+	symlink(t, "real", link)
+	opts := TransferOptions{Filter: uploadfilter.Options{UseGitignore: true}}
+	must(t, c.c.Mkdir("/up"))
+	if sum, err := c.UploadPath(t.Context(), link, "/up", opts); err != nil || sum.RemotePath != "/up/link" || sum.Files != 3 || sum.Skipped != 1 {
+		t.Fatalf("upload: %+v %v", sum, err)
+	}
+	if sum, err := c.SyncDir(t.Context(), link, "/up/link", true, opts); err != nil || sum.Deleted != 0 || sum.Uploaded+sum.Skipped != 3 {
+		t.Fatalf("sync: %+v %v", sum, err)
+	}
+	if got := remoteNames(t, c, "/up/link"); !slices.Equal(got, []string{".gitignore", "a.txt", "sub"}) {
+		t.Fatalf("remote after sync: %q", got)
+	}
+}
+
+// What is here but does not go up (a linked folder, a dangling link) is
+// not missing here: a sync leaves its remote namesake and all below it.
+func TestSyncDirKeepsWhatItSkipped(t *testing.T) {
+	c, local, other := memServer(t, nil), t.TempDir(), t.TempDir()
+	mustWrite(t, filepath.Join(local, "sub", "a.txt"), "a")
+	mustWrite(t, filepath.Join(other, "x"), "x")
+	symlink(t, other, filepath.Join(local, "vendor"))
+	symlink(t, other, filepath.Join(local, "sub", "deep"))
+	symlink(t, filepath.Join(other, "gone"), filepath.Join(local, "config"))
+	for _, p := range []string{"/app/vendor/lib/one", "/app/sub/deep/two", "/app/config", "/app/stale/x", "/app/sub/stale"} {
+		remoteWrite(t, c, p, "remote")
+	}
+	sum, err := c.SyncDir(t.Context(), local, "/app", true, TransferOptions{})
+	if err != nil || sum.Uploaded != 1 || sum.Deleted != 3 {
+		t.Fatalf("sync: %+v %v", sum, err)
+	}
+	for _, p := range []string{"/app/vendor/lib/one", "/app/sub/deep/two", "/app/config", "/app/sub/a.txt"} {
+		if _, err := c.c.Lstat(p); err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+	if got := remoteNames(t, c, "/app"); !slices.Equal(got, []string{"config", "sub", "vendor"}) {
+		t.Fatalf("remote: %q", got)
+	}
+}
+
+// A name that is not safe to act on is left, and so is its folder.
+func TestSyncDirKeepsUnsafeRemoteName(t *testing.T) {
+	c, local := memServer(t, nil), t.TempDir()
+	mustWrite(t, filepath.Join(local, "a.txt"), "a")
+	remoteWrite(t, c, `/app/old/x\y`, "remote")
+	remoteWrite(t, c, "/app/old/z", "remote")
+	if sum, err := c.SyncDir(t.Context(), local, "/app", true, TransferOptions{}); err != nil || sum.Uploaded != 1 || sum.Deleted != 1 {
+		t.Fatalf("sync: %+v %v", sum, err)
+	}
+	if got := remoteNames(t, c, "/app/old"); !slices.Equal(got, []string{`x\y`}) {
+		t.Fatalf("remote: %q", got)
+	}
+}
+
+// homeLister is a server in memory whose sessions start in home, and
+// whose realpath leaves links as they are, as some servers do.
+type homeLister struct {
+	sftp.FileLister
+	home string
+}
+
+func (l homeLister) Lstat(r *sftp.Request) (sftp.ListerAt, error) {
+	return l.FileLister.(sftp.LstatFileLister).Lstat(r)
+}
+
+func (l homeLister) Readlink(p string) (string, error) {
+	return l.FileLister.(sftp.ReadlinkFileLister).Readlink(p)
+}
+
+func (l homeLister) RealPath(p string) (string, error) {
+	if !path.IsAbs(p) {
+		p = path.Join(l.home, p)
+	}
+	return path.Clean(p), nil
+}
+
+// Only ever run on a server in memory: a regression here empties it.
+func TestSyncDirDeleteRefusesHomeAndRoot(t *testing.T) {
+	c := memServer(t, func(h *sftp.Handlers) { h.FileList = homeLister{h.FileList, "/users/demo"} })
+	remoteWrite(t, c, "/users/demo/keep", "keep")
+	remoteWrite(t, c, "/users/demo/app/old", "old")
+	remoteWrite(t, c, "/etc/conf", "keep")
+	must(t, c.c.Symlink("/users/demo", "/alias"))
+	must(t, c.c.Symlink("../../../alias", "/users/demo/app/up"))
+	must(t, c.c.Symlink("/", "/users/demo/slash"))
+	local := t.TempDir()
+	mustWrite(t, filepath.Join(local, "a.txt"), "a")
+	for _, dir := range []string{"/", "//", "/..", "~", "~/", ".", "./", "app/..", "~/app/..", "/users/demo", "/users/demo/",
+		"/users", "/alias", "app/up", "slash", "slash/users"} {
+		if sum, err := c.SyncDir(t.Context(), local, dir, true, TransferOptions{}); !errors.Is(err, ErrSyncDeleteTarget) {
+			t.Errorf("sync to %q: %+v, %v", dir, sum, err)
+		}
+	}
+	if got := remoteNames(t, c, "/users/demo"); !slices.Equal(got, []string{"app", "keep", "slash"}) {
+		t.Fatalf("home after refusals: %q", got)
+	}
+	// A folder in it, or a sync that deletes nothing, is fine.
+	if sum, err := c.SyncDir(t.Context(), local, "app", true, TransferOptions{}); err != nil || sum.Uploaded != 1 || sum.Deleted != 2 {
+		t.Fatalf("sync below home: %+v %v", sum, err)
+	}
+	if sum, err := c.SyncDir(t.Context(), local, "app/new", true, TransferOptions{}); err != nil || sum.Uploaded != 1 {
+		t.Fatalf("sync to a new folder: %+v %v", sum, err)
+	}
+	if sum, err := c.SyncDir(t.Context(), local, "~", false, TransferOptions{}); err != nil || sum.Uploaded != 1 || sum.Deleted != 0 {
+		t.Fatalf("sync to home without delete: %+v %v", sum, err)
+	}
+	if got := remoteNames(t, c, "/etc"); !slices.Equal(got, []string{"conf"}) {
+		t.Fatalf("outside home: %q", got)
 	}
 }
 

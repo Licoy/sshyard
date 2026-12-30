@@ -113,6 +113,72 @@ func (c *Client) resolveRemotePath(ctx context.Context, p string) (string, bool,
 	return clean, wantsDir && clean != "/", nil
 }
 
+// ErrSyncDeleteTarget: a sync that deletes was pointed at the server's
+// root, or at a folder that is or holds the user's home.
+var ErrSyncDeleteTarget = errors.New("sftp: refusing to sync with delete into the root folder or a folder that is or contains the user's home; choose a dedicated folder")
+
+// checkSyncDelete refuses a dir whose cleaning out would take the root or
+// the user's home with it, however dir names them. Case is ignored, as
+// some servers do.
+func (c *Client) checkSyncDelete(ctx context.Context, dir string) error {
+	home, err := withCtx(ctx, c.Home)
+	if err != nil {
+		return err
+	}
+	realDir, err := c.followRemote(ctx, dir)
+	if err != nil {
+		return err
+	}
+	realHome, err := c.followRemote(ctx, home)
+	if err != nil {
+		return err
+	}
+	for _, d := range []string{dir, realDir} {
+		for _, h := range []string{home, realHome} {
+			if RemoteWithin(strings.ToLower(d), strings.ToLower(h)) {
+				return fmt.Errorf("%w: %s", ErrSyncDeleteTarget, dir)
+			}
+		}
+	}
+	return nil
+}
+
+// followRemote is the absolute path p with the links in it followed, by
+// the server and then one by one: some servers' realpath leaves them.
+func (c *Client) followRemote(ctx context.Context, p string) (string, error) {
+	if real, err := withCtx(ctx, func() (string, error) { return c.c.RealPath(p) }); err == nil && path.IsAbs(real) {
+		p = real
+	}
+	cur, rest := "/", strings.Split(p, "/")
+	for links := 0; len(rest) > 0; {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		next := path.Join(cur, rest[0])
+		rest = rest[1:]
+		fi, err := c.statCtx(ctx, next, false)
+		if errors.Is(err, fs.ErrNotExist) {
+			return path.Join(append([]string{next}, rest...)...), nil
+		}
+		if err != nil || fi.Mode()&fs.ModeSymlink == 0 {
+			cur = next // one that cannot be looked at is taken as named
+			continue
+		}
+		if links++; links > 40 {
+			return "", fmt.Errorf("%s: too many links", p)
+		}
+		to, err := withCtx(ctx, func() (string, error) { return c.c.ReadLink(next) })
+		if err != nil {
+			return "", err
+		}
+		if path.IsAbs(to) {
+			cur = "/"
+		}
+		rest = append(strings.Split(to, "/"), rest...)
+	}
+	return cur, nil
+}
+
 type destSpec struct {
 	side        string
 	join        func(...string) string
@@ -373,18 +439,50 @@ type localScanResult struct {
 	dirs    []string
 	files   []localFileEntry
 	skipped int
+	// kept are the entries that are here but do not go up (a linked
+	// folder, a dangling link, a device). Those the filter leaves out are
+	// not among them: it judges the remote side too.
+	kept map[string]bool
+}
+
+// keeps says rel is, or is inside, an entry that is here but did not go
+// up: its remote namesake is not extra.
+func (s localScanResult) keeps(rel string) bool {
+	for ; rel != "."; rel = path.Dir(rel) {
+		if s.kept[rel] {
+			return true
+		}
+	}
+	return false
 }
 
 func scanLocalDir(ctx context.Context, cleanLocal string, filter *uploadfilter.Filter, initialCount int) (localScanResult, error) {
-	var res localScanResult
+	res := localScanResult{kept: map[string]bool{}}
+	leave := func(rel string) error {
+		res.skipped++
+		res.kept[rel] = true
+		return nil
+	}
 	count := initialCount
-	err := filepath.WalkDir(cleanLocal, func(p string, d fs.DirEntry, werr error) error {
+	// WalkDir does not enter a root that is a link unless a separator ends
+	// it. An empty scan would have a sync delete all there is.
+	root := cleanLocal
+	if !os.IsPathSeparator(root[len(root)-1]) {
+		root += string(filepath.Separator)
+	}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
 		if werr != nil || ctx.Err() != nil {
 			return ctxOrErr(ctx, werr)
 		}
 		rel, err := filepath.Rel(cleanLocal, p)
-		if err != nil || rel == "." {
+		if err != nil {
 			return err
+		}
+		if rel == "." {
+			if !d.IsDir() {
+				return fmt.Errorf("sftp: %s is not a directory", cleanLocal)
+			}
+			return nil
 		}
 		relSlash := filepath.ToSlash(rel)
 		if skip, err := filter.Skip(relSlash, d.IsDir()); err != nil || skip {
@@ -413,14 +511,12 @@ func scanLocalDir(ctx context.Context, cleanLocal string, filter *uploadfilter.F
 		var fi fs.FileInfo
 		if d.Type()&fs.ModeSymlink != 0 {
 			if fi, err = os.Stat(p); err != nil || fi.IsDir() || !fi.Mode().IsRegular() {
-				res.skipped++
-				return nil
+				return leave(relSlash)
 			}
 		} else if fi, err = d.Info(); err != nil {
 			return err
 		} else if !fi.Mode().IsRegular() {
-			res.skipped++
-			return nil
+			return leave(relSlash)
 		}
 		res.files = append(res.files, localFileEntry{rel: relSlash, absPath: p, fi: fi, st: stamp(fi)})
 		return nil
@@ -693,7 +789,9 @@ func (c *Client) walkRemoteSync(ctx context.Context, rootDir string, filter *upl
 // SyncDir mirrors localDir into remoteDir (one-way, local to remote).
 // Files are compared using CompareStamps (1-second SFTP v3 tolerance).
 // When deleteExtra is true, extra and type-conflicting remote entries are
-// removed first while preserving entries ignored by opts.Filter.
+// removed first while preserving entries ignored by opts.Filter and those
+// that are in localDir but do not go up (linked folders, dangling links);
+// ErrSyncDeleteTarget refuses the server's root and the user's home.
 func (c *Client) SyncDir(ctx context.Context, localDir, remoteDir string, deleteExtra bool, opts TransferOptions) (SyncSummary, error) {
 	if err := ctx.Err(); err != nil {
 		return SyncSummary{}, err
@@ -707,6 +805,11 @@ func (c *Client) SyncDir(ctx context.Context, localDir, remoteDir string, delete
 	remoteResolved, _, err := c.resolveRemotePath(ctx, remoteDir)
 	if err != nil {
 		return SyncSummary{}, err
+	}
+	if deleteExtra {
+		if err := c.checkSyncDelete(ctx, remoteResolved); err != nil {
+			return SyncSummary{}, err
+		}
 	}
 	filter := uploadfilter.New(cleanLocal, opts.Filter)
 	scan, err := scanLocalDir(ctx, cleanLocal, filter, 0)
@@ -740,7 +843,7 @@ func (c *Client) SyncDir(ctx context.Context, localDir, remoteDir string, delete
 		}
 	}
 	if deleteExtra {
-		if err := c.syncDeleteExtra(ctx, remoteResolved, filter, localDirs, localFiles, remoteEntries, &summary); err != nil {
+		if err := c.syncDeleteExtra(ctx, remoteResolved, filter, scan, localDirs, localFiles, remoteEntries, &summary); err != nil {
 			return SyncSummary{}, err
 		}
 	} else {
@@ -768,11 +871,14 @@ func (c *Client) SyncDir(ctx context.Context, localDir, remoteDir string, delete
 
 func (c *Client) syncDeleteExtra(
 	ctx context.Context, remoteResolved string, filter *uploadfilter.Filter,
-	localDirs, localFiles map[string]struct{},
+	scan localScanResult, localDirs, localFiles map[string]struct{},
 	remoteEntries map[string]remoteSyncEntry, summary *SyncSummary,
 ) error {
 	var toDelete []string
 	for rel, re := range remoteEntries {
+		if scan.keeps(rel) {
+			continue
+		}
 		_, isDir := localDirs[rel]
 		_, isFile := localFiles[rel]
 		if (!isDir && !isFile) || (isDir && !re.isDir) || (isFile && re.isDir) {
@@ -802,7 +908,7 @@ func (c *Client) syncDeleteExtra(
 				if c.dirHoldsOnlyPreserved(ctx, full, rel, filter, preservedDirs) {
 					preservedDirs[rel] = true
 					if _, conflict := localFiles[rel]; conflict {
-						return fmt.Errorf("sftp: remote directory %s is not empty (contains ignored entries) and conflicts with local file", full)
+						return fmt.Errorf("sftp: remote directory %s is not empty (contains ignored or unsafely named entries) and conflicts with local file", full)
 					}
 					continue
 				}
@@ -830,7 +936,7 @@ func (c *Client) dirHoldsOnlyPreserved(ctx context.Context, full, rel string, fi
 		}
 		hasEntry = true
 		childRel := rel + "/" + name
-		if preserved[childRel] {
+		if preserved[childRel] || RemoteName(name) != nil { // walkRemoteSync leaves such a name
 			continue
 		}
 		if skip, serr := filter.Skip(childRel, e.Mode()&fs.ModeSymlink == 0 && e.IsDir()); serr != nil || !skip {
