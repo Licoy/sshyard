@@ -106,7 +106,7 @@ func TestDownloadPath(t *testing.T) {
 	must(t, os.Chmod(remoteFile, 0o755))
 	must(t, os.Chtimes(remoteFile, mod, mod))
 
-	sum, err := c.DownloadPath(ctx, remoteFile, local)
+	sum, err := c.DownloadPath(ctx, remoteFile, local, TransferOptions{})
 	if err != nil || sum.Files != 1 || sum.LocalPath != filepath.Join(local, "script.sh") {
 		t.Fatalf("download file: %+v %v", sum, err)
 	}
@@ -115,14 +115,14 @@ func TestDownloadPath(t *testing.T) {
 	}
 	explicit := filepath.Join(local, "copy.txt")
 	mustWrite(t, remoteFile, "new-data")
-	if sum, err = c.DownloadPath(ctx, remoteFile, explicit); err != nil || sum.Bytes != 8 {
+	if sum, err = c.DownloadPath(ctx, remoteFile, explicit, TransferOptions{}); err != nil || sum.Bytes != 8 {
 		t.Fatalf("explicit download: %+v %v", sum, err)
 	}
 	assertContent(t, explicit, "new-data")
-	if _, err := c.DownloadPath(ctx, remoteFile, filepath.Join(local, "missing", "x")); err == nil {
+	if _, err := c.DownloadPath(ctx, remoteFile, filepath.Join(local, "missing", "x"), TransferOptions{}); err == nil {
 		t.Fatal("expected error for missing local parent")
 	}
-	if _, err := c.DownloadPath(ctx, remoteFile, filepath.Join(local, "missing-dir")+string(filepath.Separator)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := c.DownloadPath(ctx, remoteFile, filepath.Join(local, "missing-dir")+string(filepath.Separator), TransferOptions{}); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("trailing slash missing local dir: got %v, want not exist", err)
 	}
 
@@ -142,7 +142,7 @@ func TestDownloadPath(t *testing.T) {
 		wantSkipped++
 	}
 	dstDir := filepath.Join(local, "dl-bundle")
-	if sum, err = c.DownloadPath(ctx, remoteDir, dstDir); err != nil || sum.Files != wantFiles || sum.Dirs != 2 || sum.Bytes != wantBytes || sum.Skipped != wantSkipped {
+	if sum, err = c.DownloadPath(ctx, remoteDir, dstDir, TransferOptions{}); err != nil || sum.Files != wantFiles || sum.Dirs != 2 || sum.Bytes != wantBytes || sum.Skipped != wantSkipped {
 		t.Fatalf("dir download: %+v %v", sum, err)
 	}
 	assertContent(t, filepath.Join(dstDir, "sub", "two.txt"), "222")
@@ -150,7 +150,7 @@ func TestDownloadPath(t *testing.T) {
 		t.Fatalf("unsafe name should be skipped: %v", err)
 	}
 	must(t, os.MkdirAll(filepath.Join(local, "dl-collide", "bundle", "one.txt"), 0o755))
-	if _, err := c.DownloadPath(ctx, remoteDir, filepath.Join(local, "dl-collide")); !errors.Is(err, ErrDstIsDir) {
+	if _, err := c.DownloadPath(ctx, remoteDir, filepath.Join(local, "dl-collide"), TransferOptions{}); !errors.Is(err, ErrDstIsDir) {
 		t.Fatalf("local dir collision err = %v, want ErrDstIsDir", err)
 	}
 
@@ -160,7 +160,7 @@ func TestDownloadPath(t *testing.T) {
 	symDst := filepath.Join(local, "sym")
 	must(t, os.MkdirAll(symDst, 0o755))
 	if os.Symlink(outside, filepath.Join(symDst, "script.sh")) == nil {
-		if _, err := c.DownloadPath(ctx, remoteFile, symDst); !errors.Is(err, ErrUnsafePath) {
+		if _, err := c.DownloadPath(ctx, remoteFile, symDst, TransferOptions{}); !errors.Is(err, ErrUnsafePath) {
 			t.Fatalf("expected ErrUnsafePath, got %v", err)
 		}
 		assertContent(t, outside, "safe")
@@ -169,12 +169,12 @@ func TestDownloadPath(t *testing.T) {
 	oldDepth := PlanMaxDepth
 	PlanMaxDepth = 2
 	t.Cleanup(func() { PlanMaxDepth = oldDepth })
-	if _, err := c.DownloadPath(ctx, filepath.Join(remoteRoot, "d1"), filepath.Join(local, "deep")); !errors.Is(err, ErrPlanTooDeep) {
+	if _, err := c.DownloadPath(ctx, filepath.Join(remoteRoot, "d1"), filepath.Join(local, "deep"), TransferOptions{}); !errors.Is(err, ErrPlanTooDeep) {
 		t.Fatalf("expected ErrPlanTooDeep, got %v", err)
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := c.DownloadPath(cctx, remoteFile, local); !errors.Is(err, context.Canceled) {
+	if _, err := c.DownloadPath(cctx, remoteFile, local, TransferOptions{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled download err = %v", err)
 	}
 }
@@ -898,6 +898,83 @@ func TestUploadCancelCleanupIsBounded(t *testing.T) {
 	}
 }
 
+// Whatever way leads there, the protected folder is neither read nor
+// written, and a sync takes nothing of it for missing.
+func TestTransferLeavesProtectedFolder(t *testing.T) {
+	c, home := memServer(t, nil), t.TempDir()
+	data := filepath.Join(home, "conf", "SSHYard")
+	mustWrite(t, filepath.Join(data, "settings.json"), "private")
+	mustWrite(t, filepath.Join(data, "sub", "log"), "private")
+	mustWrite(t, filepath.Join(home, "conf", "other"), "fine")
+	links := t.TempDir()
+	symlink(t, data, filepath.Join(links, "data"))
+	symlink(t, filepath.Join(data, "sub"), filepath.Join(links, "sub"))
+	symlink(t, filepath.Join(home, "conf"), filepath.Join(links, "conf"))
+	symlink(t, filepath.Join(data, "settings.json"), filepath.Join(home, "conf", "alias"))
+	opts := TransferOptions{Protected: filepath.Join(links, "data")}
+	remoteWrite(t, c, "/r/settings.json", "planted")
+
+	inside := []string{data, filepath.Join(data, "settings.json"), filepath.Join(data, "sub"), filepath.Join(links, "data"), filepath.Join(links, "data", "settings.json"),
+		filepath.Join(links, "sub"), filepath.Join(links, "sub", "log"), filepath.Join(links, "conf", "SSHYard", "sub"), filepath.Join(home, "conf", "alias"),
+		filepath.Join(home, "conf", "x", "..", "SSHYard")}
+	if _, err := os.Stat(filepath.Join(home, "conf", "sshyard")); err == nil {
+		inside = append(inside, filepath.Join(home, "conf", "sshyard", "settings.json")) // a file system that ignores case
+	}
+	for _, p := range inside {
+		if _, err := c.UploadPath(t.Context(), p, "/stolen", opts); !errors.Is(err, ErrProtectedPath) {
+			t.Errorf("upload %s: %v", p, err)
+		}
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			if _, err := c.SyncDir(t.Context(), p, "/stolen", false, opts); !errors.Is(err, ErrProtectedPath) {
+				t.Errorf("sync %s: %v", p, err)
+			}
+		}
+		if _, err := c.DownloadPath(t.Context(), "/r/settings.json", p, opts); err == nil {
+			t.Errorf("download into %s succeeded", p)
+		}
+	}
+	for _, p := range []string{filepath.Join(data, "new"), filepath.Join(data, "sub", "new")} {
+		if _, err := c.DownloadPath(t.Context(), "/r/settings.json", p, opts); !errors.Is(err, ErrProtectedPath) {
+			t.Errorf("download to %s: %v", p, err)
+		}
+	}
+	if got := remoteNames(t, c, "/"); !slices.Equal(got, []string{"r"}) {
+		t.Fatalf("remote after refusals: %q", got)
+	}
+
+	// A tree around it goes up without it.
+	remoteWrite(t, c, "/up/conf/SSHYard/keep", "remote")
+	if sum, err := c.UploadPath(t.Context(), filepath.Join(home, "conf"), "/tree", opts); err != nil || sum.Files != 1 || sum.Skipped != 2 {
+		t.Fatalf("upload around it: %+v %v", sum, err)
+	}
+	if got := remoteNames(t, c, "/tree"); !slices.Equal(got, []string{"other"}) {
+		t.Fatalf("uploaded: %q", got)
+	}
+	if sum, err := c.SyncDir(t.Context(), home, "/up", true, opts); err != nil || sum.Uploaded != 1 || sum.Deleted != 0 {
+		t.Fatalf("sync around it: %+v %v", sum, err)
+	}
+	if got := remoteNames(t, c, "/up/conf/SSHYard"); !slices.Equal(got, []string{"keep"}) {
+		t.Fatalf("synced: %q", got)
+	}
+
+	// A download that would merge into it writes nothing at all.
+	remoteWrite(t, c, "/m/conf/a", "new")
+	remoteWrite(t, c, "/m/conf/SSHYard/settings.json", "planted")
+	if _, err := c.DownloadPath(t.Context(), "/m/conf", home, opts); !errors.Is(err, ErrProtectedPath) {
+		t.Fatalf("download over it: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(home, "conf", "a")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a refused download wrote: %v", err)
+	}
+	assertContent(t, filepath.Join(data, "settings.json"), "private")
+	if ents, err := os.ReadDir(data); err != nil || len(ents) != 2 {
+		t.Fatalf("protected folder: %v %v", ents, err)
+	}
+	if _, err := c.DownloadPath(t.Context(), "/r/settings.json", filepath.Join(home, "conf", "beside"), opts); err != nil {
+		t.Fatalf("download beside it: %v", err)
+	}
+}
+
 func TestUploadPathSCP(t *testing.T) {
 	c, remoteRoot := connectNoSFTP(t)
 	ctx, src := context.Background(), filepath.Join(t.TempDir(), "secret.txt")
@@ -921,7 +998,7 @@ func TestUploadPathSCP(t *testing.T) {
 		t.Fatalf("SCP collision polluted dir: %v %v", entries, err)
 	}
 	dlDst := filepath.Join(t.TempDir(), "secret.txt")
-	if sum, err := c.DownloadPath(ctx, dst, dlDst); err != nil || sum.Files != 1 {
+	if sum, err := c.DownloadPath(ctx, dst, dlDst, TransferOptions{}); err != nil || sum.Files != 1 {
 		t.Fatalf("SCP download: %+v %v", sum, err)
 	}
 	assertContent(t, dlDst, "scp-secret")

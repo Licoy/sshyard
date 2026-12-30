@@ -263,7 +263,7 @@ func (a *App) mcpTransfer(ctx context.Context, raw json.RawMessage, aud *audit.L
 			cmdDesc: fmt.Sprintf("download %s -> %s", remoteRaw, localRaw),
 			action:  policy.Action{Where: policy.Remote, Tool: "read_file", Path: remoteRaw},
 			run: func(runCtx context.Context, sc *sftpsvc.Client) (any, string, int64, error) {
-				sum, err := sc.DownloadPath(runCtx, remoteRaw, localResolved)
+				sum, err := sc.DownloadPath(runCtx, remoteRaw, localResolved, a.mcpTransferOptions())
 				return sum, sum.RemotePath, sum.Bytes, err
 			},
 		})

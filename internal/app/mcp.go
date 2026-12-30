@@ -164,7 +164,8 @@ func (a *App) syncMCPHosts(s settings.Settings) {
 			allowed[id] = struct{}{}
 		}
 	}
-	opts := sftpsvc.TransferOptions{Filter: s.UploadFilterOptions()}
+	// Secrets, settings and the audit log are the app's alone.
+	opts := sftpsvc.TransferOptions{Filter: s.UploadFilterOptions(), Protected: a.p.DataDir}
 	if mode, ok := s.UploadMode(); ok {
 		opts.UploadMode = &mode
 	}

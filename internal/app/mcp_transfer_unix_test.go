@@ -328,6 +328,46 @@ func TestMCPFileTransferNeverUsesSudo(t *testing.T) {
 	}
 }
 
+func TestMCPFileTransferLeavesAppData(t *testing.T) {
+	a, _, srv, h := bashHost(t)
+	mem := sftp.InMemHandler()
+	srv.SFTPHandlers = func() sftp.Handlers { return mem }
+	memWrite(t, mem, "/r.txt", "remote")
+	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
+	sessID := connectMCPTest(t, a, h)
+	aud := audit.New(a.p.DataDir)
+	call := func(run func(context.Context, json.RawMessage, *audit.Log) (string, error), args map[string]any) error {
+		args["session_id"] = sessID
+		raw, _ := json.Marshal(args)
+		_, err := run(context.Background(), raw, aud)
+		return err
+	}
+	settingsFile := filepath.Join(a.p.DataDir, "settings.json")
+	before, err := os.ReadFile(settingsFile)
+	if err != nil {
+		if err := a.ApplySettings(a.Settings()); err != nil {
+			t.Fatal(err)
+		}
+		if before, err = os.ReadFile(settingsFile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, err := range map[string]error{
+		"upload":      call(a.mcpUpload, map[string]any{"local_path": settingsFile, "remote_path": "/s"}),
+		"upload tree": call(a.mcpUpload, map[string]any{"local_path": a.p.DataDir, "remote_path": "/s"}),
+		"sync":        call(a.mcpSync, map[string]any{"local_dir": a.p.DataDir, "remote_dir": "/s"}),
+		"download":    call(a.mcpDownload, map[string]any{"local_path": settingsFile, "remote_path": "/r.txt"}),
+		"download in": call(a.mcpDownload, map[string]any{"local_path": a.p.DataDir, "remote_path": "/r.txt"}),
+	} {
+		if !errors.Is(err, sftpsvc.ErrProtectedPath) {
+			t.Errorf("%s = %v, want ErrProtectedPath", name, err)
+		}
+	}
+	if after, err := os.ReadFile(settingsFile); err != nil || string(after) != string(before) {
+		t.Fatalf("settings changed: %v", err)
+	}
+}
+
 func TestMCPFileTransferMissingLocalPath(t *testing.T) {
 	a, _, srv, h := bashHost(t)
 	srv.SFTPRoot = t.TempDir()
@@ -360,15 +400,16 @@ func TestMCPFileTransferMissingLocalPath(t *testing.T) {
 	if text, failed := c.call("sync", map[string]any{"session_id": sessID, "local_dir": regFile, "remote_dir": srv.SFTPRoot}); !failed || !strings.Contains(text, "is not a directory") {
 		t.Fatalf("sync non-dir: %v %q", failed, text)
 	}
+	oldHome := a.p.HomeDir
+	a.p.HomeDir = t.TempDir() // the test app keeps its data in its home
+	t.Cleanup(func() { a.p.HomeDir = oldHome })
 	if err := os.WriteFile(filepath.Join(a.homeDir(), "homefile.txt"), []byte("home"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if text, failed := c.call("upload", map[string]any{"session_id": sessID, "local_path": "~/homefile.txt", "remote_path": srv.SFTPRoot}); failed {
 		t.Fatalf("tilde local upload: %s", text)
 	}
-	oldHome := a.p.HomeDir
 	a.p.HomeDir = filepath.Join(t.TempDir(), "no-home", "user")
-	t.Cleanup(func() { a.p.HomeDir = oldHome })
 	if text, failed := c.call("download", map[string]any{"session_id": sessID, "remote_path": filepath.Join(srv.SFTPRoot, "homefile.txt"), "local_path": "~/"}); !failed || !strings.Contains(text, filepath.Dir(a.p.HomeDir)) {
 		t.Fatalf("missing home trailing slash: %v %q", failed, text)
 	}

@@ -16,11 +16,13 @@ import (
 	"github.com/Licoy/sshyard/internal/uploadfilter"
 )
 
-// TransferOptions configures upload filtering and optional remote permission
-// overrides for UploadPath and SyncDir.
+// TransferOptions configures UploadPath, SyncDir and DownloadPath: upload
+// filtering, optional remote permission overrides, and a local folder that
+// is neither read nor written.
 type TransferOptions struct {
 	Filter     uploadfilter.Options
 	UploadMode *fs.FileMode
+	Protected  string
 }
 
 // TransferSummary reports the totals of a completed UploadPath or DownloadPath.
@@ -531,7 +533,7 @@ func (s localScanResult) keeps(rel string) bool {
 	return false
 }
 
-func scanLocalDir(ctx context.Context, cleanLocal string, filter *uploadfilter.Filter, initialCount int) (localScanResult, error) {
+func scanLocalDir(ctx context.Context, cleanLocal string, filter *uploadfilter.Filter, guard localGuard, initialCount int) (localScanResult, error) {
 	res := localScanResult{kept: map[string]bool{}}
 	leave := func(rel string) error {
 		res.skipped++
@@ -580,6 +582,12 @@ func scanLocalDir(ctx context.Context, cleanLocal string, filter *uploadfilter.F
 			return fmt.Errorf("sftp: %s: %w (over %d)", p, ErrPlanTooLarge, PlanMaxEntries)
 		}
 		if d.IsDir() && d.Type()&fs.ModeSymlink == 0 {
+			if fi, err := d.Info(); err != nil {
+				return err
+			} else if guard.is(fi) {
+				_ = leave(relSlash)
+				return fs.SkipDir
+			}
 			res.dirs = append(res.dirs, relSlash)
 			return nil
 		}
@@ -587,6 +595,11 @@ func scanLocalDir(ctx context.Context, cleanLocal string, filter *uploadfilter.F
 		if d.Type()&fs.ModeSymlink != 0 {
 			if fi, err = os.Stat(p); err != nil || fi.IsDir() || !fi.Mode().IsRegular() {
 				return leave(relSlash)
+			}
+			if err := guard.check(p); errors.Is(err, ErrProtectedPath) {
+				return leave(relSlash)
+			} else if err != nil {
+				return err
 			}
 		} else if fi, err = d.Info(); err != nil {
 			return err
@@ -640,6 +653,13 @@ func (c *Client) UploadPath(ctx context.Context, localPath, remotePath string, o
 	if !lfi.IsDir() && !lfi.Mode().IsRegular() {
 		return TransferSummary{}, errNotRegular
 	}
+	guard, err := guardLocal(opts.Protected)
+	if err != nil {
+		return TransferSummary{}, err
+	}
+	if err := guard.check(cleanLocal); err != nil {
+		return TransferSummary{}, err
+	}
 	base := filepath.Base(cleanLocal)
 	if base == "." || base == ".." {
 		if abs, aerr := filepath.Abs(cleanLocal); aerr == nil {
@@ -664,7 +684,7 @@ func (c *Client) UploadPath(ctx context.Context, localPath, remotePath string, o
 		summary.Files, summary.Bytes = 1, n
 		return summary, nil
 	}
-	scan, err := scanLocalDir(ctx, cleanLocal, uploadfilter.New(cleanLocal, opts.Filter), 1)
+	scan, err := scanLocalDir(ctx, cleanLocal, uploadfilter.New(cleanLocal, opts.Filter), guard, 1)
 	if err != nil {
 		return TransferSummary{}, err
 	}
@@ -681,7 +701,7 @@ func (c *Client) UploadPath(ctx context.Context, localPath, remotePath string, o
 
 // DownloadPath copies a remote file or directory to localPath following scp
 // destination rules, reusing planRemote for paged traversal and safety bounds.
-func (c *Client) DownloadPath(ctx context.Context, remotePath, localPath string) (TransferSummary, error) {
+func (c *Client) DownloadPath(ctx context.Context, remotePath, localPath string, opts TransferOptions) (TransferSummary, error) {
 	if err := ctx.Err(); err != nil {
 		return TransferSummary{}, err
 	}
@@ -703,6 +723,13 @@ func (c *Client) DownloadPath(ctx context.Context, remotePath, localPath string)
 		stat: os.Stat, lstat: os.Lstat, checkBase: SafeName, rejectSym: true,
 	})
 	if err != nil {
+		return TransferSummary{}, err
+	}
+	guard, err := guardLocal(opts.Protected)
+	if err != nil {
+		return TransferSummary{}, err
+	}
+	if err := guard.check(dst); err != nil {
 		return TransferSummary{}, err
 	}
 	root, err := destinationRoot(dst)
@@ -739,6 +766,11 @@ func (c *Client) DownloadPath(ctx context.Context, remotePath, localPath string)
 	})
 	if err != nil {
 		return TransferSummary{}, err
+	}
+	for _, it := range items {
+		if err := guard.check(it.Dst); err != nil {
+			return TransferSummary{}, err
+		}
 	}
 	summary.Skipped = len(skips)
 	for _, it := range items {
@@ -877,6 +909,13 @@ func (c *Client) SyncDir(ctx context.Context, localDir, remoteDir string, delete
 	} else if !lfi.IsDir() {
 		return SyncSummary{}, fmt.Errorf("sftp: %s is not a directory", cleanLocal)
 	}
+	guard, err := guardLocal(opts.Protected)
+	if err != nil {
+		return SyncSummary{}, err
+	}
+	if err := guard.check(cleanLocal); err != nil {
+		return SyncSummary{}, err
+	}
 	remoteResolved, _, err := c.resolveRemotePath(ctx, remoteDir)
 	if err != nil {
 		return SyncSummary{}, err
@@ -887,7 +926,7 @@ func (c *Client) SyncDir(ctx context.Context, localDir, remoteDir string, delete
 		}
 	}
 	filter := uploadfilter.New(cleanLocal, opts.Filter)
-	scan, err := scanLocalDir(ctx, cleanLocal, filter, 0)
+	scan, err := scanLocalDir(ctx, cleanLocal, filter, guard, 0)
 	if err != nil {
 		return SyncSummary{}, err
 	}
