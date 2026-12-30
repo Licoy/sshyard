@@ -16,17 +16,57 @@ import (
 	"github.com/Licoy/sshyard/internal/ai/audit"
 	"github.com/Licoy/sshyard/internal/ai/policy"
 	"github.com/Licoy/sshyard/internal/ai/remote"
+	"github.com/Licoy/sshyard/internal/mcp"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 )
 
 // MCP file transfer tools (upload, download, sync) always resolve local paths
-// on the machine running SSHYard; cross-machine calls are not supported.
+// on the machine running SSHYard; cross-machine calls are not supported. They
+// are there only while the user lets agents read and write files on this
+// computer (settings.MCPFileTransfer).
+
+// errMCPFileTransferOff refuses a transfer the settings do not allow.
+var errMCPFileTransferOff = errors.New("file transfers are off; ask the user to allow them in SSHYard, Settings, MCP / Skill")
 
 const mcpTransferTimeout = 5 * time.Minute
 
 // mcpTransferGrace is how long a canceled transfer may take to tidy up
 // before it is left behind: closing the session, and the app, wait for it.
 var mcpTransferGrace = 5 * time.Second
+
+// mcpTransferTools are the tools of file transfers, recorded in aud.
+func (a *App) mcpTransferTools(aud *audit.Log) []mcp.Tool {
+	return []mcp.Tool{
+		{
+			Name:        "upload",
+			Description: "Upload a local file or directory to a connected host (scp semantics: if remote_path is an existing directory, the source keeps its name inside it; otherwise remote_path is the final path and its parent must exist). Runs as the login user, never through sudo. local_path must be absolute or start with ~/ and is on the machine running SSHYard; relative paths are refused, cross-machine calls are not supported and missing local paths return `local source path \"<path>\" does not exist`.",
+			Schema: schema(`"session_id":{"type":"string"},`+
+				`"local_path":{"type":"string","description":"Local file or directory on the machine running SSHYard: an absolute path, or one starting with ~/"},`+
+				`"remote_path":{"type":"string","description":"Remote destination file or directory path"},`+
+				`"timeout_seconds":{"type":"integer","minimum":5,"maximum":1800,"description":"Default 300"}`, "session_id", "local_path", "remote_path"),
+			Call: func(ctx context.Context, raw json.RawMessage) (string, error) { return a.mcpUpload(ctx, raw, aud) },
+		},
+		{
+			Name:        "download",
+			Description: "Download a remote file or directory from a connected host to a local path (scp semantics: if local_path is an existing directory, the source keeps its name inside it; otherwise local_path is the final path and its parent must exist). Runs as the login user, never through sudo. local_path must be absolute or start with ~/ and is on the machine running SSHYard; relative paths are refused, cross-machine calls are not supported and missing local parent directories return `local destination parent directory \"<path>\" does not exist`.",
+			Schema: schema(`"session_id":{"type":"string"},`+
+				`"remote_path":{"type":"string","description":"Remote file or directory path"},`+
+				`"local_path":{"type":"string","description":"Local destination file or directory on the machine running SSHYard: an absolute path, or one starting with ~/"},`+
+				`"timeout_seconds":{"type":"integer","minimum":5,"maximum":1800,"description":"Default 300"}`, "session_id", "remote_path", "local_path"),
+			Call: func(ctx context.Context, raw json.RawMessage) (string, error) { return a.mcpDownload(ctx, raw, aud) },
+		},
+		{
+			Name:        "sync",
+			Description: "Synchronize a local directory into a remote directory (one-way, local to remote). Creates remote_dir if missing and its parent exists. Files with the same size and 1-second modification time are skipped. With delete=true, remote entries absent locally are removed first; the root and home directories are refused. Runs as the login user, never through sudo. local_dir must be absolute or start with ~/ and is on the machine running SSHYard; relative paths are refused, cross-machine calls are not supported and missing local directories return `local source directory \"<path>\" does not exist`.",
+			Schema: schema(`"session_id":{"type":"string"},`+
+				`"local_dir":{"type":"string","description":"Local source directory on the machine running SSHYard: an absolute path, or one starting with ~/"},`+
+				`"remote_dir":{"type":"string","description":"Remote destination directory path"},`+
+				`"delete":{"type":"boolean","description":"Remove remote entries not present locally before uploading"},`+
+				`"timeout_seconds":{"type":"integer","minimum":5,"maximum":1800,"description":"Default 300"}`, "session_id", "local_dir", "remote_dir"),
+			Call: func(ctx context.Context, raw json.RawMessage) (string, error) { return a.mcpSync(ctx, raw, aud) },
+		},
+	}
+}
 
 // acquireMCPSession looks up an active, still-allowed session and registers an
 // in-flight operation; callers must invoke the returned release function.
@@ -200,6 +240,11 @@ func (a *App) execMCPTransfer(ctx context.Context, s *mcpSession, aud *audit.Log
 }
 
 func (a *App) mcpTransfer(ctx context.Context, raw json.RawMessage, aud *audit.Log, op string) (string, error) {
+	// Turning them off also closes every session, so one that passed here
+	// just before ends too.
+	if !a.mcpFileTransferOn() {
+		return "", errMCPFileTransferOff
+	}
 	var args mcpTransferArgs
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return "", err

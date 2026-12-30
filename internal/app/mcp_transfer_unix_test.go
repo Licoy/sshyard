@@ -13,7 +13,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/sshtest"
+	"github.com/egoist/mygo/ui"
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
@@ -40,6 +43,23 @@ func mcpAPIPost(t *testing.T, base, token, ep string, payload any) (int, map[str
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 	return resp.StatusCode, out
+}
+
+// transferHost is bashHost with file transfers allowed.
+func transferHost(t *testing.T) (*App, *ui.Tester, *sshtest.Server, assets.Host) {
+	t.Helper()
+	a, tt, srv, h := bashHost(t)
+	setFileTransfer(t, a, true)
+	return a, tt, srv, h
+}
+
+func setFileTransfer(t *testing.T, a *App, on bool) {
+	t.Helper()
+	s := a.Settings()
+	s.MCPFileTransfer = on
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // memWrite puts a file, and the folders it is in, on a server in memory.
@@ -64,7 +84,7 @@ func memWrite(t *testing.T, h sftp.Handlers, p, s string) {
 }
 
 func TestMCPFileTransferEndToEnd(t *testing.T) {
-	a, _, srv, h := bashHost(t)
+	a, _, srv, h := transferHost(t)
 	// The grades below go by the remote path: a server in memory has the
 	// same ones wherever this computer keeps its temporary files.
 	mem := sftp.InMemHandler()
@@ -217,7 +237,7 @@ func TestMCPFileTransferCancelOnSilentConnection(t *testing.T) {
 	old := mcpTransferGrace
 	mcpTransferGrace = 300 * time.Millisecond
 	t.Cleanup(func() { mcpTransferGrace = old })
-	a, _, srv, h := bashHost(t)
+	a, _, srv, h := transferHost(t)
 	link := newSilentLink(t, srv.Addr)
 	h.Port = link.port
 	h, err := a.Store().Update(h)
@@ -264,7 +284,7 @@ func TestMCPFileTransferCancelOnSilentConnection(t *testing.T) {
 
 // A relative path would be looked up from wherever the app was started.
 func TestMCPFileTransferRefusesRelativeLocalPath(t *testing.T) {
-	a, _, srv, h := bashHost(t)
+	a, _, srv, h := transferHost(t)
 	mem := sftp.InMemHandler()
 	srv.SFTPHandlers = func() sftp.Handlers { return mem }
 	memWrite(t, mem, "/r.txt", "remote")
@@ -306,7 +326,7 @@ func TestMCPFileTransferRefusesRelativeLocalPath(t *testing.T) {
 
 // The files panes may run SFTP as root on a host set so; agents never do.
 func TestMCPFileTransferNeverUsesSudo(t *testing.T) {
-	a, _, srv, h := bashHost(t)
+	a, _, srv, h := transferHost(t)
 	mem := sftp.InMemHandler()
 	srv.SFTPHandlers = func() sftp.Handlers { return mem }
 	var ran atomic.Int32
@@ -329,7 +349,7 @@ func TestMCPFileTransferNeverUsesSudo(t *testing.T) {
 }
 
 func TestMCPFileTransferLeavesAppData(t *testing.T) {
-	a, _, srv, h := bashHost(t)
+	a, _, srv, h := transferHost(t)
 	mem := sftp.InMemHandler()
 	srv.SFTPHandlers = func() sftp.Handlers { return mem }
 	memWrite(t, mem, "/r.txt", "remote")
@@ -369,7 +389,7 @@ func TestMCPFileTransferLeavesAppData(t *testing.T) {
 }
 
 func TestMCPFileTransferMissingLocalPath(t *testing.T) {
-	a, _, srv, h := bashHost(t)
+	a, _, srv, h := transferHost(t)
 	srv.SFTPRoot = t.TempDir()
 	c := startMCPClient(t, a)
 	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
@@ -416,7 +436,7 @@ func TestMCPFileTransferMissingLocalPath(t *testing.T) {
 }
 
 func TestMCPFileTransferAuditAndAllowlist(t *testing.T) {
-	a, _, srv, h := bashHost(t)
+	a, _, srv, h := transferHost(t)
 	remoteRoot := t.TempDir()
 	srv.SFTPRoot = remoteRoot
 	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
@@ -471,7 +491,7 @@ func TestMCPFileTransferAuditAndAllowlist(t *testing.T) {
 }
 
 func TestMCPFileTransferHostProtocolSettingsAndPolicy(t *testing.T) {
-	a, _, srv, h := bashHost(t)
+	a, _, srv, h := transferHost(t)
 	remoteRoot, localDir := t.TempDir(), t.TempDir()
 	srv.NoSFTP = true
 	var execCalled atomic.Bool
@@ -562,5 +582,192 @@ func TestMCPFileTransferHostProtocolSettingsAndPolicy(t *testing.T) {
 	recs, err = aud.Read(audit.Filter{Host: h.ID})
 	if err != nil || recs[len(recs)-1].Verdict != "cancelled" || recs[len(recs)-1].ExitCode == nil || *recs[len(recs)-1].ExitCode != -1 {
 		t.Fatalf("canceled audit record = %+v %v", recs[len(recs)-1], err)
+	}
+}
+
+// The switch decides, at once, what agents are told and what they can run.
+func TestMCPFileTransferSwitch(t *testing.T) {
+	a, _, srv, h := bashHost(t)
+	mem := sftp.InMemHandler()
+	srv.SFTPHandlers = func() sftp.Handlers { return mem }
+	memWrite(t, mem, "/r.txt", "remote")
+	skillFile := filepath.Join(a.p.HomeDir, ".claude", "skills", "sshyard", "SKILL.md")
+	if err := os.MkdirAll(filepath.Join(a.p.HomeDir, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c := startMCPClient(t, a)
+	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
+	for _, target := range a.skillTargets() {
+		if a.skillStateOf(target) == skillMissing {
+			if err := a.installSkill(target); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	get := func(p string) string {
+		req, _ := http.NewRequest(http.MethodGet, a.mcp.srv.Base()+p, nil)
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %v", p, resp.StatusCode, err)
+		}
+		return string(b)
+	}
+	// told is all an agent can read about what it may do.
+	told := func() map[string]string {
+		_, hello := c.post("initialize", map[string]any{"protocolVersion": "2025-06-18"})
+		_, list := c.post("tools/list", nil)
+		injected, err := os.ReadFile(skillFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return map[string]string{
+			"initialize": toJSON(hello), "tools/list": toJSON(list), "/api/v1": get("/api/v1"),
+			"/skill": get("/skill"), "injected skill": string(injected),
+		}
+	}
+	src := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(src, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "out.txt")
+	calls := func() map[string]map[string]any {
+		id := connectMCPTest(t, a, h)
+		return map[string]map[string]any{
+			"upload":   {"session_id": id, "local_path": src, "remote_path": "/up.txt"},
+			"download": {"session_id": id, "local_path": dst, "remote_path": "/r.txt"},
+			"sync":     {"session_id": id, "local_dir": filepath.Dir(src), "remote_dir": "/dir"},
+		}
+	}
+	direct := map[string]func(context.Context, json.RawMessage, *audit.Log) (string, error){
+		"upload": a.mcpUpload, "download": a.mcpDownload, "sync": a.mcpSync,
+	}
+	checkOff := func(when string) {
+		t.Helper()
+		for where, text := range told() {
+			for _, tool := range []string{"upload", "download", "sync"} {
+				if strings.Contains(strings.ToLower(text), tool) {
+					t.Errorf("%s: %s names %s", when, where, tool)
+				}
+			}
+		}
+		for tool, args := range calls() {
+			if code, _ := mcpAPIPost(t, a.mcp.srv.Base(), c.token, tool, args); code != http.StatusNotFound {
+				t.Errorf("%s: /api/v1/%s = %d", when, tool, code)
+			}
+			if _, out := c.post("tools/call", map[string]any{"name": tool, "arguments": args}); out["error"] == nil {
+				t.Errorf("%s: tools/call %s = %v", when, tool, out)
+			}
+			raw, _ := json.Marshal(args)
+			if _, err := direct[tool](context.Background(), raw, audit.New(a.p.DataDir)); !errors.Is(err, errMCPFileTransferOff) {
+				t.Errorf("%s: %s = %v", when, tool, err)
+			}
+		}
+		if _, err := os.Stat(dst); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: a download ran: %v", when, err)
+		}
+		if got := memNames(t, mem); strings.Join(got, ",") != "r.txt" {
+			t.Errorf("%s: server holds %v", when, got)
+		}
+	}
+
+	checkOff("default")
+
+	setFileTransfer(t, a, true)
+	for where, text := range told() {
+		for _, tool := range []string{"upload", "download", "sync"} {
+			if !strings.Contains(text, tool) {
+				t.Errorf("on: %s does not name %s", where, tool)
+			}
+		}
+	}
+	for tool, args := range calls() {
+		if text, failed := c.call(tool, args); failed {
+			t.Errorf("on: %s: %s", tool, text)
+		}
+	}
+	if got := memNames(t, mem); strings.Join(got, ",") != "dir,r.txt,up.txt" {
+		t.Fatalf("on: server holds %v", got)
+	}
+
+	mem = sftp.InMemHandler()
+	memWrite(t, mem, "/r.txt", "remote")
+	if err := os.Remove(dst); err != nil {
+		t.Fatal(err)
+	}
+	setFileTransfer(t, a, false)
+	checkOff("off again")
+}
+
+// memNames are the names in the root of a server in memory, in order.
+func memNames(t *testing.T, h sftp.Handlers) []string {
+	t.Helper()
+	l, err := h.FileList.Filelist(sftp.NewRequest("List", "/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fis := make([]os.FileInfo, 32)
+	n, err := l.ListAt(fis, 0)
+	if err != nil && !errors.Is(err, io.EOF) {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, fi := range fis[:n] {
+		names = append(names, fi.Name())
+	}
+	slices.Sort(names)
+	return names
+}
+
+func TestMCPFileTransferOffStopsRunning(t *testing.T) {
+	a, _, srv, h := transferHost(t)
+	mem := sftp.InMemHandler()
+	store := mem
+	started := make(chan struct{})
+	var once sync.Once
+	var life context.Context
+	mem.FilePut = writeHook{mem.FilePut, func() {
+		once.Do(func() { close(started) })
+		<-life.Done() // the write is under way until the switch ends it
+	}}
+	srv.SFTPHandlers = func() sftp.Handlers { return mem }
+	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
+	sessID := connectMCPTest(t, a, h)
+	a.mcp.mu.Lock()
+	life = a.mcp.life
+	a.mcp.mu.Unlock()
+	src := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(src, []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"session_id": sessID, "local_path": src, "remote_path": "/f.txt"})
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.mcpUpload(context.Background(), raw, audit.New(a.p.DataDir))
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("upload ended early: %v", err)
+	}
+	setFileTransfer(t, a, false)
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("upload = %v, want canceled", err)
+		}
+	case <-time.After(10 * time.Second):
+		a.stopMCP()
+		t.Fatal("turning transfers off left one running")
+	}
+	if got := memNames(t, store); len(got) != 0 {
+		t.Fatalf("left on the server: %v", got)
 	}
 }

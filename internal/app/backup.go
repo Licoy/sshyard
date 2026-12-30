@@ -456,9 +456,11 @@ func mergeSettings(cur, in settings.Settings) settings.Settings {
 	out.TerminalTransfer.DownloadDir = cur.TerminalTransfer.DownloadDir
 	out.EditorTreeWidth, out.EditorTreeHidden = cur.EditorTreeWidth, cur.EditorTreeHidden
 	// A backup never turns the MCP endpoint on, changes which hosts it
-	// exposes, nor lets it use the keys of this computer: that is asked here.
+	// exposes, nor lets it use the keys or files of this computer: that is
+	// asked here.
 	out.MCPEnabled, out.MCPPort, out.LocalKeysMCP = cur.MCPEnabled, cur.MCPPort, cur.LocalKeysMCP
 	out.MCPAllowlist, out.MCPAllowedHosts = cur.MCPAllowlist, slices.Clone(cur.MCPAllowedHosts)
+	out.MCPFileTransfer = cur.MCPFileTransfer
 	// Nor does it choose where this device backs up to, nor where it
 	// keeps its session logs.
 	out.BackupTargets, out.DefaultBackupPassword = slices.Clone(cur.BackupTargets), cur.DefaultBackupPassword

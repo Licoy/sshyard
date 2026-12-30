@@ -333,6 +333,10 @@ type Settings struct {
 	MCPAllowlist bool `json:"mcpAllowlist,omitempty"`
 	// MCPAllowedHosts are the host IDs exposed when MCPAllowlist is on.
 	MCPAllowedHosts []string `json:"mcpAllowedHosts,omitempty"`
+	// MCPFileTransfer lets agents read and write files on this computer:
+	// upload, download and sync. Off by default, as turning MCP on only
+	// allows commands on the hosts.
+	MCPFileTransfer bool `json:"mcpFileTransfer,omitempty"`
 	// AgentSocket overrides SSH_AUTH_SOCK on this device only.
 	AgentSocket string `json:"agentSocket,omitempty"`
 	// LocalKeys lets a host that asks for its password first try the SSH

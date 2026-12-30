@@ -128,7 +128,7 @@ func TestMCPConnectAndRun(t *testing.T) {
 	for _, tl := range out["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, tl.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "list_groups,list_hosts,connect,run_command,upload,download,sync,list_sessions,disconnect" {
+	if strings.Join(names, ",") != "list_groups,list_hosts,connect,run_command,list_sessions,disconnect" {
 		t.Fatalf("tools %v", names)
 	}
 
@@ -214,7 +214,7 @@ func TestMCPConnectAndRun(t *testing.T) {
 	if code, out := api(http.MethodPost, "/api/v1/connect", `{"host_id":"`+asked.ID+`"}`); code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "refused") {
 		t.Fatalf("api refusal %d %v", code, out)
 	}
-	if code, out := api(http.MethodGet, "/api/v1", ""); code != http.StatusOK || len(out["tools"].([]any)) != 9 {
+	if code, out := api(http.MethodGet, "/api/v1", ""); code != http.StatusOK || len(out["tools"].([]any)) != 6 {
 		t.Fatalf("api tools %d %v", code, out)
 	}
 	req, _ := http.NewRequest(http.MethodGet, a.mcp.srv.Base()+"/skill", nil)

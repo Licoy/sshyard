@@ -41,6 +41,12 @@ func (a *App) prefAgents(m locales.Messages, tok theme.Tokens, s *settings.Setti
 			anew(banner, func(v string) {
 				aiBanner(tok.Warning, icons.Warning, v, nil)
 			})
+			show(func() bool {
+				// Every transfer needs a host the agent may reach.
+				return s.MCPFileTransfer && (!s.MCPAllowlist || len(mcpAllowedSet(a.store.List(), s.MCPAllowedHosts)) > 0)
+			}, func() {
+				aiBanner(tok.Warning, icons.Warning, m.McpFileTransferBanner(), nil)
+			})
 		})
 		offNote := func(g *settingsGroup) {
 			ui.Row().Style(style.MinHeight(44), style.Padding(8, 14)).Children(func() {
@@ -69,6 +75,14 @@ func (a *App) prefAgents(m locales.Messages, tok theme.Tokens, s *settings.Setti
 						s.MCPEnabled = false
 						*changed = true
 					}
+				})
+			})
+			g.row(m.McpFileTransfer(), m.McpFileTransferNote(), func() {
+				var files bool
+				linked(&files, func() bool { return s.MCPFileTransfer })
+				formSwitch(&files).Label(m.McpFileTransfer()).OnChange(func() {
+					s.MCPFileTransfer = files
+					*changed = true
 				})
 			})
 			show(on, func() {
@@ -306,7 +320,11 @@ func (a *App) mcpSheet(m locales.Messages, tok theme.Tokens) {
 					})
 					ui.Text(m.McpRiskIntro()).Style(style.FontSize(theme.Body), style.Width(style.Fill))
 					ui.Column().Style(style.Gap(10), style.Width(style.Fill), style.Padding(12, 14), style.Radius(theme.RadiusControl), style.Background(tok.Danger.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(tok.Danger.Alpha(0.22))).Children(func() {
-						for _, risk := range []string{m.McpRiskCommands(), m.McpRiskNoAsk(), m.McpRiskInjection(), m.McpRiskSkill(), m.McpRiskSecrets(), m.McpRiskLocal()} {
+						risks := []string{m.McpRiskCommands(), m.McpRiskNoAsk(), m.McpRiskInjection(), m.McpRiskSkill(), m.McpRiskSecrets(), m.McpRiskLocal()}
+						if a.settings.MCPFileTransfer {
+							risks = slices.Insert(risks, 1, m.McpRiskFiles())
+						}
+						for _, risk := range risks {
 							ui.Row().Style(style.Gap(theme.Space(2)), style.Width(style.Fill)).Children(func() {
 								ui.Icon(icons.Warning.SVG).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(tok.Danger), style.Margin(2, 0, 0, 0))
 								ui.Text(risk).Style(style.FontSize(theme.Footnote), style.Grow(1), style.Shrink(1))

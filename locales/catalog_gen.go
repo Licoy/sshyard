@@ -18469,6 +18469,54 @@ func (msgs Messages) McpEnableNote() string {
 	return Catalog.Format(msgs.locale, "mcpEnableNote", nil)
 }
 
+// McpFileTransfer says "Allow file transfers"
+// in the language the app shows.
+func McpFileTransfer() string {
+	return Catalog.Say("mcpFileTransfer", nil)
+}
+
+// McpFileTransfer says "Allow file transfers"
+// in the language of msgs.
+func (msgs Messages) McpFileTransfer() string {
+	return Catalog.Format(msgs.locale, "mcpFileTransfer", nil)
+}
+
+// McpFileTransferNote says "Off by default. When on, agents can read and write files on this computer, not only on your hosts: they upload, downl…"
+// in the language the app shows.
+func McpFileTransferNote() string {
+	return Catalog.Say("mcpFileTransferNote", nil)
+}
+
+// McpFileTransferNote says "Off by default. When on, agents can read and write files on this computer, not only on your hosts: they upload, downl…"
+// in the language of msgs.
+func (msgs Messages) McpFileTransferNote() string {
+	return Catalog.Format(msgs.locale, "mcpFileTransferNote", nil)
+}
+
+// McpFileTransferBanner says "File transfers are on: agents with the token can also read and write files on this computer without asking."
+// in the language the app shows.
+func McpFileTransferBanner() string {
+	return Catalog.Say("mcpFileTransferBanner", nil)
+}
+
+// McpFileTransferBanner says "File transfers are on: agents with the token can also read and write files on this computer without asking."
+// in the language of msgs.
+func (msgs Messages) McpFileTransferBanner() string {
+	return Catalog.Format(msgs.locale, "mcpFileTransferBanner", nil)
+}
+
+// McpRiskFiles says "File transfers are on. Agents can also send files you can read on this computer to your hosts, and write files here, …"
+// in the language the app shows.
+func McpRiskFiles() string {
+	return Catalog.Say("mcpRiskFiles", nil)
+}
+
+// McpRiskFiles says "File transfers are on. Agents can also send files you can read on this computer to your hosts, and write files here, …"
+// in the language of msgs.
+func (msgs Messages) McpRiskFiles() string {
+	return Catalog.Format(msgs.locale, "mcpRiskFiles", nil)
+}
+
 // McpFailed says "Couldn’t start: {detail}"
 // in the language the app shows.
 func McpFailed(detail string) string {
