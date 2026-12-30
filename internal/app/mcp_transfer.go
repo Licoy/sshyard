@@ -16,8 +16,6 @@ import (
 	"github.com/Licoy/sshyard/internal/ai/audit"
 	"github.com/Licoy/sshyard/internal/ai/policy"
 	"github.com/Licoy/sshyard/internal/ai/remote"
-	"github.com/Licoy/sshyard/internal/assets"
-	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 )
 
@@ -50,16 +48,20 @@ func (a *App) acquireMCPSession(sessionID string) (*mcpSession, func(), error) {
 	return s, s.life.runs.Done, nil
 }
 
-func (a *App) expandLocalPath(p string) string {
-	if p == "~" || len(p) > 1 && p[0] == '~' && os.IsPathSeparator(p[1]) {
+// expandLocalPath is the absolute path an agent named, "~" being the
+// user's home. A relative one is refused: it would be looked up from the
+// app's working folder, which the agent does not know (often "/").
+func (a *App) expandLocalPath(p string) (string, error) {
+	switch {
+	case filepath.IsAbs(p):
+		return p, nil
+	case p == "~" || len(p) > 1 && p[0] == '~' && os.IsPathSeparator(p[1]):
 		if home := a.homeDir(); home != "" {
-			if p == "~" {
-				return home
-			}
-			return filepath.Join(home, p[2:])
+			return home + p[1:], nil // a separator at the end stays: it names a folder
 		}
+		return "", errors.New("the home folder is unknown; use an absolute local path")
 	}
-	return p
+	return "", fmt.Errorf("local path %q must be absolute or start with ~/; relative paths are not supported", p)
 }
 
 func mcpTimeoutDuration(timeoutSec int, fallback time.Duration) time.Duration {
@@ -67,21 +69,6 @@ func mcpTimeoutDuration(timeoutSec int, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return time.Duration(min(max(timeoutSec, int(remote.MinCommandTimeout/time.Second)), int(remote.MaxCommandTimeout/time.Second))) * time.Second
-}
-
-// openMCPSFTP honors the host's FileProtocol and SFTPSudo settings using only
-// saved credentials (never UI-typed state).
-func (a *App) openMCPSFTP(ctx context.Context, s *mcpSession, h assets.Host) (*sftpsvc.Client, error) {
-	if h.SFTPSudo && h.SSH() {
-		var pass string
-		if key, passphrase := a.promptKey(h, session.KindAuth); key != "" && !passphrase && h.Auth != assets.AuthAsk {
-			if b, err := a.kc.Get(key); err == nil {
-				pass = string(b)
-			}
-		}
-		return sftpsvc.NewSudo(ctx, s.client, pass)
-	}
-	return sftpsvc.NewProtocol(ctx, s.client, filesProtocol(h.FileProtocol))
 }
 
 type mcpTransferArgs struct {
@@ -153,7 +140,9 @@ func (a *App) execMCPTransfer(ctx context.Context, s *mcpSession, aud *audit.Log
 		var o outcome
 		defer func() { ended <- o }()
 		var sc *sftpsvc.Client
-		if sc, o.err = a.openMCPSFTP(runCtx, s, host); o.err != nil {
+		// As the user who logged in, even where the files panes use sudo
+		// (Host.SFTPSudo): agents were not given root.
+		if sc, o.err = sftpsvc.NewProtocol(runCtx, s.client, filesProtocol(host.FileProtocol)); o.err != nil {
 			return
 		}
 		// Closing interrupts a request the server does not answer, and may
@@ -232,7 +221,10 @@ func (a *App) mcpTransfer(ctx context.Context, raw json.RawMessage, aud *audit.L
 	}
 	defer done()
 
-	localResolved := a.expandLocalPath(localRaw)
+	localResolved, err := a.expandLocalPath(localRaw)
+	if err != nil {
+		return "", err
+	}
 	switch op {
 	case "upload":
 		if _, err := os.Stat(localResolved); errors.Is(err, fs.ErrNotExist) {

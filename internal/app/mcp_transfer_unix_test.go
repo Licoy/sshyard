@@ -42,10 +42,37 @@ func mcpAPIPost(t *testing.T, base, token, ep string, payload any) (int, map[str
 	return resp.StatusCode, out
 }
 
+// memWrite puts a file, and the folders it is in, on a server in memory.
+func memWrite(t *testing.T, h sftp.Handlers, p, s string) {
+	t.Helper()
+	for i := 1; i < len(p); i++ {
+		if p[i] == '/' {
+			if err := h.FileCmd.Filecmd(sftp.NewRequest("Mkdir", p[:i])); err != nil && !errors.Is(err, os.ErrExist) {
+				t.Fatal(err)
+			}
+		}
+	}
+	r := sftp.NewRequest("Put", p)
+	r.Flags = 0x02 | 0x08 // write, create
+	w, err := h.FilePut.Filewrite(r)
+	if err == nil {
+		_, err = w.WriteAt([]byte(s), 0)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMCPFileTransferEndToEnd(t *testing.T) {
 	a, _, srv, h := bashHost(t)
-	remoteRoot, localRoot := t.TempDir(), t.TempDir()
-	srv.SFTPRoot = remoteRoot
+	// The grades below go by the remote path: a server in memory has the
+	// same ones wherever this computer keeps its temporary files.
+	mem := sftp.InMemHandler()
+	srv.SFTPHandlers = func() sftp.Handlers { return mem }
+	const remoteRoot = "/tmp/work"
+	memWrite(t, mem, remoteRoot+"/synced/stale.txt", "old")
+	memWrite(t, mem, "/srv/site/index.html", "old")
+	localRoot := t.TempDir()
 
 	c := startMCPClient(t, a)
 	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
@@ -86,14 +113,12 @@ func TestMCPFileTransferEndToEnd(t *testing.T) {
 		t.Fatalf("downloaded = %q %v", got, err)
 	}
 
-	// Sync with delete=true and verify audit records (5 calls -> 10 records, including default low-write in home).
-	syncRemote := filepath.Join(remoteRoot, "synced")
-	if err := os.MkdirAll(syncRemote, 0o755); err != nil {
-		t.Fatal(err)
+	if text, failed := c.call("upload", map[string]any{"session_id": sessID, "local_path": srcFile, "remote_path": "/srv/site"}); failed {
+		t.Fatalf("upload outside /tmp: %s", text)
 	}
-	if err := os.WriteFile(filepath.Join(syncRemote, "stale.txt"), []byte("old"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+
+	// Sync with delete=true and verify audit records (6 calls -> 12 records).
+	syncRemote := remoteRoot + "/synced"
 	text, failed = c.call("sync", map[string]any{"session_id": sessID, "local_dir": srcDir, "remote_dir": syncRemote, "delete": true})
 	var syncSum sftpsvc.SyncSummary
 	if failed || json.Unmarshal([]byte(text), &syncSum) != nil || syncSum.Uploaded != 1 || syncSum.Deleted != 1 {
@@ -101,19 +126,20 @@ func TestMCPFileTransferEndToEnd(t *testing.T) {
 	}
 
 	recs, err := audit.New(a.p.DataDir).Read(audit.Filter{Host: h.ID})
-	if err != nil || len(recs) != 10 {
-		t.Fatalf("audit count = %d (%v), want 10", len(recs), err)
+	if err != nil || len(recs) != 12 {
+		t.Fatalf("audit count = %d (%v), want 12", len(recs), err)
 	}
-	foundDelete, foundLowUpload := false, false
+	foundDelete, foundLowUpload, foundUpload := false, false, false
 	for _, rec := range recs {
 		if rec.Verdict == "started" {
 			continue
 		}
 		foundDelete = foundDelete || strings.Contains(rec.Command, "delete=true") && rec.Category == "delete" && rec.Risk == "high"
 		foundLowUpload = foundLowUpload || strings.HasPrefix(rec.Command, "upload ") && rec.Category == "low-write" && rec.Risk == "low"
+		foundUpload = foundUpload || strings.HasSuffix(rec.Command, " -> /srv/site") && rec.Category == "write" && rec.Risk == "medium"
 	}
-	if !foundDelete || !foundLowUpload {
-		t.Fatalf("audit grades: delete=%v lowUpload=%v", foundDelete, foundLowUpload)
+	if !foundDelete || !foundLowUpload || !foundUpload {
+		t.Fatalf("audit grades: delete=%v lowUpload=%v upload=%v", foundDelete, foundLowUpload, foundUpload)
 	}
 }
 
@@ -233,6 +259,72 @@ func TestMCPFileTransferCancelOnSilentConnection(t *testing.T) {
 	recs, err := aud.Read(audit.Filter{Host: h.ID})
 	if err != nil || len(recs) != 2 || recs[1].Verdict != "cancelled" {
 		t.Fatalf("audit: %+v %v", recs, err)
+	}
+}
+
+// A relative path would be looked up from wherever the app was started.
+func TestMCPFileTransferRefusesRelativeLocalPath(t *testing.T) {
+	a, _, srv, h := bashHost(t)
+	mem := sftp.InMemHandler()
+	srv.SFTPHandlers = func() sftp.Handlers { return mem }
+	memWrite(t, mem, "/r.txt", "remote")
+	c := startMCPClient(t, a)
+	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
+	sessID := connectMCPTest(t, a, h)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.WriteFile("f.txt", []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"f.txt", "./f.txt", ".", "..", "~other/f.txt", "~f.txt"} {
+		for tool, args := range map[string]map[string]any{
+			"upload":   {"local_path": p, "remote_path": "/up"},
+			"download": {"local_path": p, "remote_path": "/r.txt"},
+			"sync":     {"local_dir": p, "remote_dir": "/up"},
+		} {
+			args["session_id"] = sessID
+			if text, failed := c.call(tool, args); !failed || !strings.Contains(text, "must be absolute or start with ~/") {
+				t.Errorf("%s %q: %v %q", tool, p, failed, text)
+			}
+		}
+	}
+	if es, err := os.ReadDir(dir); err != nil || len(es) != 1 {
+		t.Fatalf("working folder: %v %v", es, err)
+	}
+	if recs, err := audit.New(a.p.DataDir).Read(audit.Filter{Host: h.ID}); err != nil || len(recs) != 0 {
+		t.Fatalf("a refused path reached the server: %+v %v", recs, err)
+	}
+	// A folder that must exist stays one behind "~".
+	a.p.HomeDir = dir
+	if text, failed := c.call("download", map[string]any{"session_id": sessID, "remote_path": "/r.txt", "local_path": "~/missing/"}); !failed || !strings.Contains(text, "missing") {
+		t.Fatalf("download to a missing folder: %v %q", failed, text)
+	}
+	if text, failed := c.call("download", map[string]any{"session_id": sessID, "remote_path": "/r.txt", "local_path": "~"}); failed {
+		t.Fatalf("download to ~: %s", text)
+	}
+}
+
+// The files panes may run SFTP as root on a host set so; agents never do.
+func TestMCPFileTransferNeverUsesSudo(t *testing.T) {
+	a, _, srv, h := bashHost(t)
+	mem := sftp.InMemHandler()
+	srv.SFTPHandlers = func() sftp.Handlers { return mem }
+	var ran atomic.Int32
+	srv.Exec = func(ssh.Channel, string) int { ran.Add(1); return 1 }
+	h.SFTPSudo = true
+	h, err := a.Store().Update(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.stopMCP(); a.waitMCP() })
+	sessID := connectMCPTest(t, a, h)
+	src := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(src, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"session_id": sessID, "local_path": src, "remote_path": "/"})
+	if _, err := a.mcpUpload(context.Background(), raw, audit.New(a.p.DataDir)); err != nil || ran.Load() != 0 {
+		t.Fatalf("upload on a sudo host: %v, %d commands run", err, ran.Load())
 	}
 }
 

@@ -51,15 +51,16 @@ curl -sS -X POST %[1]s/run_command \
   -d '{"session_id":"s1","command":"uptime"}'
 curl -sS -X POST %[1]s/upload \
   -H "Authorization: Bearer %[2]s" -H "Content-Type: application/json" \
-  -d '{"session_id":"s1","local_path":"./dist","remote_path":"/tmp/dist"}'
+  -d '{"session_id":"s1","local_path":"~/project/dist","remote_path":"/tmp/dist"}'
 `+"```"+`
 
 ## Rules
 
 - Every command and file transfer runs on a real server. Start with read-only operations, and ask the user before anything that changes or deletes data, restarts services or reboots.
-- For upload, download and sync, local paths are always resolved on the machine running SSHYard (cross-machine calls are not supported; missing local paths return an error such as `+"`local source path \"<path>\" does not exist`"+`).
+- For upload, download and sync, local paths are on the machine running SSHYard and must be absolute or start with `+"`~/`"+` (relative paths are refused; cross-machine calls are not supported; missing local paths return an error such as `+"`local source path \"<path>\" does not exist`"+`).
 - upload and download follow scp destination rules: if the destination exists and is a directory, the source keeps its name inside it; otherwise the destination is the final path and its parent must exist.
-- sync is one-way (local to remote), skips files with the same size and 1-second modification time, and with `+"`delete: true`"+` removes extra remote entries first.
+- sync is one-way (local to remote), skips files with the same size and 1-second modification time, and with `+"`delete: true`"+` removes extra remote entries first (the root and home directories are refused).
+- File transfers run as the login user, never through sudo.
 - Never ask the user for passwords, keys or passphrases. A host refused because it needs one typed has to be used in SSHYard by the user.
 - If a host key is not trusted yet, ask the user to connect to the host once in SSHYard.
 - If the connection to the base URL is refused, agent access is off: ask the user to turn it on in SSHYard, Settings, MCP / Skill.

@@ -440,27 +440,27 @@ func (a *App) mcpHandler(token string) *mcp.Handler {
 			},
 			{
 				Name:        "upload",
-				Description: "Upload a local file or directory to a connected host (scp semantics: if remote_path is an existing directory, the source keeps its name inside it; otherwise remote_path is the final path and its parent must exist). local_path is resolved on the machine running SSHYard; cross-machine calls are not supported and missing local paths return `local source path \"<path>\" does not exist`.",
+				Description: "Upload a local file or directory to a connected host (scp semantics: if remote_path is an existing directory, the source keeps its name inside it; otherwise remote_path is the final path and its parent must exist). Runs as the login user, never through sudo. local_path must be absolute or start with ~/ and is on the machine running SSHYard; relative paths are refused, cross-machine calls are not supported and missing local paths return `local source path \"<path>\" does not exist`.",
 				Schema: schema(`"session_id":{"type":"string"},`+
-					`"local_path":{"type":"string","description":"Local file or directory path on the machine running SSHYard"},`+
+					`"local_path":{"type":"string","description":"Local file or directory on the machine running SSHYard: an absolute path, or one starting with ~/"},`+
 					`"remote_path":{"type":"string","description":"Remote destination file or directory path"},`+
 					`"timeout_seconds":{"type":"integer","minimum":5,"maximum":1800,"description":"Default 300"}`, "session_id", "local_path", "remote_path"),
 				Call: func(ctx context.Context, raw json.RawMessage) (string, error) { return a.mcpUpload(ctx, raw, aud) },
 			},
 			{
 				Name:        "download",
-				Description: "Download a remote file or directory from a connected host to a local path (scp semantics: if local_path is an existing directory, the source keeps its name inside it; otherwise local_path is the final path and its parent must exist). local_path is resolved on the machine running SSHYard; cross-machine calls are not supported and missing local parent directories return `local destination parent directory \"<path>\" does not exist`.",
+				Description: "Download a remote file or directory from a connected host to a local path (scp semantics: if local_path is an existing directory, the source keeps its name inside it; otherwise local_path is the final path and its parent must exist). Runs as the login user, never through sudo. local_path must be absolute or start with ~/ and is on the machine running SSHYard; relative paths are refused, cross-machine calls are not supported and missing local parent directories return `local destination parent directory \"<path>\" does not exist`.",
 				Schema: schema(`"session_id":{"type":"string"},`+
 					`"remote_path":{"type":"string","description":"Remote file or directory path"},`+
-					`"local_path":{"type":"string","description":"Local destination file or directory path on the machine running SSHYard"},`+
+					`"local_path":{"type":"string","description":"Local destination file or directory on the machine running SSHYard: an absolute path, or one starting with ~/"},`+
 					`"timeout_seconds":{"type":"integer","minimum":5,"maximum":1800,"description":"Default 300"}`, "session_id", "remote_path", "local_path"),
 				Call: func(ctx context.Context, raw json.RawMessage) (string, error) { return a.mcpDownload(ctx, raw, aud) },
 			},
 			{
 				Name:        "sync",
-				Description: "Synchronize a local directory into a remote directory (one-way, local to remote). Creates remote_dir if missing and its parent exists. Files with the same size and 1-second modification time are skipped. With delete=true, remote entries absent locally are removed first. local_dir is resolved on the machine running SSHYard; cross-machine calls are not supported and missing local directories return `local source directory \"<path>\" does not exist`.",
+				Description: "Synchronize a local directory into a remote directory (one-way, local to remote). Creates remote_dir if missing and its parent exists. Files with the same size and 1-second modification time are skipped. With delete=true, remote entries absent locally are removed first; the root and home directories are refused. Runs as the login user, never through sudo. local_dir must be absolute or start with ~/ and is on the machine running SSHYard; relative paths are refused, cross-machine calls are not supported and missing local directories return `local source directory \"<path>\" does not exist`.",
 				Schema: schema(`"session_id":{"type":"string"},`+
-					`"local_dir":{"type":"string","description":"Local source directory path on the machine running SSHYard"},`+
+					`"local_dir":{"type":"string","description":"Local source directory on the machine running SSHYard: an absolute path, or one starting with ~/"},`+
 					`"remote_dir":{"type":"string","description":"Remote destination directory path"},`+
 					`"delete":{"type":"boolean","description":"Remove remote entries not present locally before uploading"},`+
 					`"timeout_seconds":{"type":"integer","minimum":5,"maximum":1800,"description":"Default 300"}`, "session_id", "local_dir", "remote_dir"),
