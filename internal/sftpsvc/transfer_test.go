@@ -3,11 +3,14 @@ package sftpsvc
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -704,6 +707,194 @@ func TestSyncDirDeleteRefusesHomeAndRoot(t *testing.T) {
 	}
 	if got := remoteNames(t, c, "/etc"); !slices.Equal(got, []string{"conf"}) {
 		t.Fatalf("outside home: %q", got)
+	}
+}
+
+// gate stops a request at the server: the test learns it arrived, and
+// ends the wait.
+type gate struct {
+	arrived, open, done chan struct{}
+	once                sync.Once
+}
+
+func newGate(t *testing.T) *gate {
+	g := &gate{arrived: make(chan struct{}), open: make(chan struct{}), done: make(chan struct{})}
+	t.Cleanup(g.release)
+	return g
+}
+
+func (g *gate) wait() {
+	g.once.Do(func() { close(g.arrived) })
+	<-g.open
+}
+
+func (g *gate) release() {
+	select {
+	case <-g.open:
+	default:
+		close(g.open)
+	}
+}
+
+type gatedPut struct {
+	sftp.FileWriter
+	before func()
+	made   chan struct{}
+	write  func()
+}
+
+type gatedWriter struct {
+	io.WriterAt
+	write func()
+}
+
+func (w gatedWriter) WriteAt(b []byte, off int64) (int, error) {
+	w.write()
+	return w.WriterAt.WriteAt(b, off)
+}
+
+func (p gatedPut) Filewrite(r *sftp.Request) (io.WriterAt, error) {
+	if p.before != nil {
+		p.before()
+	}
+	w, err := p.FileWriter.Filewrite(r)
+	if p.made != nil {
+		close(p.made)
+	}
+	if err == nil && p.write != nil {
+		w = gatedWriter{w, p.write}
+	}
+	return w, err
+}
+
+type gatedCmd struct {
+	sftp.FileCmder
+	before func(*sftp.Request) error
+	after  func(*sftp.Request)
+}
+
+func (c gatedCmd) Filecmd(r *sftp.Request) error {
+	if c.before != nil {
+		if err := c.before(r); err != nil {
+			return err
+		}
+	}
+	err := c.FileCmder.Filecmd(r)
+	if c.after != nil {
+		c.after(r)
+	}
+	return err
+}
+
+// A transfer cut while the server holds its request, its channel closed
+// with it, leaves the folder as it was: no copy, and the old file there.
+func TestUploadCancelLeavesNothing(t *testing.T) {
+	const file = "/d/f.txt"
+	for name, tc := range map[string]struct {
+		noPosix, old, late bool
+		gate               func(h *sftp.Handlers, g *gate)
+		want               string
+	}{
+		"writing": {gate: func(h *sftp.Handlers, g *gate) { h.FilePut = gatedPut{FileWriter: h.FilePut, write: g.wait} }},
+		"writing over a file": {old: true, want: "old",
+			gate: func(h *sftp.Handlers, g *gate) { h.FilePut = gatedPut{FileWriter: h.FilePut, write: g.wait} }},
+		// The server makes the copy only after the channel is gone.
+		"creating": {late: true, gate: func(h *sftp.Handlers, g *gate) {
+			h.FilePut = gatedPut{FileWriter: h.FilePut, before: func() { g.wait(); time.Sleep(100 * time.Millisecond) }, made: g.done}
+		}},
+		"old file aside": {noPosix: true, old: true, want: "old", gate: func(h *sftp.Handlers, g *gate) {
+			h.FileCmd = gatedCmd{FileCmder: h.FileCmd, before: func(r *sftp.Request) error {
+				if r.Method == "Rename" && r.Target == file && tempRe.MatchString(path.Base(r.Filepath)) && !backupRe.MatchString(path.Base(r.Filepath)) {
+					g.wait()
+					return sftp.ErrSSHFxFailure
+				}
+				return nil
+			}}
+		}},
+		"new file in place": {noPosix: true, old: true, want: "new", gate: func(h *sftp.Handlers, g *gate) {
+			h.FileCmd = gatedCmd{FileCmder: h.FileCmd, after: func(r *sftp.Request) {
+				if r.Method == "Rename" && r.Target == file {
+					g.wait()
+				}
+			}}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			noPosixRename = tc.noPosix
+			t.Cleanup(func() { noPosixRename = false })
+			g, armed := newGate(t), sftp.InMemHandler()
+			plain := armed
+			tc.gate(&armed, g)
+			r, _ := queueServer(t)
+			r.srv.SFTPHandlers = func() sftp.Handlers { return plain }
+			look, err := r.get(t.Context())
+			must(t, err)
+			must(t, look.c.Mkdir("/d"))
+			if tc.old {
+				remoteWrite(t, look, file, "old")
+			}
+			var gated atomic.Bool
+			gated.Store(true)
+			r.srv.SFTPHandlers = func() sftp.Handlers {
+				if gated.CompareAndSwap(true, false) {
+					return armed
+				}
+				return plain
+			}
+			c, err := NewContext(t.Context(), look.conn)
+			must(t, err)
+			src := filepath.Join(t.TempDir(), "f.txt")
+			mustWrite(t, src, "new")
+
+			ctx, cancel := context.WithCancel(t.Context())
+			context.AfterFunc(ctx, func() { c.Close(); g.release() })
+			go func() { <-g.arrived; cancel() }()
+			if _, err := c.UploadPath(ctx, src, file, TransferOptions{}); !errors.Is(err, context.Canceled) {
+				t.Fatalf("upload = %v, want canceled", err)
+			}
+			if tc.late {
+				<-g.done
+			}
+			var want []string
+			if tc.want != "" {
+				want = []string{"f.txt"}
+				if got, _, err := look.ReadFile(file); err != nil || string(got) != tc.want {
+					t.Errorf("%s = %q %v, want %q", file, got, err, tc.want)
+				}
+			}
+			if got := remoteNames(t, look, "/d"); !slices.Equal(got, want) {
+				t.Errorf("remote folder: %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A server that stopped answering cannot hold a canceled transfer.
+func TestUploadCancelCleanupIsBounded(t *testing.T) {
+	old := cleanupWait
+	cleanupWait = 200 * time.Millisecond
+	t.Cleanup(func() { cleanupWait = old })
+	g := newGate(t)
+	c := memServer(t, func(h *sftp.Handlers) {
+		h.FilePut = gatedPut{FileWriter: h.FilePut, write: g.wait}
+		h.FileCmd = gatedCmd{FileCmder: h.FileCmd, before: func(r *sftp.Request) error {
+			if r.Method == "Remove" {
+				g.wait()
+			}
+			return nil
+		}}
+	})
+	src := filepath.Join(t.TempDir(), "f.txt")
+	mustWrite(t, src, "new")
+	ctx, cancel := context.WithCancel(t.Context())
+	context.AfterFunc(ctx, func() { c.Close() })
+	go func() { <-g.arrived; cancel() }()
+	start := time.Now()
+	if _, err := c.UploadPath(ctx, src, "/f.txt", TransferOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("upload = %v, want canceled", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("a silent server held the transfer for %v", d)
 	}
 }
 

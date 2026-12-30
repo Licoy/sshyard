@@ -26,6 +26,10 @@ import (
 
 const mcpTransferTimeout = 5 * time.Minute
 
+// mcpTransferGrace is how long a canceled transfer may take to tidy up
+// before it is left behind: closing the session, and the app, wait for it.
+var mcpTransferGrace = 5 * time.Second
+
 // acquireMCPSession looks up an active, still-allowed session and registers an
 // in-flight operation; callers must invoke the returned release function.
 func (a *App) acquireMCPSession(sessionID string) (*mcpSession, func(), error) {
@@ -138,24 +142,46 @@ func (a *App) execMCPTransfer(ctx context.Context, s *mcpSession, aud *audit.Log
 	}
 	action := spec.action
 	scope := policy.Scope{WritableRoots: host.AIPolicy.WritableRoots, Sensitive: host.AIPolicy.Sensitive}
-	var result any
-	var bytes int64
-	sc, err := a.openMCPSFTP(runCtx, s, host)
-	if err == nil {
-		var closeOnce sync.Once
-		closeSC := func() { closeOnce.Do(func() { _ = sc.Close() }) }
-		stopClose := context.AfterFunc(runCtx, closeSC)
-		var resolved string
-		result, resolved, bytes, err = spec.run(runCtx, sc)
-		if resolved != "" {
-			action.Path = resolved
+	type outcome struct {
+		result     any
+		path, home string
+		bytes      int64
+		err        error
+	}
+	ended := make(chan outcome, 1)
+	go func() {
+		var o outcome
+		defer func() { ended <- o }()
+		var sc *sftpsvc.Client
+		if sc, o.err = a.openMCPSFTP(runCtx, s, host); o.err != nil {
+			return
 		}
+		// Closing interrupts a request the server does not answer, and may
+		// itself wait for one that is gone.
+		closeSC := sync.OnceFunc(func() { _ = sc.Close() })
+		stopClose := context.AfterFunc(runCtx, closeSC)
+		o.result, o.path, o.bytes, o.err = spec.run(runCtx, sc)
 		if runCtx.Err() == nil {
-			scope.Home, _ = sc.Home()
+			o.home, _ = sc.Home()
 		}
 		stopClose()
-		closeSC()
+		go closeSC()
+	}()
+	var out outcome
+	select {
+	case out = <-ended:
+	case <-runCtx.Done():
+		select {
+		case out = <-ended:
+		case <-time.After(mcpTransferGrace):
+			out.err = runCtx.Err()
+		}
 	}
+	err := out.err
+	if out.path != "" {
+		action.Path = out.path
+	}
+	scope.Home = out.home
 	if err != nil && runCtx.Err() != nil && !errors.Is(err, runCtx.Err()) {
 		err = runCtx.Err()
 	}
@@ -171,7 +197,7 @@ func (a *App) execMCPTransfer(ctx context.Context, s *mcpSession, aud *audit.Log
 		exit = 1
 	}
 	rec.Category, rec.Risk, rec.Verdict = string(grade.Category), grade.Risk.String(), mcpRunVerdict(err)
-	rec.ExitCode, rec.DurationMS, rec.OutputBytes = &exit, time.Since(start).Milliseconds(), bytes
+	rec.ExitCode, rec.DurationMS, rec.OutputBytes = &exit, time.Since(start).Milliseconds(), out.bytes
 	if recordErr := aud.Record(rec); recordErr != nil {
 		return "", errors.Join(err, mcpAuditError{"transfer finished but audit recording failed; do not retry the transfer automatically", recordErr})
 	}
@@ -181,7 +207,7 @@ func (a *App) execMCPTransfer(ctx context.Context, s *mcpSession, aud *audit.Log
 	if err != nil {
 		return "", fmt.Errorf("%s failed: %w", spec.op, err)
 	}
-	return toJSON(result), nil
+	return toJSON(out.result), nil
 }
 
 func (a *App) mcpTransfer(ctx context.Context, raw json.RawMessage, aud *audit.Log, op string) (string, error) {

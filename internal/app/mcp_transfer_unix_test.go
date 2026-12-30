@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,11 +16,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Licoy/sshyard/internal/ai/audit"
 	"github.com/Licoy/sshyard/internal/assets"
 	"github.com/Licoy/sshyard/internal/sftpsvc"
 	"github.com/Licoy/sshyard/internal/sshtest"
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -110,6 +114,125 @@ func TestMCPFileTransferEndToEnd(t *testing.T) {
 	}
 	if !foundDelete || !foundLowUpload {
 		t.Fatalf("audit grades: delete=%v lowUpload=%v", foundDelete, foundLowUpload)
+	}
+}
+
+// silentLink forwards a server's port until hush, and from then on passes
+// nothing on, as a connection whose peer went away does.
+type silentLink struct {
+	port  int
+	quiet atomic.Bool
+}
+
+func (l *silentLink) hush() { l.quiet.Store(true) }
+
+func (l *silentLink) pipe(dst, src net.Conn) {
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := src.Read(buf)
+		if err != nil {
+			dst.Close()
+			return
+		}
+		if !l.quiet.Load() {
+			_, _ = dst.Write(buf[:n])
+		}
+	}
+}
+
+func newSilentLink(t *testing.T, to string) *silentLink {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	l := &silentLink{port: ln.Addr().(*net.TCPAddr).Port}
+	go func() {
+		for {
+			in, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			out, err := net.Dial("tcp", to)
+			if err != nil {
+				in.Close()
+				return
+			}
+			go l.pipe(out, in)
+			go l.pipe(in, out)
+		}
+	}()
+	return l
+}
+
+// writeHook is a server in memory that calls hook as each write arrives.
+type writeHook struct {
+	sftp.FileWriter
+	hook func()
+}
+
+type hookedWriter struct {
+	io.WriterAt
+	hook func()
+}
+
+func (w hookedWriter) WriteAt(b []byte, off int64) (int, error) {
+	w.hook()
+	return w.WriterAt.WriteAt(b, off)
+}
+
+func (h writeHook) Filewrite(r *sftp.Request) (io.WriterAt, error) {
+	w, err := h.FileWriter.Filewrite(r)
+	return hookedWriter{w, h.hook}, err
+}
+
+func TestMCPFileTransferCancelOnSilentConnection(t *testing.T) {
+	old := mcpTransferGrace
+	mcpTransferGrace = 300 * time.Millisecond
+	t.Cleanup(func() { mcpTransferGrace = old })
+	a, _, srv, h := bashHost(t)
+	link := newSilentLink(t, srv.Addr)
+	h.Port = link.port
+	h, err := a.Store().Update(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.known.Add(h.Addr(), srv.HostKey.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mem := sftp.InMemHandler()
+	mem.FilePut = writeHook{mem.FilePut, func() { link.hush(); cancel() }}
+	srv.SFTPHandlers = func() sftp.Handlers { return mem }
+	sessID := connectMCPTest(t, a, h)
+	src := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(src, []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"session_id": sessID, "local_path": src, "remote_path": "/f.txt"})
+	aud := audit.New(a.p.DataDir)
+	done := make(chan error, 1)
+	go func() { _, err := a.mcpUpload(ctx, raw, aud); done <- err }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("upload = %v, want canceled", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a silent connection held the transfer")
+	}
+	closed := make(chan struct{})
+	go func() { a.stopMCP(); a.waitMCP(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a silent connection held the close")
+	}
+	recs, err := aud.Read(audit.Filter{Host: h.ID})
+	if err != nil || len(recs) != 2 || recs[1].Verdict != "cancelled" {
+		t.Fatalf("audit: %+v %v", recs, err)
 	}
 }
 

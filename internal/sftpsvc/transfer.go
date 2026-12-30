@@ -83,6 +83,40 @@ func doCtx(ctx context.Context, fn func() error) error {
 	return err
 }
 
+// cleanupWait bounds the tidying up after a transfer that ended early: a
+// disconnect and the app's close wait for it.
+var cleanupWait = 3 * time.Second
+
+// tidy runs undo, which clears away what a transfer that ended early left
+// on the server. Once ctx ended or c's channel did (its owner may have
+// closed it to interrupt a stalled request), undo runs on a channel of its
+// own, a few times: what the old one sent last may take effect after.
+func (c *Client) tidy(ctx context.Context, undo func(*Client) error) {
+	if ctx.Err() == nil {
+		if err := undo(c); err == nil || ctx.Err() == nil && !channelLost(err) {
+			return
+		}
+	}
+	tctx, cancel := context.WithTimeout(context.Background(), cleanupWait)
+	defer cancel()
+	sub, err := c.newOperation(tctx)
+	if err != nil {
+		return
+	}
+	// Closing waits for the server's answer, which a silent one never gives.
+	defer func() { go sub.Close() }()
+	for wait := 50 * time.Millisecond; wait < time.Second; wait *= 2 {
+		if doCtx(tctx, func() error { return undo(sub) }) == nil {
+			return
+		}
+		select {
+		case <-tctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
 func (c *Client) statCtx(ctx context.Context, p string, follow bool) (fs.FileInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -287,17 +321,51 @@ func (c *Client) ensureRemoteDir(ctx context.Context, remoteDir string, rejectSy
 	}
 }
 
+// uploadUndo is what an upload that ended early has to undo.
+type uploadUndo struct {
+	tmp, file string
+	// made says the server answered that tmp was created.
+	made bool
+	// aside is where the old file was moved to, or was about to be.
+	aside string
+}
+
+// run removes the copy, and puts the old file back unless the new one is
+// in its place.
+func (u uploadUndo) run(c *Client) error {
+	if u.aside != "" {
+		_, ferr := c.c.Lstat(u.file)
+		_, terr := c.c.Lstat(u.tmp)
+		switch {
+		case errors.Is(ferr, fs.ErrNotExist):
+			if err := c.c.Rename(u.aside, u.file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		case ferr != nil:
+			return ferr
+		case errors.Is(terr, fs.ErrNotExist):
+			_ = c.c.Remove(u.aside)
+		}
+	}
+	err := c.c.Remove(u.tmp)
+	if u.made && errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 // replaceRemoteFile moves tmp onto remoteFile without following a symlink.
-// Without posix-rename@openssh.com, the old file is moved to backupName so
-// ListUnfinished/Restore can recover it if interrupted.
-func (c *Client) replaceRemoteFile(ctx context.Context, tmp, remoteFile string, exists bool) error {
+// Without posix-rename@openssh.com, the old file is moved to aside, its
+// backupName, so ListUnfinished/Restore can recover it if interrupted;
+// aside is empty where that is not needed. The caller undoes a failure
+// (uploadUndo).
+func (c *Client) replaceRemoteFile(ctx context.Context, tmp, remoteFile, aside string) error {
 	if c.posixRename() {
 		return doCtx(ctx, func() error { return c.c.PosixRename(tmp, remoteFile) })
 	}
-	if !exists {
+	if aside == "" {
 		return doCtx(ctx, func() error { return c.c.Rename(tmp, remoteFile) })
 	}
-	aside := backupName(remoteFile)
 	_ = doCtx(ctx, func() error { return c.c.Remove(aside) })
 	if err := doCtx(ctx, func() error { return c.c.Rename(remoteFile, aside) }); err != nil {
 		return err
@@ -305,11 +373,10 @@ func (c *Client) replaceRemoteFile(ctx context.Context, tmp, remoteFile string, 
 	now := time.Now()
 	_ = doCtx(ctx, func() error { return c.c.Chtimes(aside, now, now) })
 	if err := doCtx(ctx, func() error { return c.c.Rename(tmp, remoteFile) }); err != nil {
-		_ = c.c.Rename(aside, remoteFile)
 		return err
 	}
 	_ = doCtx(ctx, func() error { return c.c.Remove(aside) })
-	return nil
+	return ctx.Err()
 }
 
 func (c *Client) uploadSingleFile(ctx context.Context, localFile, remoteFile string, fi fs.FileInfo, uploadMode *fs.FileMode) (int64, error) {
@@ -333,14 +400,19 @@ func (c *Client) uploadSingleFile(ctx context.Context, localFile, remoteFile str
 		mode = (*uploadMode).Perm()
 	}
 	tmp := tempName(remoteFile)
+	undo := uploadUndo{tmp: tmp, file: remoteFile}
 	dst, err := c.c.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {
+		if ctx.Err() != nil || channelLost(err) {
+			c.tidy(ctx, undo.run) // unanswered: it may be there all the same
+		}
 		return 0, ctxOrErr(ctx, err)
 	}
-	cleanup := true
+	undo.made = true
+	done := false
 	defer func() {
-		if cleanup {
-			_ = c.c.Remove(tmp)
+		if !done {
+			c.tidy(ctx, undo.run)
 		}
 	}()
 
@@ -371,10 +443,13 @@ func (c *Client) uploadSingleFile(ctx context.Context, localFile, remoteFile str
 	if mod := fi.ModTime().Truncate(time.Second); !missingTime(mod) {
 		_ = doCtx(ctx, func() error { return c.c.Chtimes(tmp, mod, mod) })
 	}
-	if err := c.replaceRemoteFile(ctx, tmp, remoteFile, exists); err != nil {
+	if exists && !c.posixRename() {
+		undo.aside = backupName(remoteFile)
+	}
+	if err := c.replaceRemoteFile(ctx, tmp, remoteFile, undo.aside); err != nil {
 		return 0, ctxOrErr(ctx, err)
 	}
-	cleanup = false
+	done = true
 	return n, nil
 }
 
