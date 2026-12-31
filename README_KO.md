@@ -8,6 +8,8 @@
 
 SSHYard는 macOS, Windows 및 Linux용 네이티브 데스크톱 SSH / SFTP 클라이언트로, 터미널과 파일 관리, AI 도우미를 하나의 앱에서 제공합니다.
 
+[개인정보 처리방침](https://sshyard.com/ko/privacy/)
+
 ## 스크린샷
 
 <table>
@@ -76,7 +78,7 @@ SSHYard는 macOS, Windows 및 Linux용 네이티브 데스크톱 SSH / SFTP 클�
 
 - **AI 도우미**
   - 호스트별 전용 도우미로 명령 실행 및 파일 편집, SSH·Telnet·ADB·직렬 포트·로컬 터미널 모두 지원, 대화는 호스트별로 저장
-  - AI 제공자 연결 또는 이 컴퓨터에서 자동으로 찾은 ACP 에이전트(Claude Code, Codex, Grok, Gemini CLI 등) 사용. 여러 개를 함께 추가하고 각 에이전트가 지원하는 모델과 사고 수준을 고를 수 있으며, 작업은 원격 호스트에서만 이루어집니다
+  - AI 제공자 연결 또는 이 컴퓨터에서 자동으로 찾은 ACP 에이전트(Claude Code, Codex, Grok, Gemini CLI 등) 사용. 여러 개를 함께 추가하고 각 에이전트가 지원하는 모델과 사고 수준을 고를 수 있습니다. ACP 에이전트는 SSH를 통해 원격 호스트에서 명령을 실행하고 파일을 편집할 수 있습니다
   - 이미지와 파일을 붙여 넣어 첨부
   - 묻기, 검토 또는 전체 접근 모드 선택, 검토 모델·턴당 도구 호출 한도·요청 시간 제한 설정
 

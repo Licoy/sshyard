@@ -8,6 +8,8 @@
 
 SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, bringing terminals, file management and AI assistance into one app.
 
+[Privacy Policy](https://sshyard.com/privacy/)
+
 ## Screenshots
 
 <table>
@@ -76,7 +78,7 @@ SSHYard is a native desktop SSH / SFTP client for macOS, Windows and Linux, brin
 
 - **AI assistant**
   - Run commands and edit files through a dedicated assistant for each host, over SSH, Telnet, ADB, serial or a local terminal, with conversations saved per host
-  - Connect AI providers, or use ACP agents detected on this computer (Claude Code, Codex, Grok, Gemini CLI and more), several at once, each with the models and thinking levels it offers; their work stays on the remote host
+  - Connect AI providers, or use ACP agents detected on this computer (Claude Code, Codex, Grok, Gemini CLI and more), several at once, each with the models and thinking levels it offers. ACP agents can run commands and edit files over SSH
   - Paste images and files as attachments
   - Choose Ask, Review or Full access mode, with a configurable review model, tool-call limit per turn and request timeout
 

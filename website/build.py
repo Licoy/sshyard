@@ -63,6 +63,7 @@ LANGS = [
     Lang("ko", "ko", ("ko",), "ko_KR", "KR", "en"),
 ]
 DEFAULT = LANGS[0]
+PRIVACY_EFFECTIVE = dt.date(2026, 12, 31)
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ class Page:
 PLATFORMS = ("macos", "windows", "linux")
 PAGES = [
     Page("home", "", "home.html"),
+    Page("privacy", "privacy/", "privacy.html"),
     Page("download", "download/", "download.html"),
     *(Page(f"download-{p}", f"download/{p}/", "download.html", p) for p in PLATFORMS),
 ]
@@ -494,6 +496,8 @@ class Site:
         v = self.values(lang)
         if page.key == "home":
             title, desc = t["meta"]["title"], t["meta"]["description"]
+        elif page.key == "privacy":
+            title, desc = f"{t['privacy']['title']} — SSHYard", t["privacy"]["description"]
         elif page.platform:
             p = t["download"]["platforms"][page.platform]
             title = fill(t["download"]["for_platform"], platform=p["name"])
@@ -507,11 +511,12 @@ class Site:
             "canonical": self.abs(path), "alternates": self.alternates(page),
             "url": lambda key, l=lang: self.path(key, l), "file": self.file,
             "lang_url": lambda l, p=page: self.path(p, l),
-            "og_image": self.og[(lang.code, "home" if page.key == "home" else "download")],
+            "og_image": self.og[(lang.code, "download" if page.platform or page.key == "download" else "home")],
             "og_locales": [l.og_locale for l in LANGS if l != lang],
             "css": self.css, "js": self.js, "shots": self.shots[lang.shots], "verify": self.verify,
             "ai_brands": self.ai_brands,
             "markdown": self.file(f"{lang.prefix + '/' if lang.prefix else ''}index.md") if page.key == "home" else None,
+            "privacy_date": format_date(PRIVACY_EFFECTIVE, lang.code),
             "jsonld": Markup(script_json(self.jsonld(lang, page, title, desc))),
             "site_data": self.site_data(lang, page),
         }
@@ -579,7 +584,7 @@ class Site:
              "inLanguage": lang.code, "isPartOf": {"@id": f"{root}#website"}, "about": {"@id": f"{root}#software"},
              "dateModified": self.lastmod.isoformat(),
              "primaryImageOfPage": {"@type": "ImageObject",
-                                    "url": self.og[(lang.code, "home" if page.key == "home" else "download")],
+                                    "url": self.og[(lang.code, "download" if page.platform or page.key == "download" else "home")],
                                     "width": og.W, "height": og.H}},
         ]
         if page.key == "home":
@@ -588,7 +593,8 @@ class Site:
                  "acceptedAnswer": {"@type": "Answer", "text": fill(q["a"], **v)}}
                 for q in t["faq"]["items"]]})
         else:
-            crumbs = [(t["nav"]["home"], home), (t["download"]["title"], self.abs(self.path("download", lang)))]
+            parent = "download" if page.platform else page.key
+            crumbs = [(t["nav"]["home"], home), (t[parent]["title"], self.abs(self.path(parent, lang)))]
             if page.platform:
                 crumbs.append((t["download"]["platforms"][page.platform]["name"], url))
             graph.append({"@type": "BreadcrumbList", "itemListElement": [
@@ -680,7 +686,8 @@ class Site:
         out.append(f"## {t['faq']['title']}\n")
         for q in t["faq"]["items"]:
             out.append(f"### {q['q']}\n\n{f(q['a'])}\n")
-        out.append(f"---\n\n- {GITHUB}\n- {f(t['footer']['copyright'])}\n")
+        out.append(f"---\n\n- [{t['privacy']['title']}]({self.abs(self.path('privacy', lang))})"
+                   f"\n- {GITHUB}\n- {f(t['footer']['copyright'])}\n")
         # U+200B only marks where headings may wrap on the page.
         return "\n".join(out).replace("\u200b", "")
 
@@ -696,6 +703,7 @@ class Site:
             c = self.cats[lang.code]
             out.append(f"- [{c['name']}]({self.abs(self.path('home', lang))}): {c['meta']['description']}")
         out.append(f"- [Download]({self.abs(self.path('download'))}): {fill(t['meta']['download_description'], **v)}")
+        out.append(f"- [{t['privacy']['title']}]({self.abs(self.path('privacy'))}): {t['privacy']['description']}")
         out.append("\n## Downloads\n")
         for p in PLATFORMS:
             info = t["download"]["platforms"][p]

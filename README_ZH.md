@@ -8,6 +8,8 @@
 
 SSHYard 是一款原生桌面 SSH / SFTP 客户端，支持 macOS、Windows 和 Linux，将终端、文件管理与 AI 助手集于一体。
 
+[隐私政策](https://sshyard.com/zh-hans/privacy/)
+
 ## 截图
 
 <table>
@@ -76,7 +78,7 @@ SSHYard 是一款原生桌面 SSH / SFTP 客户端，支持 macOS、Windows 和 
 
 - **AI 助手**
   - 每台主机独立的助手面板，支持执行命令、编辑文件，SSH、Telnet、ADB、串口和本地终端均可使用，对话按主机保存
-  - 接入 AI 服务商，或使用自动检测到的本机 ACP 智能体（Claude Code、Codex、Grok、Gemini CLI 等），可同时添加多个，并选择各自支持的模型与思考等级；操作始终在远程主机上进行
+  - 接入 AI 服务商，或使用自动检测到的本机 ACP 智能体（Claude Code、Codex、Grok、Gemini CLI 等），可同时添加多个，并选择各自支持的模型与思考等级，ACP 智能体可通过 SSH 在远程主机上执行命令和编辑文件
   - 支持粘贴图片和文件作为附件
   - 询问、自动审核、完全允许三种权限模式，可配置审核模型、单轮工具调用上限和请求超时
 

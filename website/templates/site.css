@@ -2012,6 +2012,15 @@ html[data-os="linux"] [data-platform="linux"] .dl-rec { display: inline-flex; }
 .cta-in h2 { margin-top: var(--s6); font-size: clamp(28px, 4.4vw, 44px); letter-spacing: var(--track-title); }
 .cta-in p { margin-top: var(--s3); opacity: .9; font-size: 18px; }
 
+/* ---------------------------------------------------------------- privacy policy */
+
+.policy { max-width: calc(740px + 2 * var(--gutter)); overflow-wrap: anywhere; }
+.policy header .small { margin-top: var(--s4); }
+.policy section { padding-top: var(--s8); }
+.policy section + section { margin-top: var(--s8); border-top: 1px solid var(--line); }
+.policy h2 { font-size: clamp(20px, 2.4vw, 24px); }
+.policy section p { margin-top: var(--s3); }
+
 /* ---------------------------------------------------------------- download page */
 
 .page-head { padding-top: calc(var(--nav-h) + clamp(32px, 6vw, 72px)); text-align: center; }

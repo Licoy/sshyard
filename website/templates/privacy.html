@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block main %}
+{% set policy = t.privacy %}
+<article class="wrap section section-tight policy">
+  <header class="page-head">
+    <nav class="crumbs" aria-label="{{ t.a11y.breadcrumb }}">
+      <ol>
+        <li><a href="{{ url('home') }}">{{ t.nav.home }}</a></li>
+        <li><span aria-current="page">{{ policy.title }}</span></li>
+      </ol>
+    </nav>
+    <h1>{{ policy.title }}</h1>
+    <p class="lead">{{ policy.description }}</p>
+    <p class="small muted">{{ policy.effective | fill(date=privacy_date) }}</p>
+  </header>
+  {% for key, section in policy.sections.items() %}
+  <section id="{{ key }}">
+    <h2>{{ section.title }}</h2>
+    {% for paragraph in section.paragraphs %}
+    <p>{{ paragraph }}</p>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <section id="contact">
+    <h2>{{ policy.contact }}</h2>
+    <p>{{ policy.notice }}</p>
+    <p><a href="{{ github }}/issues" rel="noopener">SSHYard · GitHub Issues</a></p>
+  </section>
+</article>
+{% endblock %}

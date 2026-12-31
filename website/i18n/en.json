@@ -193,7 +193,7 @@
     ],
     "boot": {
       "keychain": "Unlocking system keychain…",
-      "hosts": "Loading encrypted host store…",
+      "hosts": "Loading saved hosts…",
       "connecting": "Restoring workspace & sessions…",
       "skip": "Skip"
     },
@@ -617,9 +617,9 @@
       "replay": "Replay"
     },
     "providers_title": "Bring your own model",
-    "providers_text": "Connect any provider that speaks the OpenAI-compatible Chat Completions, OpenAI Responses or Anthropic Messages API, including models you host yourself. Terminal output and file contents go only to the provider you pick, and only after you agree for that host. You can also use ACP agents detected on this computer, such as Claude Code, Codex, Grok and Gemini CLI; their work stays on the remote host.",
+    "providers_text": "Connect any provider that speaks the OpenAI-compatible Chat Completions, OpenAI Responses or Anthropic Messages API, including models you host yourself. With your consent for a host, terminal output and file contents can reach the selected provider or an ACP agent such as Claude Code, Codex, Grok or Gemini CLI. Agents may use their own online services.",
     "agents_title": "Let your local agents in, on your terms",
-    "agents_text": "With agent access on, AI agents on this computer can list hosts, open SSH connections and run commands through the open API, MCP or the SSHYard Skill. They sign in with a token; your saved passwords and keys stay inside SSHYard.",
+    "agents_text": "With agent access on, AI agents on this computer can list hosts, open SSH connections and run commands through the open API, MCP or the SSHYard Skill. They sign in with a token. SSHYard handles SSH authentication without giving agents your saved passwords or keys.",
     "agents_points": [
       "One-click Skill setup for Claude Code and Codex",
       "Every command lands in the AI audit log",
@@ -658,8 +658,8 @@
     ]
   },
   "security": {
-    "title": "Your credentials stay on your device",
-    "lead": "Passwords, keys and tokens are encrypted locally. When they travel, they travel sealed.",
+    "title": "Encrypted credential storage",
+    "lead": "SSHYard encrypts saved credentials locally and encrypts backups before uploading them.",
     "steps": [
       {
         "icon": "key-2-line",
@@ -805,7 +805,7 @@
       },
       {
         "q": "Where are my passwords and keys stored?",
-        "a": "On your device, encrypted. The system keychain holds only a random master key, and passwords, private keys, passphrases and API keys are encrypted with it in a local file. Nothing leaves the device unless you make a backup, and backups are encrypted before they do."
+        "a": "SSHYard encrypts saved passwords, private keys, passphrases and API keys in a local file. The system keychain or a local master password protects the master key. SSHYard uses credentials to authenticate with the hosts and services you choose."
       },
       {
         "q": "How does the AI assistant work, and can I control it?",
@@ -874,5 +874,70 @@
   },
   "boot": {
     "label": "Starting SSHYard…"
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "description": "The SSHYard desktop app for macOS, Windows and Linux requires no sign-up. It does not send usage analytics, host lists or session recordings to the SSHYard project.",
+    "effective": "Effective {date}",
+    "sections": {
+      "connections": {
+        "title": "Connections and files",
+        "paragraphs": [
+          "To connect and manage systems, SSHYard uses host addresses, usernames and authentication data. Your chosen servers, devices, jump hosts and proxies handle the relevant connection or forwarded traffic. A session can exchange commands, terminal output, files, desktop images and clipboard data. Telnet traffic can be unencrypted.",
+          "Features such as command suggestions and monitoring read shell history and system metrics. Opening a remote file in another app gives that app a local working copy."
+        ]
+      },
+      "storage": {
+        "title": "Local data and credentials",
+        "paragraphs": [
+          "Host names, addresses, usernames, notes, trusted host keys, settings and workspace layout can be read as plain text in the data folder. App lock hides windows. It does not encrypt this folder.",
+          "SSHYard encrypts saved passwords, private keys, passphrases, OTP secrets, snippets, API keys and the MCP token in secrets.enc. The system keychain holds the master key, or a local master password protects it in master.enc. Logins may use local SSH keys or the SSH agent. Passwords, one-time codes and API keys go to the corresponding host or service when required for authentication."
+        ]
+      },
+      "assistant": {
+        "title": "Optional AI assistant",
+        "paragraphs": [
+          "After you consent for a host, your chosen provider or local ACP agent can receive prompts, earlier messages, host details, terminal output, attachments, file contents and tool results. An ACP agent may use its own online services. A separate review model can receive recent requests, proposed commands, paths, change summaries and terminal excerpts.",
+          "Choose the provider and permission mode, limit terminal context or forget a host’s consent in AI settings. Redaction can miss sensitive text. SSHYard encrypts chat history in ai-history and keeps up to 100 conversations per saved host."
+        ]
+      },
+      "agents": {
+        "title": "Local agents, MCP and Skills",
+        "paragraphs": [
+          "The local API and MCP are off by default. Once enabled, programs on this computer with the token can see saved host details and run commands without approval, receiving the output. SSHYard uses saved login credentials without returning them through the API. Enable the host allowlist to limit access. A separate file transfer switch lets agents read and write local and remote files.",
+          "Installing a Skill writes the token in plain text to the agent’s SKILL.md. Remove unused Skills, rotate the token or turn off access in MCP settings."
+        ]
+      },
+      "requests": {
+        "title": "Updates and model lists",
+        "paragraphs": [
+          "Where available, automatic update checks are on by default. You can disable them in Settings. Checks and downloads contact GitHub for files specific to your operating system and processor.",
+          "Opening or refreshing model defaults may fetch a public catalog from models.dev without provider credentials. SSHYard caches it for seven days before checking again. Provider tests and model queries contact your configured endpoint. Network services can see the connecting IP address and request headers."
+        ]
+      },
+      "logs": {
+        "title": "Logs and retention",
+        "paragraphs": [
+          "Local diagnostic logs rotate by size, keeping up to four older files. Optional session logs save terminal output as text or raw data until you delete them. Monthly AI and MCP audit files in ai-audit contain host IDs, commands or paths with redaction applied, decisions and result metadata. These logs are unencrypted and may contain sensitive information.",
+          "Version 1.20.1 does not automatically delete audit files. In builds with automatic cleanup, SSHYard checks at startup, every 24 hours and after you change the retention period in AI settings. It removes a monthly file only once the entire month is outside that period, which defaults to 90 days."
+        ]
+      },
+      "backups": {
+        "title": "Backups you choose",
+        "paragraphs": [
+          "Backups include hosts, settings and eligible saved secrets by default. You can omit secrets. The local master key, MCP token, chat history and audit files are excluded. SSHYard encrypts backups on this device before saving them locally or to a sync folder, WebDAV, S3-compatible storage or GitHub Gist.",
+          "Scheduling is optional. For repeat backups, SSHYard can store a derived key in secrets.enc without saving the backup password. Storage services can see filenames, including a timestamp and random device ID, and file sizes. A backup location’s retention limit applies to copies made by this device."
+        ]
+      },
+      "deletion": {
+        "title": "Deleting your data",
+        "paragraphs": [
+          "Saved entries remain until you change or delete them. Remove hosts, credentials and chats in the app. Deleting a host also removes its local chat history. Find the data and diagnostic log folders in Settings → About. Quit SSHYard before manually deleting files there, including older audit files.",
+          "Delete session logs, downloaded files, backups and copies held by agents separately. Local deletion does not erase data held by remote hosts or services. Their own retention and deletion policies apply."
+        ]
+      }
+    },
+    "contact": "Privacy questions",
+    "notice": "Contact the maintainers through the public issue tracker. Leave out credentials, host details, terminal output and other private information."
   }
 }
