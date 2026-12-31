@@ -106,6 +106,7 @@ type Platform struct {
 	StartupError   error
 	ResolveStorage func() (StoragePaths, error)
 	Updates        updater.Backend
+	DebUpdates     updater.DebCheck // installed Debian package, in place of Updates
 	// SetTheme and SetLocale apply the user's choice to the window.
 	SetTheme  func(theme.Mode)
 	SetLocale func(tag string)
@@ -407,6 +408,7 @@ type App struct {
 	agentSocket  agentSocketChoice // under mu
 	socketEditor agentSocketEditor
 	upd          updater.Backend
+	debUpdate    *debUpdate
 
 	mu     sync.Mutex
 	queue  []func()
@@ -812,7 +814,9 @@ func New(p Platform) (*App, error) {
 	a.cloudCtx, a.cloudStop = context.WithCancel(context.Background())
 	a.kc = keychain.New(lockedSecrets{})
 	a.upd = p.Updates
-	if a.upd == nil {
+	if p.DebUpdates != nil {
+		a.upd = debUpdates{app: a}
+	} else if a.upd == nil {
 		a.upd = disabledUpdates{}
 	}
 	a.upd.OnChange(a.invalidate)

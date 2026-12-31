@@ -1464,25 +1464,31 @@ func (a *App) aboutPage(m locales.Messages, tok theme.Tokens) {
 // often and through which proxy, with the update found.
 func (a *App) updatesSection(m locales.Messages, tok theme.Tokens, s *settings.Settings, changed *bool) {
 	a.settingsSection(tok, icons.Download, m.Updates(), func(g *settingsGroup) {
-		g.row(m.CheckAutomatically(), "", func() {
-			linked(&a.updateCheck, func() bool { return s.CheckUpdates })
-			formSwitch(&a.updateCheck).Label(m.CheckAutomatically()).OnChange(func() {
-				s.CheckUpdates = a.updateCheck
-				*changed = true
+		if a.p.DebUpdates != nil {
+			g.row(m.Updates(), m.UpdateDebNote(), func() {
+				pill(m.CheckForUpdates(), true, false, false, a.upd.Check)
 			})
-		})
-		// The updater reads the interval at launch.
-		g.row(m.UpdateInterval(), m.UpdateIntervalNote(), func() {
-			linked(&a.updEvery, func() int { return max(slices.Index(settings.UpdateIntervals, s.UpdateIntervalHours), 0) })
-			labels := make([]string, len(settings.UpdateIntervals))
-			for i, h := range settings.UpdateIntervals {
-				labels[i] = m.Hours(strconv.Itoa(h))
-			}
-			formSegmented(&a.updEvery, false, labels...).Label(m.UpdateInterval()).OnChange(func() {
-				s.UpdateIntervalHours = settings.UpdateIntervals[a.updEvery]
-				*changed = true
+		} else {
+			g.row(m.CheckAutomatically(), "", func() {
+				linked(&a.updateCheck, func() bool { return s.CheckUpdates })
+				formSwitch(&a.updateCheck).Label(m.CheckAutomatically()).OnChange(func() {
+					s.CheckUpdates = a.updateCheck
+					*changed = true
+				})
 			})
-		})
+			// The updater reads the interval at launch.
+			g.row(m.UpdateInterval(), m.UpdateIntervalNote(), func() {
+				linked(&a.updEvery, func() int { return max(slices.Index(settings.UpdateIntervals, s.UpdateIntervalHours), 0) })
+				labels := make([]string, len(settings.UpdateIntervals))
+				for i, h := range settings.UpdateIntervals {
+					labels[i] = m.Hours(strconv.Itoa(h))
+				}
+				formSegmented(&a.updEvery, false, labels...).Label(m.UpdateInterval()).OnChange(func() {
+					s.UpdateIntervalHours = settings.UpdateIntervals[a.updEvery]
+					*changed = true
+				})
+			})
+		}
 		// Checks and downloads go the way chosen, from the next request.
 		g.row(m.FieldProxy(), m.ProxySystemNote(), func() {
 			a.proxySelect(m, &a.updProxy, proxyPick{system: true, back: func(id string) {
@@ -1501,6 +1507,9 @@ func (a *App) updatesSection(m locales.Messages, tok theme.Tokens, s *settings.S
 				}
 			}})
 		})
+		if a.p.DebUpdates != nil {
+			return
+		}
 		show(func() bool { return !a.upd.Enabled() }, func() {
 			g.row(m.UpdatesDisabled(), "", func() {})
 		}, func() {

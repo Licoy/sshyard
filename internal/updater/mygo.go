@@ -55,13 +55,16 @@ func routeRequests() {
 // which must be used.
 type MygoBackend struct{}
 
-func (MygoBackend) Enabled() bool        { return mygo.Updater.Enabled() }
-func (MygoBackend) Check()               { updater.CheckForUpdates() }
-func (MygoBackend) SetAutomatic(on bool) { updater.SetAutomaticChecks(on) }
-func (MygoBackend) SetRoute(r Route) {
+func (MygoBackend) Enabled() bool                   { return mygo.Updater.Enabled() }
+func (MygoBackend) Check()                          { updater.CheckForUpdates() }
+func (MygoBackend) SetAutomatic(on bool)            { updater.SetAutomaticChecks(on) }
+func (MygoBackend) SetRoute(r Route)                { SetRoute(r) }
+func (MygoBackend) Available() string               { return updater.AvailableVersion() }
+func (MygoBackend) OnChange(fn func()) (off func()) { return updater.OnChange(fn) }
+
+// SetRoute switches the shared transport used by MyGo and Debian checks.
+func SetRoute(r Route) {
 	// Connections kept open went the old way.
 	route.Store(&r)
 	netproxy.Transport().CloseIdleConnections()
 }
-func (MygoBackend) Available() string               { return updater.AvailableVersion() }
-func (MygoBackend) OnChange(fn func()) (off func()) { return updater.OnChange(fn) }
