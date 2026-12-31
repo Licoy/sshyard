@@ -218,6 +218,7 @@ func TestADBHostEditor(t *testing.T) {
 	// Saving with no device says the device is required.
 	a.openEditor(&h)
 	frame(tt)
+	waitFor(t, tt, "the saved host's devices", func() bool { return a.form.adb.read && !a.form.adb.busy })
 	a.form.address = ""
 	if a.SaveForm(m) || a.form.err != m.RequiredField(m.FieldAdbDevice()) {
 		t.Fatalf("no device: %q", a.form.err)
