@@ -143,30 +143,6 @@ func (l *Log) Export(w io.Writer, f Filter) error {
 	return nil
 }
 
-// Prune deletes month files whose next month starts at or before now-days.
-// days <= 0 uses DefaultRetentionDays. Other files are left in place.
-func (l *Log) Prune(now time.Time, days int) error {
-	days = NormalizeRetention(days)
-	cutoff := now.AddDate(0, 0, -days)
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	names, err := l.monthFiles()
-	if err != nil {
-		return err
-	}
-	for _, name := range names {
-		year, month := monthOf(name)
-		next := time.Date(year, time.Month(month)+1, 1, 0, 0, 0, 0, now.Location())
-		if next.After(cutoff) {
-			continue
-		}
-		if err := os.Remove(filepath.Join(l.dir, name)); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-	}
-	return nil
-}
-
 func (l *Log) monthPath(t time.Time) string {
 	return filepath.Join(l.dir, t.Format("2006-01")+".jsonl")
 }

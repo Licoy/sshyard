@@ -15,7 +15,6 @@ import (
 
 	"github.com/Licoy/sshyard/internal/ai/acp"
 	"github.com/Licoy/sshyard/internal/ai/agent"
-	"github.com/Licoy/sshyard/internal/ai/audit"
 	"github.com/Licoy/sshyard/internal/ai/console"
 	"github.com/Licoy/sshyard/internal/ai/llm"
 	"github.com/Licoy/sshyard/internal/ai/policy"
@@ -475,10 +474,7 @@ func (a *App) aiGate(c *conn) policy.Gate {
 			rev = a.newReviewer(c)
 		}
 		var aud policy.Auditor
-		if a.p.DataDir != "" {
-			if a.audit == nil {
-				a.audit = audit.New(a.p.DataDir)
-			}
+		if a.audit != nil {
 			aud = a.audit
 		}
 		gate = policy.NewGate(policy.GateConfig{

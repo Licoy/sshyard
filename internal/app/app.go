@@ -667,8 +667,11 @@ type App struct {
 	// cmdProbe and cmdNow are test seams for watchCommands.
 	cmdProbe func(context.Context, *conn) (bool, error)
 	cmdNow   func() time.Time
-	// audit is one log for every pane, so concurrent writes share its lock.
-	audit *audit.Log
+	// AI panes, MCP and retention share one audit log and its lock.
+	audit     *audit.Log
+	auditDays atomic.Int32
+	auditWake chan struct{}
+	auditWG   sync.WaitGroup
 	// appLog is SSHYard's local runtime diagnostic log when LogsDir is set.
 	appLogMu        sync.Mutex
 	appLog          *applog.Logger
@@ -958,6 +961,9 @@ func (a *App) ApplySettings(s settings.Settings) (err error) {
 		}
 	}
 	a.settings = s
+	if s.AIAuditRetentionDays != old.AIAuditRetentionDays {
+		a.setAuditRetention(s.AIAuditRetentionDays)
+	}
 	a.syncMCPHosts(s)
 	if idleSettingsChanged(old, s) {
 		a.syncIdleSend()
@@ -1182,6 +1188,7 @@ func (a *App) Close() {
 	a.unlock.closed = true
 	a.unlock.after = nil
 	a.cloudStop()
+	a.auditWG.Wait()
 	if a.netStop != nil {
 		a.netStop()
 	}

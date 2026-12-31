@@ -400,9 +400,6 @@ func (a *App) mcpHandler(token string) *mcp.Handler {
 	}
 	life := a.mcp.life
 	a.mcp.mu.Unlock()
-	if a.audit == nil && a.p.DataDir != "" {
-		a.audit = audit.New(a.p.DataDir)
-	}
 	aud := a.audit
 	version := a.p.Version
 	if version == "" {
