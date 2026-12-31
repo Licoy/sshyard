@@ -873,15 +873,19 @@ func (v *termView) send(b []byte) {
 	if len(b) == 0 {
 		return
 	}
+	v.noteInput()
+	if _, err := v.target.Write(b); errors.Is(err, session.ErrInputBusy) && v.inputError != nil {
+		v.inputError(errSnippetBusy)
+	}
+}
+
+func (v *termView) noteInput() {
 	v.blink.at = time.Time{}
 	if v.scrollOnKey {
 		v.offset = 0
 	}
 	v.selected = false
 	v.dragScroll = 0
-	if _, err := v.target.Write(b); errors.Is(err, session.ErrInputBusy) && v.inputError != nil {
-		v.inputError(errSnippetBusy)
-	}
 }
 
 // reports says whether the program gets the mouse: it asked, the view is
@@ -959,6 +963,7 @@ func (v *termView) Paste(text string) {
 		return
 	}
 	v.pasteNow(text)
+	v.fan(func(m vt.Modes) []byte { return pasteBytes(text, m) })
 }
 
 // pasteClipboard pastes the clipboard's text. A local terminal given a
@@ -983,11 +988,10 @@ func clipboardHasImage(cb clipboard) bool {
 	return ok && slices.Contains(f.ClipboardFormats(), transfer.PNG)
 }
 
-// pasteNow sends text as pasted, without holding it.
+// pasteNow pastes into this terminal alone, including local file paths.
 func (v *termView) pasteNow(text string) {
 	v.suggest.pasted(v.target.Terminal(), text)
 	v.send(pasteBytes(text, v.target.Terminal().Modes()))
-	v.fan(func(m vt.Modes) []byte { return pasteBytes(text, m) })
 }
 
 // fan sends to the other terminals what encode gives for each, while

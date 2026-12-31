@@ -282,6 +282,9 @@ func (a *App) windowClosed(w *winState, quitting bool) {
 	if !slices.Contains(a.wins, w) {
 		return
 	}
+	if w == a.bc.hidden {
+		a.closeBroadcast()
+	}
 	if quitting {
 		w.gone = true
 		return

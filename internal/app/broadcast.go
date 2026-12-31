@@ -11,7 +11,6 @@ import (
 	"github.com/Licoy/sshyard/internal/layout"
 	"github.com/Licoy/sshyard/internal/session"
 	"github.com/Licoy/sshyard/internal/theme"
-	"github.com/Licoy/sshyard/internal/vt"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -46,11 +45,18 @@ type broadcastState struct {
 	// synced are those targets, as of this frame, by pane ID.
 	live   bool
 	synced map[int]bool
+	// fixed pins the selected shells on collapse and through reopening.
+	// hidden owns the collapsed pane until it reopens or sync stops.
+	// epoch invalidates outstanding input callbacks, even across a restart of sync.
+	fixed  broadcastGroup
+	hidden *winState
+	epoch  uint64
 	// pasteAsk asks before a paste of several lines, paste, into pane
 	// pasteFrom while live.
-	pasteAsk  bool
-	paste     string
-	pasteFrom int
+	pasteAsk   bool
+	paste      string
+	pasteFrom  int
+	pasteGroup broadcastGroup
 	// history are the commands sent from the draft, the last last, kept
 	// in memory only; back is how far Up went back in them, from typed.
 	history []string
@@ -120,7 +126,7 @@ func (a *App) paneName(c *conn) string {
 // broadcastPanes are the terminals a command may go to: the active tab's,
 // or every tab's.
 func (a *App) broadcastPanes() []*conn {
-	if a.bc.all {
+	if a.bc.all || a.bc.fixed != nil {
 		return a.terminalPanes(a.allTabs())
 	}
 	// The active tab of the window the broadcast pane is in.
@@ -141,7 +147,7 @@ func (a *App) broadcastPanes() []*conn {
 func (a *App) broadcastTargets() []*conn {
 	var out []*conn
 	for _, c := range a.broadcastPanes() {
-		if !a.bc.left[c.id] {
+		if a.bc.selected(c) {
 			out = append(out, c)
 		}
 	}
@@ -182,7 +188,7 @@ func (a *App) sendBroadcast(text string, enter bool) error {
 			continue
 		}
 		w, err := c.s.CaptureInput()
-		if err != nil {
+		if err != nil || !a.bc.selected(c) {
 			a.bc.sent[c.id] = errSnippetDisconnected
 			continue
 		}
@@ -263,70 +269,12 @@ func (a *App) broadcastSnippet(id string) {
 	})
 }
 
-// syncSet are the terminals what is typed goes to while live: the
-// targets, by pane ID; nil when not live.
-func (a *App) syncSet() map[int]bool {
-	if !a.bc.live || a.toolPane(layout.Broadcast) == nil {
-		return nil
-	}
-	out := map[int]bool{}
-	for _, c := range a.broadcastTargets() {
-		out[c.id] = true
-	}
-	return out
-}
-
-// fanoutFrom is how terminal from sends what is typed in it to the other
-// targets while live, each encoded for its own terminal; nil when from is
-// not a target. A terminal disconnected is passed over.
-func (a *App) fanoutFrom(from *conn) func(func(vt.Modes) []byte) {
-	if !a.bc.live || a.toolPane(layout.Broadcast) == nil {
-		return nil
-	}
-	targets := a.broadcastTargets()
-	if !slices.Contains(targets, from) {
-		return nil
-	}
-	return func(encode func(vt.Modes) []byte) {
-		for _, c := range targets {
-			if c == from || c.s.Status().State != session.Connected {
-				continue
-			}
-			if b := encode(c.s.Term.Modes()); len(b) > 0 {
-				c.tv.offset, c.tv.selected = 0, false
-				c.tv.target.Write(b)
-			}
-		}
-	}
-}
-
-// holdPaste holds a paste of several lines into terminal from while it
-// sends to others, until confirmed. It reports whether it held it.
-func (a *App) holdPaste(from *conn, text string) bool {
-	if from.tv.fanout == nil || !multiLine(text) {
-		return false
-	}
-	a.bc.paste, a.bc.pasteFrom, a.bc.pasteAsk = text, from.id, true
-	return true
-}
-
-// pasteHeld pastes what is held into its terminal and the other targets.
-func (a *App) pasteHeld() {
-	text, from := a.bc.paste, a.conns[a.bc.pasteFrom]
-	a.bc.paste = ""
-	if from == nil || from.tv == nil {
-		return
-	}
-	from.tv.fanout = a.fanoutFrom(from)
-	from.tv.pasteNow(text)
-}
-
 // syncPasteDialog asks before a paste held.
 func (a *App) syncPasteDialog(m locales.Messages) {
 	show(func() bool { return !a.bc.pasteAsk }, func() {
-		a.bc.paste = ""
+		a.bc.clearPaste()
 	}, func() {
-		n := func() int { return len(a.syncSet()) }
+		n := func() int { return len(a.bc.pasteGroup) }
 		confirm(&a.bc.pasteAsk, func() string { return m.BroadcastPasteTitle() }, func() string { return m.BroadcastPasteConfirm(strconv.Itoa(n())) }, m.Cancel(), m.Paste(), func() {
 			a.pasteHeld()
 		})
@@ -358,12 +306,15 @@ func (a *App) broadcastPanel(m locales.Messages, tok theme.Tokens, focus func() 
 				var scope int
 				linked(&scope, func() int {
 					scope := 0
-					if a.bc.all {
+					if a.bc.all || a.bc.fixed != nil {
 						scope = 1
 					}
 					return scope
 				})
-				formSegmented(&scope, false, m.BroadcastThisTab(), m.BroadcastAllTabs()).Style(style.AlignSelf(style.Start)).OnChange(func() { a.bc.all = scope == 1 })
+				formSegmented(&scope, false, m.BroadcastThisTab(), m.BroadcastAllTabs()).Style(style.AlignSelf(style.Start)).OnChange(func() {
+					a.bc.all, a.bc.fixed = scope == 1, nil
+					a.bc.epoch++
+				})
 				ui.Row().Key("bc:live").Style(style.Width(style.Fill), style.Gap(theme.Space(2)), style.Align(style.Center)).Children(func() {
 					ic := func() *icons.Icon {
 						ic := icons.Keyboard
@@ -377,7 +328,11 @@ func (a *App) broadcastPanel(m locales.Messages, tok theme.Tokens, focus func() 
 						ui.Text(m.BroadcastLive()).Style(style.FontSize(theme.Footnote), style.SingleLine(true))
 						ui.Text(m.BroadcastLiveNote()).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted))
 					})
-					formSwitch(&a.bc.live).Label(m.BroadcastLive()).Style(style.NoShrink(true))
+					formSwitch(&a.bc.live).Label(m.BroadcastLive()).Style(style.NoShrink(true)).OnChange(func() {
+						if !a.bc.live {
+							a.stopBroadcastSync()
+						}
+					})
 				})
 				show(func() bool { return len(panes()) > 0 }, func() {
 					ui.Text(val(func() string { return m.BroadcastSelected(strconv.Itoa(len(targets())), strconv.Itoa(len(panes()))) })).Style(style.FontSize(theme.Caption), style.TextColor(tok.TextMuted), style.SingleLine(true))
@@ -412,18 +367,11 @@ func (a *App) broadcastRow(m locales.Messages, tok theme.Tokens, cn *conn) {
 	st := func() session.State { return cn.s.Status().State }
 	ui.Row().Key("bc:row:"+strconv.Itoa(cn.id)).Style(style.Width(style.Fill), style.MinHeight(32), style.Padding(theme.Space(1), theme.Space(2)), style.Gap(theme.Space(2)), style.Align(style.Center), style.Radius(theme.RadiusControl)).Children(func() {
 		var on bool
-		linked(&on, func() bool { return !a.bc.left[cn.id] })
+		linked(&on, func() bool { return a.bc.selected(cn) })
 		anew(func() string { return a.paneName(cn) }, func(name string) {
-			formCheckbox(&on, name).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0)).OnChange(func() {
-				if on {
-					delete(a.bc.left, cn.id)
-					return
-				}
-				if a.bc.left == nil {
-					a.bc.left = map[int]bool{}
-				}
-				a.bc.left[cn.id] = true
-			})
+			check := formCheckbox(&on, name).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0))
+			formDisabled(check, val(func() bool { return a.bc.fixed != nil && st() != session.Connected })).
+				OnChange(func() { a.bc.selectTerminal(cn, on) })
 		})
 		type sent struct {
 			connected, done bool

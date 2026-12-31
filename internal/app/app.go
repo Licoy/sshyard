@@ -1182,6 +1182,7 @@ func (a *App) drain() {
 
 // Close ends every session and port forward.
 func (a *App) Close() {
+	a.closeBroadcast()
 	a.closeBackground()
 	a.mu.Lock()
 	a.closed = true
@@ -1902,9 +1903,12 @@ func (a *App) finishCloseSession(c *conn) {
 	} else if held {
 		a.refocusAfterClose(t)
 	}
-	if c.kind == layout.Broadcast {
-		// Typing goes to several terminals only while the pane shows.
-		a.bc.live = false
+	if c.kind == layout.Broadcast && a.bc.hidden == nil {
+		a.closeBroadcast()
+	}
+	if c.kind == layout.Terminal && a.bc.fixed != nil {
+		delete(a.bc.fixed, id)
+		a.bc.synced = a.syncSet()
 	}
 	a.releaseTermNo(c)
 	a.syncMetrics()

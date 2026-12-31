@@ -158,13 +158,23 @@ func (a *App) railDivider(m locales.Messages, tok theme.Tokens) (width func() fl
 // railIcon is the size of the icons of a rail of width.
 func railIcon(width float32) float32 { return Small + (width-settings.RailWidthMin)/2 }
 
+// Keep the controls for a collapsed broadcast reachable even when the
+// user hid its button. The preference itself is unchanged.
+func (a *App) visibleRailRows() (top, bottom []string) {
+	s := a.settings
+	if a.bc.hidden != nil && !s.RailShown("broadcast") {
+		s.SetRailShown("broadcast", true)
+	}
+	return railRows(s.RailHidden)
+}
+
 // railView is the rail: the items the user did not hide, in their groups,
 // which scroll when the window is too short for them, and the bottom ones
 // under them. Its menu, and each item's, choose the items.
 func (a *App) railView(m locales.Messages, tok theme.Tokens) {
 	anew(a.railDivider(m, tok), func(width float32) {
-		top := func() []string { v, _ := railRows(a.settings.RailHidden); return v }
-		bottom := func() []string { _, v := railRows(a.settings.RailHidden); return v }
+		top := func() []string { v, _ := a.visibleRailRows(); return v }
+		bottom := func() []string { _, v := a.visibleRailRows(); return v }
 		rail := ui.Column().Key("rail").Style(style.Width(width), style.NoShrink(true), style.Height(style.Fill), style.Padding(theme.Space(2), 0), style.Gap(theme.Space(1)), style.Align(style.Center), style.Dynamic(val(func() style.Attr { return style.Background(a.chromeFill(tok.Glass)) })))
 		rail.Children(func() {
 			ui.ScrollView().Key("rail-tools").Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.Space(1))).Children(func() {
@@ -256,6 +266,9 @@ func (a *App) railAction(m locales.Messages, id string) (b IconButton, do func()
 		tool(layout.History, icons.History, nil, m.CommandHistory())
 	case "broadcast":
 		tool(layout.Broadcast, icons.Broadcast, icons.BroadcastOn, m.Broadcast())
+		if a.bc.hidden != nil {
+			b.Active, b.Label = true, m.BroadcastRestore()
+		}
 		if n := len(a.bc.synced); n > 0 {
 			b.Prominent, b.Badge = true, strconv.Itoa(n)
 		}
@@ -276,7 +289,10 @@ func (a *App) railAction(m locales.Messages, id string) (b IconButton, do func()
 // one, and the settings choosing the items.
 func (a *App) railEntries(m locales.Messages, id string) []menuEntry {
 	var out []menuEntry
-	if id != "" {
+	if id == "broadcast" && a.bc.live {
+		out = append(out, menuEntry{Icon: icons.Stop, Label: m.BroadcastStop(), Do: a.stopBroadcastSync}, menuSep)
+	}
+	if id != "" && (id != "broadcast" || a.bc.hidden == nil) {
 		out = append(out, menuEntry{Icon: icons.Privacy, Label: m.RailHide(), Do: func() { a.setRailShown(id, false) }}, menuSep)
 	}
 	return append(out, menuEntry{Icon: icons.Settings, Label: m.RailCustomize(), Do: func() { a.openSetting(prefGeneral, m.RailSection()) }})
