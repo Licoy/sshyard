@@ -430,7 +430,18 @@ func (a *App) nodeView(t *layout.Tab, n *layout.Node, tok theme.Tokens, m locale
 		if v.axis == layout.Row {
 			split = ui.SplitPercent
 		}
-		split(p, first, second).Style(style.Width(style.Fill), style.Height(style.Fill))
+		divider := split(p, first, second)
+		divider.Style(style.Width(style.Fill), style.Height(style.Fill))
+		if v.axis == layout.Row {
+			// Only the user's edits fire OnChange. The panes still have
+			// their old bounds here, but the signal has the new percentage.
+			divider.OnChange(func() {
+				room := divider.LayoutBounds().W - 1
+				left := room * (p.Peek() / 100)
+				a.keepRailColumn(v.a, left-paneGap)
+				a.keepRailColumn(v.b, room-left-paneGap)
+			})
+		}
 	})
 }
 
