@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Licoy/sshyard/internal/keychain"
 	"github.com/Licoy/sshyard/internal/settings"
 	"github.com/Licoy/sshyard/locales"
 	"github.com/egoist/mygo/ui"
@@ -285,7 +286,14 @@ func TestBackgroundPickerCancelKeepsLoadError(t *testing.T) {
 }
 
 func TestBackgroundApplySettingsInvalidatesWindows(t *testing.T) {
-	a, _ := newTestApp(t)
+	// Start posts unrelated updates such as font discovery to every window.
+	dir := t.TempDir()
+	a, err := New(Platform{DataDir: dir, Secrets: keychain.NewMemory(), HomeDir: dir, CacheDir: filepath.Join(dir, "cache")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+
 	var svc *window
 	idle := newTester(t, func() {
 		c := ui.Current()
