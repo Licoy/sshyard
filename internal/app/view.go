@@ -347,6 +347,9 @@ func (a *App) sheetViews(m locales.Messages, tok theme.Tokens) {
 	a.installView(m)
 	a.quickView(m)
 	a.paletteView(m)
+	if a.p.DebUpdates != nil {
+		a.debUpdateView(m, tok)
+	}
 	a.importView(m)
 	a.migrationView(m)
 	a.promptsView(m)

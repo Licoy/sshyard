@@ -47,9 +47,15 @@ func ManifestURL(repo, goos, goarch string) string {
 
 // ParseManifest reads and checks a manifest.
 func ParseManifest(r io.Reader) (*Manifest, error) {
+	b, err := io.ReadAll(io.LimitReader(r, MaxManifestSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("updater: reading manifest: %w", err)
+	}
+	if len(b) > MaxManifestSize {
+		return nil, errors.New("updater: manifest too large")
+	}
 	var m Manifest
-	dec := json.NewDecoder(io.LimitReader(r, MaxManifestSize))
-	if err := dec.Decode(&m); err != nil {
+	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, fmt.Errorf("updater: manifest: %w", err)
 	}
 	if err := m.Validate(); err != nil {

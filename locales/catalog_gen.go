@@ -1681,6 +1681,102 @@ func (msgs Messages) UpdateAvailable(version string) string {
 	return Catalog.Format(msgs.locale, "updateAvailable", map[string]any{"version": version})
 }
 
+// UpdateChecking says "Checking for updates…"
+// in the language the app shows.
+func UpdateChecking() string {
+	return Catalog.Say("updateChecking", nil)
+}
+
+// UpdateChecking says "Checking for updates…"
+// in the language of msgs.
+func (msgs Messages) UpdateChecking() string {
+	return Catalog.Format(msgs.locale, "updateChecking", nil)
+}
+
+// UpdateCheckFailed says "Couldn’t check for updates. Check your network and proxy settings, then try again."
+// in the language the app shows.
+func UpdateCheckFailed() string {
+	return Catalog.Say("updateCheckFailed", nil)
+}
+
+// UpdateCheckFailed says "Couldn’t check for updates. Check your network and proxy settings, then try again."
+// in the language of msgs.
+func (msgs Messages) UpdateCheckFailed() string {
+	return Catalog.Format(msgs.locale, "updateCheckFailed", nil)
+}
+
+// UpdateManifestInvalid says "The update information is invalid. Please try again later."
+// in the language the app shows.
+func UpdateManifestInvalid() string {
+	return Catalog.Say("updateManifestInvalid", nil)
+}
+
+// UpdateManifestInvalid says "The update information is invalid. Please try again later."
+// in the language of msgs.
+func (msgs Messages) UpdateManifestInvalid() string {
+	return Catalog.Format(msgs.locale, "updateManifestInvalid", nil)
+}
+
+// UpdateVersions says "Current version {current} · Latest version {latest}"
+// in the language the app shows.
+func UpdateVersions(current string, latest string) string {
+	return Catalog.Say("updateVersions", map[string]any{"current": current, "latest": latest})
+}
+
+// UpdateVersions says "Current version {current} · Latest version {latest}"
+// in the language of msgs.
+func (msgs Messages) UpdateVersions(current string, latest string) string {
+	return Catalog.Format(msgs.locale, "updateVersions", map[string]any{"current": current, "latest": latest})
+}
+
+// UpdateCurrent says "SSHYard is up to date."
+// in the language the app shows.
+func UpdateCurrent() string {
+	return Catalog.Say("updateCurrent", nil)
+}
+
+// UpdateCurrent says "SSHYard is up to date."
+// in the language of msgs.
+func (msgs Messages) UpdateCurrent() string {
+	return Catalog.Format(msgs.locale, "updateCurrent", nil)
+}
+
+// UpdateReleaseNotes says "Release Notes"
+// in the language the app shows.
+func UpdateReleaseNotes() string {
+	return Catalog.Say("updateReleaseNotes", nil)
+}
+
+// UpdateReleaseNotes says "Release Notes"
+// in the language of msgs.
+func (msgs Messages) UpdateReleaseNotes() string {
+	return Catalog.Format(msgs.locale, "updateReleaseNotes", nil)
+}
+
+// UpdateDownloadDeb says "Download .deb ({arch})"
+// in the language the app shows.
+func UpdateDownloadDeb(arch string) string {
+	return Catalog.Say("updateDownloadDeb", map[string]any{"arch": arch})
+}
+
+// UpdateDownloadDeb says "Download .deb ({arch})"
+// in the language of msgs.
+func (msgs Messages) UpdateDownloadDeb(arch string) string {
+	return Catalog.Format(msgs.locale, "updateDownloadDeb", map[string]any{"arch": arch})
+}
+
+// UpdateDebNote says "Check manually and install the downloaded .deb with your package manager."
+// in the language the app shows.
+func UpdateDebNote() string {
+	return Catalog.Say("updateDebNote", nil)
+}
+
+// UpdateDebNote says "Check manually and install the downloaded .deb with your package manager."
+// in the language of msgs.
+func (msgs Messages) UpdateDebNote() string {
+	return Catalog.Format(msgs.locale, "updateDebNote", nil)
+}
+
 // UpdatesDisabled says "Updates are not enabled for this build."
 // in the language the app shows.
 func UpdatesDisabled() string {
