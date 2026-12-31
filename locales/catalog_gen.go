@@ -28489,6 +28489,54 @@ func (msgs Messages) BroadcastLiveOn() string {
 	return Catalog.Format(msgs.locale, "broadcastLiveOn", nil)
 }
 
+// BroadcastCollapse says "Collapse pane and keep keyboard sync on"
+// in the language the app shows.
+func BroadcastCollapse() string {
+	return Catalog.Say("broadcastCollapse", nil)
+}
+
+// BroadcastCollapse says "Collapse pane and keep keyboard sync on"
+// in the language of msgs.
+func (msgs Messages) BroadcastCollapse() string {
+	return Catalog.Format(msgs.locale, "broadcastCollapse", nil)
+}
+
+// BroadcastRestore says "Show broadcast pane (right-click to stop sync)"
+// in the language the app shows.
+func BroadcastRestore() string {
+	return Catalog.Say("broadcastRestore", nil)
+}
+
+// BroadcastRestore says "Show broadcast pane (right-click to stop sync)"
+// in the language of msgs.
+func (msgs Messages) BroadcastRestore() string {
+	return Catalog.Format(msgs.locale, "broadcastRestore", nil)
+}
+
+// BroadcastStop says "Stop keyboard sync"
+// in the language the app shows.
+func BroadcastStop() string {
+	return Catalog.Say("broadcastStop", nil)
+}
+
+// BroadcastStop says "Stop keyboard sync"
+// in the language of msgs.
+func (msgs Messages) BroadcastStop() string {
+	return Catalog.Format(msgs.locale, "broadcastStop", nil)
+}
+
+// BroadcastPasteChanged says "Paste canceled because the synced terminals changed"
+// in the language the app shows.
+func BroadcastPasteChanged() string {
+	return Catalog.Say("broadcastPasteChanged", nil)
+}
+
+// BroadcastPasteChanged says "Paste canceled because the synced terminals changed"
+// in the language of msgs.
+func (msgs Messages) BroadcastPasteChanged() string {
+	return Catalog.Format(msgs.locale, "broadcastPasteChanged", nil)
+}
+
 // BroadcastPasteTitle says "Paste into several terminals?"
 // in the language the app shows.
 func BroadcastPasteTitle() string {

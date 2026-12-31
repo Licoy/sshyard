@@ -25,6 +25,20 @@ func (s *Session) CaptureInput() (io.Writer, error) {
 	return s.stdin, nil
 }
 
+// SendAtConnection queues typed input like Send, but only for the shell
+// identified by Status.Connects. Check and capture the writer together so
+// a reconnect cannot redirect a broadcast to the replacement shell.
+func (s *Session) SendAtConnection(connects int, p []byte) error {
+	s.mu.Lock()
+	w := s.stdin
+	ok := s.status.State == Connected && s.status.Connects == connects && w != nil
+	s.mu.Unlock()
+	if !ok {
+		return errors.New("session: connection changed")
+	}
+	return w.send(p)
+}
+
 type serializedInput struct {
 	io.WriteCloser
 	// reply, when set, takes what the terminal and the login answer

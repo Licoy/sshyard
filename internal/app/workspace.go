@@ -872,8 +872,7 @@ func (a *App) termElement(t *layout.Tab, n *layout.Node, cn *conn, tok theme.Tok
 			return true
 		}
 		tv.shortcuts = a.settings.Shortcuts
-		tv.fanout = a.fanoutFrom(cn)
-		tv.holdPaste = func(text string) bool { return a.holdPaste(cn, text) }
+		defer a.syncInput(cn)()
 		tv.rightClick, tv.copyOnSelect = a.settings.TerminalRightClick, a.settings.CopyOnSelect
 		tv.openLink = win.OpenURL
 		tv.zoomFont = a.stepTermFont
@@ -932,6 +931,7 @@ func (a *App) termEntries(t *layout.Tab, n *layout.Node, cn *conn, tv *termView,
 	entries := []menuEntry{
 		a.bound(actTermCopy, menuEntry{Icon: icons.Copy, Label: m.Copy(), Disabled: sel == "", Do: func() { svc.WriteClipboard(sel) }}),
 		a.bound(actTermPaste, menuEntry{Icon: icons.Paste, Label: m.Paste(), Do: focus(func() {
+			defer a.syncInput(cn)()
 			tv.pasteClipboard(svc)
 			a.focusReq = cn.id
 		})}),

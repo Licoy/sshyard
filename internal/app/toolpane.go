@@ -127,6 +127,9 @@ func (a *App) ToggleTool(k layout.Kind) {
 		a.saveLayout()
 		return
 	}
+	if k == layout.Broadcast {
+		a.bc.hidden = nil
+	}
 	if k == layout.Logs {
 		a.listLogs()
 	}
@@ -489,6 +492,8 @@ func (a *App) toolPaneView(cn *conn, tok theme.Tokens, m locales.Messages) {
 	}
 	lead, acts := func() {}, func() (acts []barAction) { return nil }
 	switch cn.kind {
+	case layout.Broadcast:
+		acts = func() []barAction { return a.broadcastActions(cn, m) }
 	case layout.Snippets:
 		lead, _ = a.snippetsHead(m, tok)
 		acts = func() []barAction { _, acts := a.snippetsHead(m, tok); return acts }

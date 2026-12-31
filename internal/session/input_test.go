@@ -191,3 +191,47 @@ func TestSendDoesNotWait(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSendAtConnection(t *testing.T) {
+	in := &gatedInput{entered: make(chan struct{}), release: make(chan struct{}), written: make(chan string, 2)}
+	s := &Session{stdin: &serializedInput{WriteCloser: in}, status: Status{State: Connected, Connects: 1}}
+	done := make(chan error, 1)
+	go func() { done <- s.SendAtConnection(1, []byte("old")) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		close(in.release)
+		t.Fatal("broadcast waited for the shell")
+	}
+	<-in.entered
+	defer close(in.release)
+	next := &gatedInput{entered: make(chan struct{}), release: make(chan struct{}), written: make(chan string, 2)}
+	close(next.release)
+	s.mu.Lock()
+	s.stdin = &serializedInput{WriteCloser: next}
+	s.status.State = Disconnected
+	s.mu.Unlock()
+	if err := s.SendAtConnection(1, []byte("offline")); err == nil {
+		t.Fatal("disconnected shell accepted a key")
+	}
+	s.mu.Lock()
+	s.status = Status{State: Connected, Connects: 2}
+	s.mu.Unlock()
+	if err := s.SendAtConnection(1, []byte("stale")); err == nil {
+		t.Fatal("reconnected shell accepted a stale key")
+	}
+	if err := s.SendAtConnection(2, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-next.written:
+		if got != "new" {
+			t.Fatalf("reconnected shell got %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("new key missing")
+	}
+}
