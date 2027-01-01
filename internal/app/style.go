@@ -147,8 +147,9 @@ func modalOf(open *bool, sticky bool, fn func(panel ui.Element)) {
 	ui.DialogBase(shown, func(back, panel ui.Element) {
 		back.Style(style.Background(style.RGBA(0, 0, 0, 0.4)))
 		if sticky {
-			// Taking the press, it is not outside the dialog.
-			back.OnPress(func(bool) {}).KeepFocus()
+			// Consume outside presses. KeepFocus here would also prevent
+			// clicks in the panel's fields from moving the keyboard focus.
+			back.OnPress(func(bool) {})
 		}
 		panel.Style(style.Padding(t.Space(5)), style.Gap(t.Space(3)), style.Radius(t.Space(2.5)), style.Background(t.Background),
 			style.MaxWidth(func() style.Length { return style.Px(size.Get().Width - t.Space(10)) }),
@@ -190,12 +191,10 @@ func gutterScroll(el ui.Element) ui.Element {
 	}))
 }
 
-// focusHold keeps the keyboard on a dialog's first field for a moment
-// after the dialog opens (or shows a new error), whatever else claims the
-// focus as the overlay settles: the field that had it, the window coming
-// to the front. AutoFocus alone acts only in the frame the field is born,
-// which may come before the window is ready for keys; the password prompt
-// then took no typing until it was clicked.
+// focusHold restores the keyboard to a dialog's first field if focus
+// escapes as the dialog opens or shows a new error. AutoFocus alone acts
+// only in the frame the field is born, which may come before the window
+// is ready for keys.
 type focusHold struct {
 	key   any
 	until time.Time
@@ -210,8 +209,7 @@ func (h *focusHold) release(key any) {
 	}
 }
 
-// apply focuses in, just made, and again as something else takes the
-// focus within focusHoldFor of key being new, unless another key does.
+// apply focuses in while key is new, yielding to other overlay controls.
 func (h *focusHold) apply(key any, in ui.Element) {
 	c := ui.Current()
 	now := c.Now()
@@ -229,6 +227,10 @@ func (h *focusHold) apply(key any, in ui.Element) {
 			return
 		}
 		if !in.Focused() {
+			// A click or Tab moved to another field, or opened a menu.
+			if c.FocusInOverlay() {
+				return
+			}
 			in.Focus()
 		}
 		c.After(50*time.Millisecond, again)
