@@ -29,15 +29,15 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func mcpAPIPost(t *testing.T, base, token, ep string, payload any) (int, map[string]any) {
-	t.Helper()
+func (c *mcpClient) apiPost(base, ep string, payload any) (int, map[string]any) {
+	c.t.Helper()
 	body, _ := json.Marshal(payload)
 	req, _ := http.NewRequest(http.MethodPost, base+"/api/v1/"+ep, strings.NewReader(string(body)))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.client.Do(req)
 	if err != nil {
-		t.Fatal(err)
+		c.t.Fatal(err)
 	}
 	defer resp.Body.Close()
 	var out map[string]any
@@ -117,10 +117,10 @@ func TestMCPFileTransferEndToEnd(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(srcDir, "index.html"), []byte("<h1>hi</h1>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := mcpAPIPost(t, a.mcp.srv.Base(), c.token, "upload", map[string]any{"session_id": sessID, "local_path": srcDir, "remote_path": filepath.Join(remoteRoot, "web")}); code != http.StatusOK || out["result"].(map[string]any)["files"] != float64(1) {
+	if code, out := c.apiPost(a.mcp.srv.Base(), "upload", map[string]any{"session_id": sessID, "local_path": srcDir, "remote_path": filepath.Join(remoteRoot, "web")}); code != http.StatusOK || out["result"].(map[string]any)["files"] != float64(1) {
 		t.Fatalf("api upload: %d %v", code, out)
 	}
-	if code, out := mcpAPIPost(t, a.mcp.srv.Base(), c.token, "download", map[string]any{"session_id": sessID, "remote_path": filepath.Join(remoteRoot, "note.txt"), "local_path": filepath.Join(localRoot, "api-dl.txt")}); code != http.StatusOK {
+	if code, out := c.apiPost(a.mcp.srv.Base(), "download", map[string]any{"session_id": sessID, "remote_path": filepath.Join(remoteRoot, "note.txt"), "local_path": filepath.Join(localRoot, "api-dl.txt")}); code != http.StatusOK {
 		t.Fatalf("api download: %d %v", code, out)
 	}
 
@@ -605,10 +605,20 @@ func TestMCPFileTransferSwitch(t *testing.T) {
 		}
 	}
 
+	toggle := func(on bool) {
+		t.Helper()
+		setFileTransfer(t, a, on)
+		if a.mcp.err != nil {
+			t.Fatal(a.mcp.err)
+		}
+		// The listener restarted. Its old connections may still look idle
+		// to the client until it reads the server's close.
+		c.client.CloseIdleConnections()
+	}
 	get := func(p string) string {
 		req, _ := http.NewRequest(http.MethodGet, a.mcp.srv.Base()+p, nil)
 		req.Header.Set("Authorization", "Bearer "+c.token)
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := c.client.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -658,7 +668,7 @@ func TestMCPFileTransferSwitch(t *testing.T) {
 			}
 		}
 		for tool, args := range calls() {
-			if code, _ := mcpAPIPost(t, a.mcp.srv.Base(), c.token, tool, args); code != http.StatusNotFound {
+			if code, _ := c.apiPost(a.mcp.srv.Base(), tool, args); code != http.StatusNotFound {
 				t.Errorf("%s: /api/v1/%s = %d", when, tool, code)
 			}
 			if _, out := c.post("tools/call", map[string]any{"name": tool, "arguments": args}); out["error"] == nil {
@@ -679,7 +689,7 @@ func TestMCPFileTransferSwitch(t *testing.T) {
 
 	checkOff("default")
 
-	setFileTransfer(t, a, true)
+	toggle(true)
 	for where, text := range told() {
 		for _, tool := range []string{"upload", "download", "sync"} {
 			if !strings.Contains(text, tool) {
@@ -701,7 +711,7 @@ func TestMCPFileTransferSwitch(t *testing.T) {
 	if err := os.Remove(dst); err != nil {
 		t.Fatal(err)
 	}
-	setFileTransfer(t, a, false)
+	toggle(false)
 	checkOff("off again")
 }
 

@@ -28,10 +28,11 @@ import (
 
 // mcpClient calls the endpoint as an agent would.
 type mcpClient struct {
-	t     *testing.T
-	url   string
-	token string
-	id    int
+	t      *testing.T
+	url    string
+	token  string
+	id     int
+	client http.Client
 }
 
 func (c *mcpClient) post(method string, params any) (int, map[string]any) {
@@ -41,7 +42,7 @@ func (c *mcpClient) post(method string, params any) (int, map[string]any) {
 	req, _ := http.NewRequest(http.MethodPost, c.url, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := c.client.Do(req)
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -74,7 +75,12 @@ func startMCPClient(t *testing.T, a *App) *mcpClient {
 	if err := a.setMCP(true); err != nil || a.mcp.srv == nil {
 		t.Fatalf("start: %v %v", err, a.mcp.err)
 	}
-	return &mcpClient{t: t, url: a.mcp.srv.URL(), token: a.mcp.token}
+	// Tests that restart the listener at the same address must be able to
+	// retire its idle connections without clearing the process-wide pool.
+	c := &mcpClient{t: t, url: a.mcp.srv.URL(), token: a.mcp.token}
+	c.client.Transport = http.DefaultTransport.(*http.Transport).Clone()
+	t.Cleanup(c.client.CloseIdleConnections)
+	return c
 }
 
 // sshd passes the exec request to the login shell. Even without fish
@@ -198,7 +204,7 @@ func TestMCPConnectAndRun(t *testing.T) {
 		req, _ := http.NewRequest(method, a.mcp.srv.Base()+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+c.token)
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := c.client.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,7 +225,7 @@ func TestMCPConnectAndRun(t *testing.T) {
 	}
 	req, _ := http.NewRequest(http.MethodGet, a.mcp.srv.Base()+"/skill", nil)
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := c.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,6 +250,7 @@ func TestMCPConnectAndRun(t *testing.T) {
 	if a.mcp.token == old || len(a.mcpSessionList()) != 0 {
 		t.Fatal("new token kept the old one or its sessions")
 	}
+	c.client.CloseIdleConnections()
 	c.url = a.mcp.srv.URL()
 	if code, _ := c.post("tools/list", nil); code != http.StatusUnauthorized {
 		t.Fatalf("old token: %d", code)
