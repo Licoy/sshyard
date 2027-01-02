@@ -89,6 +89,7 @@ var catalog = []entry{
 	}, env: []string{"COPILOT_", "GH_TOKEN", "GITHUB_TOKEN"}},
 	{id: "kimi", name: "Kimi CLI", typ: "custom", cli: "kimi", native: acpCommand, env: []string{"KIMI_", "MOONSHOT_"}},
 	{id: "opencode", name: "OpenCode", typ: "custom", cli: "opencode", native: acpCommand, env: []string{"OPENCODE_"}},
+	{id: "omp", name: "Oh My Pi", typ: "custom", cli: "omp", native: acpCommand, env: []string{"PI_", "OMP_"}},
 	{id: "goose", name: "Goose", typ: "custom", cli: "goose", native: acpCommand, env: []string{"GOOSE_"}},
 	{id: "auggie", name: "Auggie", typ: "custom", cli: "auggie", native: acpFlag, env: []string{"AUGMENT_"}},
 	{id: "codebuddy", name: "CodeBuddy Code", typ: "custom", cli: "codebuddy", native: acpFlag, env: []string{"CODEBUDDY_"}},
