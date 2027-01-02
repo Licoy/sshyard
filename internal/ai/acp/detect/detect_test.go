@@ -44,6 +44,7 @@ func TestScanFindsAgentsTheirWay(t *testing.T) {
 	grok := fakeBin(t, bin, "grok")
 	gemini := fakeBin(t, bin, "gemini")
 	opencode := fakeBin(t, bin, "opencode")
+	omp := fakeBin(t, bin, "omp")
 	fakeBin(t, bin, "goose") // its help names no acp command
 	npx := fakeBin(t, npm, "npx")
 	s, runs := fakeScanner([]string{bin, npm}, map[string]string{
@@ -54,6 +55,8 @@ func TestScanFindsAgentsTheirWay(t *testing.T) {
 		"gemini --version":   "Error: ERR_MODULE_NOT_FOUND 1.2.3\n",
 		"gemini --help":      "Options:\n  --experimental-acp  Start in ACP mode\n  --acp-port <n>\n",
 		"opencode --help":    "Commands:\n  opencode acp      start ACP server\n  acp        Start an ACP server\n",
+		"omp --version":      "omp/19.9.2\n",
+		"omp --help":         "USAGE\n  $ omp [COMMAND]\n\nCOMMANDS\n  acp            Run omp as an ACP (Agent Client Protocol) server over stdio\n  auth           Manage stored credentials\n",
 		"goose --help":       "Commands:\n  session   Start a session\n",
 		"opencode --version": "v0.9.1\n",
 	})
@@ -69,6 +72,7 @@ func TestScanFindsAgentsTheirWay(t *testing.T) {
 		// --acp-port is not --acp; a failing --version has no version.
 		"gemini":   {ID: "gemini", Name: "Gemini CLI", Type: "custom", Command: gemini, Args: []string{"--experimental-acp"}},
 		"opencode": {ID: "opencode", Name: "OpenCode", Type: "custom", Command: opencode, Args: []string{"acp"}, Version: "0.9.1"},
+		"omp":      {ID: "omp", Name: "Oh My Pi", Type: "custom", Command: omp, Args: []string{"acp"}, Version: "19.9.2"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("scan:\n got %+v\nwant %+v", got, want)
